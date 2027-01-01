@@ -5069,6 +5069,8 @@ void Application::apply_content_blocking_policy(WebContentPage& page)
 void Application::content_blocker_settings_changed(Badge<ApplicationSettingsObserver>)
 {
     apply_content_blocker_settings();
+    // A list that was just turned on has nothing to block with until it is downloaded.
+    start_content_blocker_list_update(ContentBlockerListUpdateTrigger::Automatic);
 }
 
 void Application::apply_content_blocker_settings()

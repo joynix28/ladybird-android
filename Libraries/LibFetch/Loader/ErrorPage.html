@@ -2,6 +2,7 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>%heading% %failed_host%</title>
         <style>
             :root {
@@ -60,7 +61,9 @@
             }
             .certificate-error .network-message,
             .network-error .certificate-warning,
+            .blocked-site .certificate-warning,
             .certificate-error .network-icon,
+            .blocked-site .network-icon,
             .network-error .certificate-icon {
                 display: none;
             }
@@ -156,6 +159,29 @@
                 font-size: 12px;
                 color: var(--muted);
             }
+            /* Fingers need more room than a mouse. */
+            @media (pointer: coarse) {
+                :root {
+                    font-size: 16px;
+                }
+                body {
+                    padding: 18vh 24px 48px;
+                }
+                h1 {
+                    font-size: 26px;
+                }
+                button,
+                summary {
+                    font-size: 16px;
+                    height: 48px;
+                    padding: 0 24px;
+                    border-radius: 24px;
+                }
+                .details,
+                .hint {
+                    font-size: 14px;
+                }
+            }
             :focus-visible {
                 outline: none;
                 box-shadow:
@@ -189,25 +215,77 @@
                 <path d="M12 2.75 4.75 5.5v6c0 4.5 3.1 8.4 7.25 9.75 4.15-1.35 7.25-5.25 7.25-9.75v-6z" />
                 <path d="M12 8.5v4M12 15.75v.5" />
             </svg>
-            <h1>%heading% %failed_host%</h1>
-            <p class="network-message">%error_message%</p>
+            <h1><span data-text>%heading%</span> %failed_host%</h1>
+            <p class="network-message" data-text>%error_message%</p>
             <div class="certificate-warning">
-                <p>Ladybird blocked this connection because it couldn’t verify the site’s identity.</p>
-                <p>Someone could be trying to read your passwords or messages.</p>
+                <p data-text>Ladybird blocked this connection because it couldn’t verify the site’s identity.</p>
+                <p data-text>Someone could be trying to read your passwords or messages.</p>
             </div>
             <div class="actions">
                 <details>
                     <summary>
-                        <span class="show-details">Show details</span><span class="hide-details">Hide details</span>
+                        <span class="show-details" data-text>Show details</span
+                        ><span class="hide-details" data-text>Hide details</span>
                     </summary>
                     <div class="details">%failed_url%</div>
-                    <div class="details" %certificate_details_hidden%>%certificate_details%</div>
+                    <div class="details" %certificate_details_hidden% data-text>%certificate_details%</div>
                     <p class="hint" %certificate_setting_hidden%>%certificate_setting_hint%</p>
                 </details>
-                <button type="button" id="%action_id%" data-url="%failed_url%" onclick="%action_handler%" autofocus>
+                <button type="button" id="%action_id%" data-url="%failed_url%" onclick="%action_handler%" autofocus data-text>
                     %action_label%
                 </button>
             </div>
         </main>
+        <script>
+            // FIXME: The pages of the engine have no translations of their own, and whoever has a problem has to understand it.
+            const translations = {
+                fr: {
+                    "Can’t reach": "Impossible à joindre :",
+                    "Can’t connect securely to": "Connexion bloquée par sécurité :",
+                    "Blocked:": "Site bloqué :",
+                    "Try again": "Réessayer",
+                    "Go back": "Revenir en arrière",
+                    "Show details": "Afficher les détails",
+                    "Hide details": "Masquer les détails",
+                    "Ladybird blocked this connection because it couldn’t verify the site’s identity.":
+                        "L’identité du site n’a pas pu être vérifiée.",
+                    "Someone could be trying to read your passwords or messages.":
+                        "Des mots de passe ou des messages pourraient être lus par quelqu’un d’autre.",
+                    "It is on a list of sites that are dangerous, or that only carry advertising and trackers.":
+                        "Il figure sur une liste de sites dangereux, ou qui ne servent qu’à la publicité et au pistage.",
+                    "Unable to resolve host":
+                        "Aucun site n’a été trouvé à cette adresse. Elle est peut-être mal écrite, ou la connexion à Internet est coupée.",
+                    "Unable to connect": "Le site ne répond pas, ou la connexion à Internet est coupée.",
+                    "Timeout reached": "Le site a mis trop de temps à répondre.",
+                    "Too many redirects": "Le site renvoie sans fin d’une page à une autre.",
+                    "SSL handshake failed": "La connexion sécurisée n’a pas pu être établie.",
+                    "SSL verification failed": "Le certificat du site n’a pas pu être vérifié.",
+                    "The server's certificate is self-signed": "Le certificat du site a été signé par le site lui-même.",
+                    "The server's certificate comes from an issuer that isn't trusted":
+                        "Le certificat du site vient d’un émetteur inconnu.",
+                    "The server's certificate has expired":
+                        "Le certificat du site a expiré, ou la date de l’appareil est fausse.",
+                    "The server's certificate isn't valid yet":
+                        "Le certificat du site n’est pas encore valable, ou la date de l’appareil est fausse.",
+                    "The server's certificate was issued for another site":
+                        "Le certificat présenté a été délivré pour un autre site.",
+                    "The server's certificate is invalid": "Le certificat du site n’est pas valable.",
+                    "The URL is not formatted properly": "L’adresse n’est pas écrite correctement.",
+                    "Connection was closed before entire response was received":
+                        "La connexion a été coupée avant la fin du chargement.",
+                    "An unexpected network error occurred": "Une erreur de réseau inattendue s’est produite.",
+                },
+            };
+            const language = navigator.language.split("-")[0];
+            const texts = translations[language] ?? {};
+            for (const element of document.querySelectorAll("[data-text]")) {
+                const text = element.textContent.trim().replace(/^Load failed: /, "");
+                if (text in texts) element.textContent = texts[text];
+            }
+            if (language in translations) {
+                document.documentElement.lang = language;
+                document.title = document.querySelector("h1").textContent;
+            }
+        </script>
     </body>
 </html>

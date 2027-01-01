@@ -32,12 +32,17 @@ ErrorOr<String> load_error_page(URL::URL const& url, StringView error_message, M
     if (!host.is_empty() && url.port().has_value())
         failed_host = ByteString::formatted("{}:{}", failed_host, *url.port());
     generator.set("failed_host", escape_html_entities(failed_host));
-    generator.set("page_class", is_certificate_error ? "certificate-error"sv : "network-error"sv);
-    generator.set("action_label", is_certificate_error ? "Go back"sv : "Try again"sv);
+    // NB: The content blocker leaves nothing but this of a page that it blocks, see content_blocker_response().
+    auto is_blocked_site = !is_certificate_error && error_message == "Request was blocked"sv;
+    auto offers_way_back = is_certificate_error || is_blocked_site;
+    generator.set("page_class", is_certificate_error ? "certificate-error"sv : (is_blocked_site ? "blocked-site"sv : "network-error"sv));
+    generator.set("action_label", offers_way_back ? "Go back"sv : "Try again"sv);
     // NB: The engine handles a click on the "Go back" button.
-    generator.set("action_id", is_certificate_error ? "go-back"sv : "try-again"sv);
-    generator.set("action_handler", is_certificate_error ? ""sv : "location.href = this.dataset.url"sv);
-    generator.set("heading", is_certificate_error ? "Can’t connect securely to"sv : "Can’t reach"sv);
+    generator.set("action_id", offers_way_back ? "go-back"sv : "try-again"sv);
+    generator.set("action_handler", offers_way_back ? ""sv : "location.href = this.dataset.url"sv);
+    generator.set("heading", is_certificate_error ? "Can’t connect securely to"sv : (is_blocked_site ? "Blocked:"sv : "Can’t reach"sv));
+    if (is_blocked_site)
+        error_message = "It is on a list of sites that are dangerous, or that only carry advertising and trackers."sv;
     generator.set("error_message", is_certificate_error ? ByteString {} : escape_html_entities(error_message));
     generator.set("certificate_details", is_certificate_error ? escape_html_entities(error_message) : ByteString {});
     generator.set("certificate_details_hidden", is_certificate_error ? ""sv : "hidden"sv);
