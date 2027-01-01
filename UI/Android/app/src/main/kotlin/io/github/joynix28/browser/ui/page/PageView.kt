@@ -1,0 +1,208 @@
+package io.github.joynix28.browser.ui.page
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.view.HapticFeedbackConstants
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeProvider
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
+import io.github.joynix28.browser.engine.Engine
+import io.github.joynix28.browser.engine.InputMethodState
+import io.github.joynix28.browser.engine.PageInput
+import io.github.joynix28.browser.engine.PageInput.ScrollPhase
+import io.github.joynix28.browser.engine.PageInput.Touch
+import io.github.joynix28.browser.engine.PageNode
+import io.github.joynix28.browser.engine.Viewport
+
+/** The area of the window that the engine draws the page of the selected tab into, and that the user touches it in. */
+@SuppressLint("ViewConstructor")
+class PageView(
+    context: Context,
+    private val engine: Engine,
+    private val onViewportChanged: (Viewport) -> Unit,
+) : SurfaceView(context), SurfaceHolder.Callback, Engine.TouchListener {
+    interface Listener {
+        fun onLongPress(x: Float, y: Float): Boolean
+
+        fun onSelectText(touch: Touch, x: Float, y: Float)
+
+        fun onPull(distance: Float)
+
+        fun onPullEnd(isCanceled: Boolean)
+    }
+
+    var listener: Listener? = null
+
+    private val longPressTimeout: Runnable = Runnable { gestures.onLongPressTimeout() }
+
+    private val gestures: PageGestures = PageGestures(
+        input = PageInput.ToEngine,
+        touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat(),
+        listener = object : PageGestures.Listener {
+            override fun onLongPress(x: Float, y: Float): Boolean {
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                return listener?.onLongPress(x, y) ?: false
+            }
+
+            override fun onDragAfterLongPress(touch: Touch, x: Float, y: Float) {
+                listener?.onSelectText(touch, x, y)
+            }
+
+            override fun onPull(distance: Float) {
+                listener?.onPull(distance)
+            }
+
+            override fun onPullEnd(isCanceled: Boolean) {
+                listener?.onPullEnd(isCanceled)
+            }
+
+            override fun startLongPressTimer() {
+                postDelayed(longPressTimeout, ViewConfiguration.getLongPressTimeout().toLong())
+            }
+
+            override fun stopLongPressTimer() {
+                removeCallbacks(longPressTimeout)
+            }
+        },
+    )
+
+    private val accessibility = PageAccessibility(this, engine.commands)
+    private var inputMethodState = InputMethodState()
+    private var inputConnection: PageInputConnection? = null
+
+    /** The view of the engine that the page is in. */
+    var viewId: Long? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            gestures.viewId = value
+            accessibility.viewId = value
+            onInputMethodChanged(InputMethodState())
+        }
+
+    init {
+        holder.addCallback(this)
+        isFocusable = true
+        isFocusableInTouchMode = true
+        // The frames have the color of the page where it has none of its own, so nothing shows through.
+        setZOrderOnTop(false)
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        engine.addTouchListener(this)
+    }
+
+    override fun onDetachedFromWindow() {
+        engine.removeTouchListener(this)
+        gestures.cancel()
+        super.onDetachedFromWindow()
+    }
+
+    // --- The surface
+
+    override fun surfaceCreated(holder: SurfaceHolder) = engine.setSurface(holder.surface)
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        val framesPerSecond = display?.refreshRate ?: 60f
+        holder.surface.setFrameRate(framesPerSecond, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+        onViewportChanged(Viewport(width, height, resources.displayMetrics.density.toDouble(), framesPerSecond))
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) = engine.setSurface(null)
+
+    // --- Touch, mouse and keys
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) requestFocus()
+        return gestures.onTouchEvent(event)
+    }
+
+    override fun onTouchHandled(viewId: Long, action: Int, canceledByPage: Boolean) =
+        gestures.onTouchHandled(viewId, action, canceledByPage)
+
+    /** The wheel of a mouse, or a touchpad. */
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        val viewId = viewId
+        if (viewId == null || !event.isFromSource(InputDevice.SOURCE_CLASS_POINTER) ||
+            event.actionMasked != MotionEvent.ACTION_SCROLL
+        ) {
+            return super.onGenericMotionEvent(event)
+        }
+        val configuration = ViewConfiguration.get(context)
+        PageInput.ToEngine.scroll(
+            viewId,
+            event.x,
+            event.y,
+            event.getAxisValue(MotionEvent.AXIS_HSCROLL) * configuration.scaledHorizontalScrollFactor,
+            -event.getAxisValue(MotionEvent.AXIS_VSCROLL) * configuration.scaledVerticalScrollFactor,
+            ScrollPhase.None,
+        )
+        return true
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = sendKey(event) || super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = sendKey(event) || super.onKeyUp(keyCode, event)
+
+    private fun sendKey(event: KeyEvent): Boolean {
+        val viewId = viewId ?: return false
+        return PageInputConnection.sendKey(engine.commands, viewId, event)
+    }
+
+    // --- The keyboard of the system
+
+    override fun onCheckIsTextEditor(): Boolean = inputMethodState.isEnabled
+
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+        val viewId = viewId
+        if (!inputMethodState.isEnabled || viewId == null) return null
+        PageInputConnection.describe(inputMethodState, outAttrs)
+        return PageInputConnection(this, viewId, engine.commands, inputMethodState).also { inputConnection = it }
+    }
+
+    fun onInputMethodChanged(state: InputMethodState) {
+        val previous = inputMethodState
+        inputMethodState = state
+        val inputMethodManager = context.getSystemService(InputMethodManager::class.java)
+        val isSameField = previous.isEnabled == state.isEnabled && previous.mode == state.mode &&
+            previous.isSensitive == state.isSensitive
+        if (isSameField) {
+            inputConnection?.update(state)
+            return
+        }
+        inputConnection = null
+        inputMethodManager.restartInput(this)
+        if (state.isEnabled && state.mode != InputMethodState.Mode.None) {
+            requestFocus()
+            inputMethodManager.showSoftInput(this, 0)
+        } else if (previous.isEnabled) {
+            inputMethodManager.hideSoftInputFromWindow(windowToken, 0)
+        }
+    }
+
+    // --- Accessibility
+
+    val isAccessibilityNeeded: Boolean
+        get() = context.getSystemService(AccessibilityManager::class.java).isEnabled
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = accessibility
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+        accessibility.onHover(event) || super.dispatchHoverEvent(event)
+
+    fun onAccessibilityTree(nodes: List<PageNode>) = accessibility.setNodes(nodes)
+
+    fun onAccessibilityTreeChanged() = accessibility.requestNodes()
+}

@@ -1,0 +1,298 @@
+package io.github.joynix28.browser.tabs
+
+import io.github.joynix28.browser.engine.EngineCommands
+import io.github.joynix28.browser.engine.EngineEvent
+import io.github.joynix28.browser.engine.PageState
+import io.github.joynix28.browser.engine.Viewport
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+
+/**
+ * The open tabs, and the views of the engine that hold their pages.
+ *
+ * NB: All of this runs on the main thread.
+ */
+class TabManager(
+    private val commands: EngineCommands,
+    private val session: SessionStore,
+    private val snapshotDirectory: File,
+    private val scope: CoroutineScope,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private val _state = MutableStateFlow(TabsState())
+    val state: StateFlow<TabsState> = _state.asStateFlow()
+
+    private val _closed = MutableStateFlow<List<Tab>>(emptyList())
+
+    /** The regular tabs that were closed since the browser started, the last one first. */
+    val closed: StateFlow<List<Tab>> = _closed.asStateFlow()
+
+    private var viewport: Viewport? = null
+    private var prefersDark = false
+    private var isEngineRunning = false
+    private var isInForeground = false
+    private var nextId = 1L
+
+    /** What the engine was asked to open in a view that it is still making. */
+    private data class RequestedPage(val url: String, val navigation: String?)
+
+    private val requested = mutableMapOf<Long, RequestedPage>()
+
+    // --- The engine
+
+    suspend fun restore(restoresTabs: Boolean) {
+        val saved = if (restoresTabs) session.load() else TabsState(isRestored = true)
+        nextId = maxOf(nextId, (saved.tabs.maxOfOrNull(Tab::id) ?: 0) + 1)
+        // NB: A tab can be open by now, as when another application opened a page in the browser.
+        _state.update { current ->
+            TabsState(
+                tabs = saved.tabs + current.tabs,
+                selectedId = current.selectedId ?: saved.selectedId ?: saved.tabs.lastOrNull()?.id,
+                isRestored = true,
+            )
+        }
+        snapshotDirectory.listFiles().orEmpty().forEach { file ->
+            val tab = file.nameWithoutExtension.toLongOrNull()?.let { _state.value.find(it) }
+            if (tab == null) file.delete() else update(tab.id) { it.copy(snapshot = file) }
+        }
+        openPageOfSelectedTab()
+        keepSessionSaved(restoresTabs)
+    }
+
+    @OptIn(FlowPreview::class)
+    private fun keepSessionSaved(savesTabs: Boolean) {
+        if (!savesTabs) return
+        scope.launch {
+            state.filter { it.isRestored }
+                .distinctUntilChangedBy { state -> state.selectedId to state.regular.map { Triple(it.id, it.url, it.title) } }
+                .debounce(SAVE_DELAY_IN_MILLISECONDS)
+                .collect(session::save)
+        }
+    }
+
+    fun handle(event: EngineEvent) {
+        when (event) {
+            is EngineEvent.Started -> {
+                isEngineRunning = true
+                openPageOfSelectedTab()
+            }
+            EngineEvent.Stopped -> {
+                isEngineRunning = false
+                _state.update { state -> state.copy(tabs = state.tabs.map { it.copy(viewId = null) }) }
+            }
+            is EngineEvent.TabCreated -> attachView(event)
+            is EngineEvent.TabOpened -> adoptView(event)
+            is EngineEvent.OpenUrls -> {
+                val source = _state.value.findByView(event.sourceViewId)
+                event.urls.forEach { url ->
+                    open(url, event.isPrivate, select = event.activate, openedFrom = source?.id)
+                }
+            }
+            is EngineEvent.OpenNavigation -> {
+                val source = _state.value.findByView(event.sourceViewId)
+                open(event.url, event.isPrivate, event.activate, source?.id, event.navigation)
+            }
+            is EngineEvent.TabActivated -> _state.value.findByView(event.viewId)?.let { select(it.id) }
+            is EngineEvent.TabClosed -> _state.value.findByView(event.viewId)?.let { close(it.id) }
+            is EngineEvent.TabChanged -> updateView(event.viewId) { tab ->
+                // The engine still tells of the page before, until the server of the next one answers.
+                val isThere = event.state.displayedUrl.isNotEmpty() && event.state.displayedUrl != tab.page.displayedUrl
+                tab.copy(page = event.state, pendingUrl = tab.pendingUrl.takeUnless { isThere || !event.state.isLoading })
+            }
+            is EngineEvent.FullscreenChanged -> {
+                updateView(event.viewId) { it.copy(isFullscreen = event.isFullscreen) }
+                commands.setFullscreen(event.viewId, event.isFullscreen)
+            }
+            is EngineEvent.SnapshotTaken -> event.path?.let { path ->
+                updateView(event.viewId) { it.copy(snapshot = File(path)) }
+            }
+            else -> {}
+        }
+    }
+
+    private fun attachView(event: EngineEvent.TabCreated) {
+        val request = requested.remove(event.request)
+        val tab = _state.value.find(event.request)
+        if (event.viewId == null) {
+            tab?.let { update(it.id) { failed -> failed.copy(page = failed.page.copy(hasCrashed = true)) } }
+            return
+        }
+        // The user closed the tab before it had its page.
+        if (tab == null) {
+            commands.closeTab(event.viewId)
+            return
+        }
+        update(tab.id) { it.copy(viewId = event.viewId) }
+        // The user asked for another page before the view was there to load it.
+        if (request != null && tab.url != request.url) commands.load(event.viewId, tab.url)
+        if (_state.value.selectedId == tab.id) show(event.viewId)
+    }
+
+    /** A page opened a tab, whose view the engine has made already. */
+    private fun adoptView(event: EngineEvent.TabOpened) {
+        val source = _state.value.findByView(event.sourceViewId)
+        val tab = Tab(
+            id = nextId++,
+            isPrivate = event.isPrivate ?: source?.isPrivate ?: false,
+            viewId = event.viewId,
+            page = event.state,
+            lastUsed = now(),
+            openedFrom = source?.id,
+        )
+        viewport?.let { commands.setViewport(event.viewId, it) }
+        _state.update { it.add(tab, select = false) }
+        if (event.activate) select(tab.id)
+    }
+
+    /** Asks the engine for the page of the selected tab, unless it has one. */
+    private fun openPageOfSelectedTab(navigation: String? = null) {
+        val tab = _state.value.selected ?: return
+        openPage(tab, navigation)
+        tab.viewId?.let(::show)
+    }
+
+    private fun openPage(tab: Tab, navigation: String? = null) {
+        val viewport = viewport ?: return
+        if (!isEngineRunning || tab.viewId != null || tab.id in requested || tab.isNewTab) return
+        requested[tab.id] = RequestedPage(tab.url, navigation)
+        commands.openTab(
+            request = tab.id,
+            viewport = viewport,
+            isPrivate = tab.isPrivate,
+            prefersDark = prefersDark,
+            url = tab.url,
+            navigation = navigation,
+        )
+    }
+
+    private fun show(viewId: Long) {
+        if (isInForeground) commands.showTab(viewId)
+    }
+
+    // --- The user
+
+    /** Opens a tab, which is a new tab without an address. Returns its ID. */
+    fun open(
+        url: String?,
+        isPrivate: Boolean = false,
+        select: Boolean = true,
+        openedFrom: Long? = null,
+        navigation: String? = null,
+    ): Long {
+        val id = nextId++
+        val tab = Tab(
+            id = id,
+            isPrivate = isPrivate,
+            page = PageState(url = url.orEmpty(), displayedUrl = url.orEmpty()),
+            lastUsed = now(),
+            openedFrom = openedFrom,
+            pendingUrl = url,
+        )
+        if (select) takeSnapshotOfSelectedTab()
+        _state.update { it.add(tab, select = false) }
+        // The navigation waits in the engine for the view, so a tab in the background gets its view at once.
+        if (navigation != null) openPage(tab, navigation)
+        if (select || _state.value.selectedId == id) select(id, takesSnapshot = false)
+        return id
+    }
+
+    fun select(id: Long, takesSnapshot: Boolean = true) {
+        val tab = _state.value.find(id) ?: return
+        if (takesSnapshot && _state.value.selectedId != id) takeSnapshotOfSelectedTab()
+        val previous = _state.value.selected
+        _state.update { it.copy(selectedId = id).update(id) { selected -> selected.copy(lastUsed = now()) } }
+        if (tab.viewId == null) previous?.viewId?.let(commands::hideTab)
+        openPageOfSelectedTab()
+    }
+
+    fun close(id: Long) {
+        val tab = _state.value.find(id) ?: return
+        val wasSelected = _state.value.selectedId == id
+        _state.update { it.close(id) }
+        tab.viewId?.let(commands::closeTab)
+        if (tab.isPrivate) {
+            tab.snapshot?.delete()
+            if (_state.value.private.isEmpty()) commands.endPrivateSession()
+        } else if (!tab.isNewTab) {
+            val closedTab = tab.copy(viewId = null, page = tab.page.copy(isLoading = false), isFullscreen = false)
+            _closed.update { (listOf(closedTab) + it).take(MAXIMUM_CLOSED_TABS) }
+        }
+        if (wasSelected) openPageOfSelectedTab()
+    }
+
+    fun closeAll(isPrivate: Boolean) {
+        _state.value.tabs.filter { it.isPrivate == isPrivate }.forEach { close(it.id) }
+    }
+
+    fun reopenClosedTab(id: Long? = _closed.value.firstOrNull()?.id) {
+        val tab = _closed.value.find { it.id == id } ?: return
+        _closed.update { tabs -> tabs.filterNot { it.id == id } }
+        open(tab.url)
+    }
+
+    fun move(id: Long, toIndex: Int) = _state.update { it.move(id, toIndex) }
+
+    /** Goes to an address in a tab, which gets its page then if it had none. */
+    fun load(id: Long, url: String) {
+        val tab = _state.value.find(id) ?: return
+        update(id) { it.copy(pendingUrl = url, page = it.page.copy(hasCrashed = false)) }
+        if (tab.viewId != null) {
+            commands.load(tab.viewId, url)
+        } else if (_state.value.selectedId == id) {
+            openPageOfSelectedTab()
+        }
+    }
+
+    // --- The window
+
+    fun setViewport(viewport: Viewport) {
+        if (this.viewport == viewport) return
+        val hadViewport = this.viewport != null
+        this.viewport = viewport
+        // NB: The views of the tabs in the background get the size too, so that they need no other layout once shown.
+        _state.value.tabs.mapNotNull(Tab::viewId).forEach { commands.setViewport(it, viewport) }
+        if (!hadViewport) openPageOfSelectedTab()
+    }
+
+    fun setPrefersDark(prefersDark: Boolean) {
+        if (this.prefersDark == prefersDark) return
+        this.prefersDark = prefersDark
+        _state.value.tabs.mapNotNull(Tab::viewId).forEach { commands.setTheme(it, prefersDark) }
+    }
+
+    /** A browser in the background shows no page, so that the engine has nothing to paint then. */
+    fun setInForeground(isInForeground: Boolean) {
+        if (this.isInForeground == isInForeground) return
+        this.isInForeground = isInForeground
+        val viewId = _state.value.selected?.viewId ?: return
+        if (isInForeground) commands.showTab(viewId) else commands.hideTab(viewId)
+    }
+
+    fun takeSnapshotOfSelectedTab() {
+        val tab = _state.value.selected ?: return
+        val viewId = tab.viewId ?: return
+        if (tab.isNewTab || !isInForeground) return
+        snapshotDirectory.mkdirs()
+        commands.takeSnapshot(viewId, File(snapshotDirectory, "${tab.id}.png").path)
+    }
+
+    private fun update(id: Long, change: (Tab) -> Tab) = _state.update { it.update(id, change) }
+
+    private fun updateView(viewId: Long, change: (Tab) -> Tab) {
+        _state.value.findByView(viewId)?.let { update(it.id, change) }
+    }
+
+    private companion object {
+        const val SAVE_DELAY_IN_MILLISECONDS = 500L
+        const val MAXIMUM_CLOSED_TABS = 25
+    }
+}

@@ -1,0 +1,167 @@
+package io.github.joynix28.browser
+
+import android.app.SearchManager
+import android.content.Intent
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import io.github.joynix28.browser.engine.EngineEvent
+import io.github.joynix28.browser.pages.AddressInput
+import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.ui.BrowserWindow
+import io.github.joynix28.browser.ui.Screen
+import io.github.joynix28.browser.ui.theme.isDark
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+
+/** The window of the browser. */
+class MainActivity : ComponentActivity() {
+    private val browser: Browser
+        get() = (application as BrowserApplication).browser
+
+    private val requestedScreens = Channel<Screen>(Channel.UNLIMITED)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        browser.start()
+        splashScreen.setKeepOnScreenCondition { browser.settings.value == null }
+
+        setContent {
+            val settings by browser.settings.collectAsStateWithLifecycle()
+            val tabs by browser.tabs.state.collectAsStateWithLifecycle()
+            val currentSettings = settings ?: return@setContent
+            val tab = tabs.selected
+            val isDark = currentSettings.isDark || tab?.isPrivate == true
+
+            LaunchedEffect(isDark) { setSystemBarIcons(isDark) }
+            LaunchedEffect(tab?.isFullscreen) { setFullscreen(tab?.isFullscreen == true) }
+            LaunchedEffect(tab?.isPrivate, currentSettings.hidesPrivateTabsInRecents) {
+                setSecure(tab?.isPrivate == true && currentSettings.hidesPrivateTabsInRecents)
+            }
+            BrowserWindow(browser, currentSettings, requestedScreens = screens)
+        }
+
+        lifecycleScope.launch {
+            browser.engine.events.collect { event ->
+                if (event is EngineEvent.WakeLockChanged) keepScreenOn(event.isHeld)
+            }
+        }
+        // The system hands over the same intent again when it makes the activity anew.
+        if (savedInstanceState == null) handleIntent(intent)
+    }
+
+    private val screens = requestedScreens.receiveAsFlow()
+
+    override fun onStart() {
+        super.onStart()
+        browser.tabs.setInForeground(true)
+    }
+
+    override fun onStop() {
+        browser.tabs.takeSnapshotOfSelectedTab()
+        browser.tabs.setInForeground(false)
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    /**
+     * Does what another application, a widget or a notification asks for.
+     *
+     * NB: Any application can send these, so an address from one only ever opens in a tab of its own, and only if it is
+     *     one of the web.
+     */
+    private fun handleIntent(intent: Intent) {
+        when (intent.action) {
+            Intent.ACTION_VIEW -> intent.dataString?.let(::openFromElsewhere)
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let(::openOrSearch)
+            Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.let { openOrSearch(it.toString()) }
+            Intent.ACTION_WEB_SEARCH -> intent.getStringExtra(SearchManager.QUERY)?.let(::openOrSearch)
+            ACTION_NEW_TAB -> {
+                browser.tabs.open(url = null)
+                requestedScreens.trySend(Screen.Page)
+            }
+            ACTION_NEW_PRIVATE_TAB -> {
+                browser.tabs.open(url = null, isPrivate = true)
+                requestedScreens.trySend(Screen.Page)
+            }
+            ACTION_SEARCH -> {
+                browser.tabs.open(url = null, isPrivate = intent.getBooleanExtra(EXTRA_IS_PRIVATE, false))
+                requestedScreens.trySend(Screen.Address(""))
+            }
+            ACTION_SHOW_BOOKMARKS -> requestedScreens.trySend(Screen.Bookmarks)
+            ACTION_SHOW_DOWNLOADS -> requestedScreens.trySend(Screen.Downloads)
+            ACTION_OPEN_NOTIFICATION ->
+                browser.engine.commands.notificationClicked(intent.getLongExtra(EXTRA_NOTIFICATION_ID, 0))
+        }
+    }
+
+    private fun openFromElsewhere(url: String) {
+        if (!url.startsWith("https://", ignoreCase = true) && !url.startsWith("http://", ignoreCase = true)) return
+        browser.tabs.open(url)
+        requestedScreens.trySend(Screen.Page)
+    }
+
+    private fun openOrSearch(text: String) {
+        // Other applications share an address along with the title of the page, or with a few words.
+        val address = text.split(Regex("""\s+""")).firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
+        if (address != null) return openFromElsewhere(address)
+        val settings = browser.settings.value ?: BrowserSettings()
+        when (val input = AddressInput.parse(text)) {
+            is AddressInput.Address -> openFromElsewhere(input.url)
+            is AddressInput.Search -> openFromElsewhere(settings.searchEngine.searchUrl(input.query))
+            AddressInput.Nothing -> {}
+        }
+    }
+
+    private fun setSystemBarIcons(isDark: Boolean) = WindowCompat.getInsetsController(window, window.decorView).run {
+        isAppearanceLightStatusBars = !isDark
+        isAppearanceLightNavigationBars = !isDark
+    }
+
+    private fun setFullscreen(isFullscreen: Boolean) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (isFullscreen) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    /** Keeps the window out of screenshots, and out of the list of recent applications. */
+    private fun setSecure(isSecure: Boolean) = setWindowFlag(WindowManager.LayoutParams.FLAG_SECURE, isSecure)
+
+    private fun keepScreenOn(isOn: Boolean) = setWindowFlag(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, isOn)
+
+    private fun setWindowFlag(flag: Int, isSet: Boolean) = if (isSet) window.addFlags(flag) else window.clearFlags(flag)
+
+    companion object {
+        private const val PREFIX = "io.github.joynix28.browser"
+        const val ACTION_NEW_TAB = "$PREFIX.NEW_TAB"
+        const val ACTION_NEW_PRIVATE_TAB = "$PREFIX.NEW_PRIVATE_TAB"
+        const val ACTION_SEARCH = "$PREFIX.SEARCH"
+        const val ACTION_SHOW_BOOKMARKS = "$PREFIX.SHOW_BOOKMARKS"
+        const val ACTION_SHOW_DOWNLOADS = "$PREFIX.SHOW_DOWNLOADS"
+        const val ACTION_OPEN_NOTIFICATION = "$PREFIX.OPEN_NOTIFICATION"
+        const val EXTRA_NOTIFICATION_ID = "notification_id"
+        const val EXTRA_IS_PRIVATE = "is_private"
+    }
+}

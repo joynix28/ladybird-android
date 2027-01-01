@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Device test page</title>
+<style>
+    body { font-family: sans-serif; margin: 24px; background: #fdf6e3; color: #1d2b2a; }
+    h1 { font-size: 28px; color: #17605c; }
+    button, input { font-size: 18px; padding: 12px; border-radius: 12px; border: 2px solid #17605c; }
+    .colors { display: flex; gap: 8px; margin: 16px 0; }
+    .colors div { width: 56px; height: 56px; border-radius: 50%; }
+    .tall { height: 1400px; background: linear-gradient(#b4eee8, #ffdad3); margin: 16px 0; border-radius: 24px; }
+</style>
+<h1>Device test page</h1>
+<p>Accents and other scripts: é è à ç œ — Ελληνικά — Русский — 日本語 — العربية — 🙂</p>
+<div class="colors">
+    <div style="background: #e53935"></div>
+    <div style="background: #43a047"></div>
+    <div style="background: #1e88e5"></div>
+</div>
+<p><button id="button">Press this button</button></p>
+<p id="pressed"></p>
+<p><input id="field" aria-label="A text field" placeholder="Type here"></p>
+<p id="typed"></p>
+<div class="tall"></div>
+<p><a href="second.html">Open the second page</a></p>
+<p>The end of the page</p>
+<script>
+    document.getElementById("button").addEventListener("click", () => {
+        document.getElementById("pressed").textContent = "The button was pressed";
+    });
+    document.getElementById("field").addEventListener("input", event => {
+        document.getElementById("typed").textContent = `The field holds ${event.target.value}`;
+    });
+</script>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icon_background">#0F3B3A</color>
+    <color name="icon_wing_left">#FFB59A</color>
+    <color name="icon_wing_right">#F2735A</color>
+    <color name="icon_body">#E9F2EE</color>
+    <color name="window_background">#F7FAF7</color>
+</resources>

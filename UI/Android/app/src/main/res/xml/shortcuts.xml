@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_new_tab"
+        android:shortcutId="new_tab"
+        android:shortcutLongLabel="@string/action_new_tab"
+        android:shortcutShortLabel="@string/action_new_tab">
+        <intent
+            android:action="io.github.joynix28.browser.NEW_TAB"
+            android:targetClass="io.github.joynix28.browser.MainActivity"
+            android:targetPackage="io.github.joynix28.browser" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_private"
+        android:shortcutId="new_private_tab"
+        android:shortcutLongLabel="@string/action_new_private_tab"
+        android:shortcutShortLabel="@string/action_new_private_tab">
+        <intent
+            android:action="io.github.joynix28.browser.NEW_PRIVATE_TAB"
+            android:targetClass="io.github.joynix28.browser.MainActivity"
+            android:targetPackage="io.github.joynix28.browser" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_bookmarks"
+        android:shortcutId="bookmarks"
+        android:shortcutLongLabel="@string/bookmarks"
+        android:shortcutShortLabel="@string/bookmarks">
+        <intent
+            android:action="io.github.joynix28.browser.SHOW_BOOKMARKS"
+            android:targetClass="io.github.joynix28.browser.MainActivity"
+            android:targetPackage="io.github.joynix28.browser" />
+    </shortcut>
+</shortcuts>

@@ -1,0 +1,121 @@
+package io.github.joynix28.browser.data
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class DatabaseTest {
+    private val database = Room.inMemoryDatabaseBuilder(
+        ApplicationProvider.getApplicationContext(),
+        BrowserDatabase::class.java,
+    ).allowMainThreadQueries().build()
+
+    private val history = database.history()
+    private val bookmarks = database.bookmarks()
+
+    @After
+    fun close() = database.close()
+
+    private fun bookmark(url: String, title: String, createdAt: Long = 0) = Bookmark(url = url, title = title, createdAt = createdAt)
+
+    @Test
+    fun `visits of a page are counted`() = runBlocking {
+        history.record("https://a.example/", "A", 1)
+        history.record("https://a.example/", "A, later", 5)
+        assertEquals(listOf(HistoryEntry("https://a.example/", "A, later", 5, 2)), history.latest(10).first())
+    }
+
+    @Test
+    fun `a visit without a title keeps the one that is known`() = runBlocking {
+        history.record("https://a.example/", "A", 1)
+        history.record("https://a.example/", "", 2)
+        assertEquals("A", history.latest(1).first().single().title)
+    }
+
+    @Test
+    fun `the last visit comes first`() = runBlocking {
+        history.record("https://a.example/", "A", 1)
+        history.record("https://b.example/", "B", 2)
+        history.record("https://a.example/", "A", 3)
+        assertEquals(listOf("A", "B"), history.latest(10).first().map(HistoryEntry::title))
+    }
+
+    @Test
+    fun `the history is cleared from a time on`() = runBlocking {
+        history.record("https://a.example/", "A", 10)
+        history.record("https://b.example/", "B", 20)
+        history.removeSince(15)
+        assertEquals(listOf("A"), history.latest(10).first().map(HistoryEntry::title))
+        history.removeSince(0)
+        assertEquals(emptyList<HistoryEntry>(), history.latest(10).first())
+    }
+
+    @Test
+    fun `pages are found by parts of their address and of their title`() = runBlocking {
+        history.record("https://news.example/", "Headlines", 1)
+        assertEquals(1, history.search(escapeForLike("NEWS"), 10).size)
+        assertEquals(1, history.search(escapeForLike("headl"), 10).size)
+        assertEquals(0, history.search(escapeForLike("weather"), 10).size)
+    }
+
+    @Test
+    fun `characters with a meaning to the database are only characters`() = runBlocking {
+        history.record("https://a.example/100%25", "100% sure", 1)
+        history.record("https://a.example/other", "snake_case", 2)
+        history.record("https://a.example/back", "back\\slash", 3)
+        assertEquals(listOf("100% sure"), history.search(escapeForLike("100%"), 10).map(HistoryEntry::title))
+        assertEquals(listOf("snake_case"), history.search(escapeForLike("_"), 10).map(HistoryEntry::title))
+        assertEquals(listOf("back\\slash"), history.search(escapeForLike("\\"), 10).map(HistoryEntry::title))
+        assertEquals(0, history.search(escapeForLike("' OR 1=1 --"), 10).size)
+    }
+
+    @Test
+    fun `a page is bookmarked once`() = runBlocking {
+        bookmarks.add(bookmark("https://a.example/", "A"))
+        bookmarks.add(bookmark("https://a.example/", "A again"))
+        assertEquals(listOf("A again"), bookmarks.all().first().map(Bookmark::title))
+    }
+
+    @Test
+    fun `bookmarks are added, changed and removed`() = runBlocking {
+        bookmarks.add(bookmark("https://a.example/", "A", 1))
+        bookmarks.add(bookmark("https://b.example/", "B", 2))
+        assertTrue(bookmarks.contains("https://a.example/").first())
+        bookmarks.update(bookmarks.all().first().first().copy(title = "Renamed"))
+        assertEquals(listOf("Renamed", "B"), bookmarks.all().first().map(Bookmark::title))
+        bookmarks.remove("https://a.example/")
+        assertFalse(bookmarks.contains("https://a.example/").first())
+    }
+
+    @Test
+    fun `a site has one icon`() = runBlocking {
+        val icons = database.icons()
+        icons.put(SiteIcon("a.example", byteArrayOf(1)))
+        icons.put(SiteIcon("a.example", byteArrayOf(2)))
+        assertEquals(listOf(SiteIcon("a.example", byteArrayOf(2))), icons.all().first())
+        icons.removeAll()
+        assertEquals(emptyList<SiteIcon>(), icons.all().first())
+    }
+
+    @Test
+    fun `finished downloads are listed until they are removed`() = runBlocking {
+        val downloads = database.downloads()
+        val file = FinishedDownload(0, "a.pdf", "https://a.example/a.pdf", 10, "application/pdf", "content://a", 1)
+        val first = downloads.add(file)
+        downloads.add(file.copy(fileName = "b.pdf", finishedAt = 2))
+        assertEquals(listOf("b.pdf", "a.pdf"), downloads.all().first().map(FinishedDownload::fileName))
+        downloads.remove(first)
+        assertEquals(listOf("b.pdf"), downloads.all().first().map(FinishedDownload::fileName))
+        downloads.removeAll()
+        assertEquals(emptyList<FinishedDownload>(), downloads.all().first())
+    }
+}

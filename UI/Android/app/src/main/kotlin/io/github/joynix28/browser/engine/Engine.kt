@@ -1,0 +1,174 @@
+package io.github.joynix28.browser.engine
+
+import android.system.Os
+import android.util.Log
+import android.view.Surface
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import java.io.IOException
+import java.security.GeneralSecurityException
+
+/**
+ * The browser engine, which runs in processes of its own.
+ *
+ * Its events arrive on the main thread, each once the one before has been handled.
+ */
+class Engine(
+    private val files: EngineFiles,
+    private val scope: CoroutineScope,
+    private val background: CoroutineDispatcher = Dispatchers.Default,
+) {
+    sealed interface Status {
+        data object Starting : Status
+
+        data class Running(val userAgent: String, val isSandboxDisabled: Boolean) : Status
+
+        data class Failed(val reason: String) : Status
+    }
+
+    fun interface TouchListener {
+        fun onTouchHandled(viewId: Long, action: Int, canceledByPage: Boolean)
+    }
+
+    private val _status = MutableStateFlow<Status>(Status.Starting)
+    val status: StateFlow<Status> = _status.asStateFlow()
+
+    private val _events = MutableSharedFlow<EngineEvent>()
+    val events: SharedFlow<EngineEvent> = _events.asSharedFlow()
+
+    val commands = EngineCommands(NativeEngine::send)
+
+    /** The tab whose frames the page area shows by now. */
+    private val _shownFrameOf = MutableStateFlow<Long?>(null)
+    val shownFrameOf: StateFlow<Long?> = _shownFrameOf.asStateFlow()
+
+    private val touchListeners = mutableSetOf<TouchListener>()
+    private val rawEvents = Channel<String>(Channel.UNLIMITED)
+    private var hasStarted = false
+
+    private val listener = object : NativeEngine.Listener {
+        override fun onEvent(event: String) {
+            rawEvents.trySend(event)
+        }
+
+        override fun onTouchHandled(viewId: Long, action: Int, canceledByPage: Boolean) {
+            scope.launch {
+                touchListeners.toList().forEach { it.onTouchHandled(viewId, action, canceledByPage) }
+            }
+        }
+
+        override fun onFrameShown(viewId: Long) {
+            _shownFrameOf.value = viewId
+        }
+    }
+
+    /**
+     * Starts the engine, once in the life of the process.
+     *
+     * @param environment what the engine has to know of the device and of its user, as [EngineCommands.updateEnvironment]
+     *     takes it.
+     */
+    fun start(environment: suspend () -> JsonObject, arguments: suspend () -> List<String>) {
+        if (hasStarted) return
+        hasStarted = true
+        scope.launch {
+            for (text in rawEvents) {
+                val event = withContext(background) { parse(text) } ?: continue
+                follow(event)
+                _events.emit(event)
+            }
+        }
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    files.prepare()
+                    exportEnvironmentVariables()
+                    NativeEngine.load()
+                }
+                NativeEngine.listener = listener
+                NativeEngine.start(configuration(environment(), arguments()).toString())
+            } catch (error: IOException) {
+                fail("The files of the engine could not be unpacked", error)
+            } catch (error: GeneralSecurityException) {
+                fail("The certificates of the system could not be read", error)
+            } catch (error: UnsatisfiedLinkError) {
+                fail("The engine is not made for this device", error)
+            }
+        }
+    }
+
+    private fun fail(reason: String, error: Throwable) {
+        Log.e(TAG, reason, error)
+        _status.value = Status.Failed(reason)
+    }
+
+    private fun follow(event: EngineEvent) {
+        when (event) {
+            is EngineEvent.Started -> _status.value = Status.Running(event.userAgent, event.isSandboxDisabled)
+            is EngineEvent.FailedToStart -> _status.value = Status.Failed(event.reason)
+            EngineEvent.Stopped -> _status.value = Status.Failed("The engine stopped")
+            else -> {}
+        }
+    }
+
+    private fun parse(text: String): EngineEvent? = try {
+        EngineEvent.parse(Json.parseToJsonElement(text).jsonObject)
+    } catch (error: SerializationException) {
+        Log.w(TAG, "The engine sent an event that is not valid", error)
+        null
+    }
+
+    private fun configuration(environment: JsonObject, arguments: List<String>) = buildJsonObject {
+        environment.forEach { (key, value) -> put(key, value) }
+        put("libraryDirectory", files.libraries)
+        put("arguments", jsonArrayOf(arguments + "--certificate=${files.certificates.path}"))
+    }
+
+    /** The processes of the engine inherit these, and find their files through them. */
+    private fun exportEnvironmentVariables() {
+        val variables = mapOf(
+            "HOME" to files.profile.path,
+            "TMPDIR" to files.runtime.path,
+            "LADYBIRD_RESOURCE_ROOT" to files.resources.path,
+            "SSL_CERT_FILE" to files.certificates.path,
+            "XDG_CACHE_HOME" to files.cache.path,
+            "XDG_CONFIG_HOME" to files.profile.resolve("config").path,
+            "XDG_DATA_HOME" to files.profile.resolve("data").path,
+            "XDG_DOWNLOAD_DIR" to files.downloads.path,
+            "XDG_RUNTIME_DIR" to files.runtime.path,
+        )
+        variables.forEach { (name, value) -> Os.setenv(name, value, true) }
+    }
+
+    fun setSurface(surface: Surface?) {
+        if (NativeEngine.listener != null) NativeEngine.setSurface(surface)
+    }
+
+    fun addTouchListener(listener: TouchListener) {
+        touchListeners += listener
+    }
+
+    fun removeTouchListener(listener: TouchListener) {
+        touchListeners -= listener
+    }
+
+    private companion object {
+        const val TAG = "Engine"
+    }
+}

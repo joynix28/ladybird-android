@@ -1,0 +1,113 @@
+package io.github.joynix28.browser.settings
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
+import java.net.URI
+import java.net.URLDecoder
+
+/** That a search engine gets the words as the user typed them. */
+@RunWith(Parameterized::class)
+class SearchEngineTest(private val engine: SearchEngine, private val query: String) {
+    @Test
+    fun `the words arrive as they were typed`() {
+        val url = URI(engine.searchUrl(query))
+        val parameter = url.rawQuery.split('&').first { it.startsWith("q=") }.removePrefix("q=")
+        assertEquals(query.trim(), URLDecoder.decode(parameter, "UTF-8"))
+    }
+
+    @Test
+    fun `the connection is secure`() = assertEquals("https", URI(engine.searchUrl(query)).scheme)
+
+    companion object {
+        private val queries = listOf(
+            "weather", "two words", "  spaces around  ", "a&b=c", "100% sure", "c++", "c#", "what?", "a/b\\c",
+            "été à la mer", "日本語", "🙂", "\"exact\"", "<script>alert(1)</script>", "%s", "a+b",
+        )
+
+        @JvmStatic
+        @Parameterized.Parameters(name = "{0}: {1}")
+        fun cases(): List<Array<Any>> = SearchEngine.entries.flatMap { engine -> queries.map { arrayOf(engine, it) } }
+    }
+}
+
+class EngineSettingsTest {
+    private fun JsonObject.at(vararg path: String) = path.dropLast(1).fold(this) { json, key -> json.getValue(key).jsonObject }
+        .getValue(path.last())
+
+    private fun JsonObject.textAt(vararg path: String) = at(*path).jsonPrimitive.content
+
+    @Test
+    fun `privacy is on by default`() {
+        val settings = BrowserSettings().toEngineSettings()
+        assertEquals("true", settings.textAt("contentBlockers", "enabled"))
+        assertEquals("true", settings.textAt("globalPrivacyControl"))
+        assertEquals("false", settings.textAt("searchEngine", "suggestions"))
+        assertEquals("never", settings.textAt("crashReportSending"))
+        assertEquals("block-audio", settings.textAt("autoplay", "policy"))
+    }
+
+    @Test
+    fun `the DNS of the system needs no server`() {
+        val settings = BrowserSettings(dnsProvider = DnsProvider.System).toEngineSettings()
+        assertEquals("system", settings.textAt("dnsSettings", "mode"))
+        assertEquals(JsonNull, settings.at("dnsSettings", "server"))
+    }
+
+    @Test
+    fun `every other DNS is encrypted`() {
+        for (provider in DnsProvider.entries - DnsProvider.System) {
+            val settings = BrowserSettings(dnsProvider = provider).toEngineSettings()
+            assertEquals("custom", settings.textAt("dnsSettings", "mode"))
+            assertEquals("https", settings.textAt("dnsSettings", "type"))
+            assertEquals(provider.host, settings.textAt("dnsSettings", "server"))
+            assertTrue(settings.textAt("dnsSettings", "path").startsWith("/"))
+        }
+    }
+
+    @Test
+    fun `the zoom is a factor`() {
+        val expected = mapOf(50 to "0.5", 100 to "1.0", 150 to "1.5", 200 to "2.0")
+        assertEquals(
+            expected,
+            expected.mapValues { (percent, _) ->
+                BrowserSettings(zoomPercent = percent).toEngineSettings().textAt("content", "defaultZoomLevelFactor")
+            },
+        )
+    }
+
+    @Test
+    fun `the theme is one that the engine knows`() {
+        val names = Theme.entries.map { BrowserSettings(theme = it).toEngineSettings().textAt("appearance", "websiteColorScheme") }
+        assertEquals(listOf("system", "light", "dark"), names)
+    }
+
+    @Test
+    fun `the settings are valid JSON`() {
+        val settings = BrowserSettings().toEngineSettings()
+        assertEquals(settings, Json.parseToJsonElement(settings.toString()))
+    }
+}
+
+class UserAgentTest {
+    private val mobile = "Mozilla/5.0 (Linux; Android 10; K) Ladybird/1.0 AppleWebKit/537.36 (KHTML, like Gecko) " +
+        "Chrome/159.0.0.0 Mobile Safari/537.36"
+
+    @Test
+    fun `a desktop browser is none of a phone`() {
+        assertEquals(
+            "Mozilla/5.0 (X11; Linux x86_64) Ladybird/1.0 AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+            desktopUserAgent(mobile),
+        )
+    }
+
+    @Test
+    fun `a desktop browser stays one`() = assertEquals(desktopUserAgent(mobile), desktopUserAgent(desktopUserAgent(mobile)))
+}

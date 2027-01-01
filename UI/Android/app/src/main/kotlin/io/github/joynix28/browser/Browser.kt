@@ -1,0 +1,255 @@
+package io.github.joynix28.browser
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
+import android.os.LocaleList
+import android.provider.Settings
+import android.system.Os
+import android.util.Base64
+import android.view.accessibility.AccessibilityManager
+import androidx.core.content.ContextCompat
+import io.github.joynix28.browser.data.Bookmark
+import io.github.joynix28.browser.data.BrowserDatabase
+import io.github.joynix28.browser.data.SiteIcon
+import io.github.joynix28.browser.downloads.DownloadManager
+import io.github.joynix28.browser.downloads.DownloadNotifications
+import io.github.joynix28.browser.downloads.DownloadStore
+import io.github.joynix28.browser.engine.Engine
+import io.github.joynix28.browser.engine.EngineEvent
+import io.github.joynix28.browser.engine.EngineFiles
+import io.github.joynix28.browser.engine.Question
+import io.github.joynix28.browser.engine.jsonArrayOf
+import io.github.joynix28.browser.location.LocationSource
+import io.github.joynix28.browser.media.MediaPlayback
+import io.github.joynix28.browser.notifications.Notifier
+import io.github.joynix28.browser.notifications.WebNotifications
+import io.github.joynix28.browser.pages.BrowserClipboard
+import io.github.joynix28.browser.pages.ExternalApplications
+import io.github.joynix28.browser.pages.PageAddress
+import io.github.joynix28.browser.pages.Questions
+import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.settings.SettingsRepository
+import io.github.joynix28.browser.settings.Theme
+import io.github.joynix28.browser.settings.desktopUserAgent
+import io.github.joynix28.browser.tabs.SessionStore
+import io.github.joynix28.browser.tabs.TabManager
+import io.github.joynix28.browser.widget.WidgetUpdater
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.io.File
+
+/** All that the browser is made of, and how its parts hear of each other. There is one for the life of the process. */
+class Browser(private val context: Context, private val scope: CoroutineScope) {
+    private val files = EngineFiles(context)
+    val engine = Engine(files, scope)
+    val database = BrowserDatabase.open(context)
+    val settingsRepository = SettingsRepository(context)
+    val settings: StateFlow<BrowserSettings?> =
+        settingsRepository.settings.stateIn(scope, SharingStarted.Eagerly, null)
+
+    val notifier = Notifier(context)
+    val tabs = TabManager(
+        commands = engine.commands,
+        session = SessionStore(File(context.noBackupFilesDir, "session.json")),
+        snapshotDirectory = File(context.cacheDir, "snapshots"),
+        scope = scope,
+    )
+    val downloads = DownloadManager(
+        commands = engine.commands,
+        store = DownloadStore(context),
+        dao = database.downloads(),
+        directory = files.downloads,
+        notifications = DownloadNotifications(context, notifier),
+        scope = scope,
+    )
+    val location = LocationSource(context, engine.commands)
+    val clipboard = BrowserClipboard(context, engine.commands)
+    val mediaPlayback = MediaPlayback(context, engine.commands)
+    val questions = Questions(::answerWithoutUser)
+    private val webNotifications = WebNotifications(context, notifier, engine.commands)
+    private val externalApplications = ExternalApplications(context, engine.commands)
+
+    /** The icon of each site, as a PNG. */
+    val icons: StateFlow<Map<String, ByteArray>> = database.icons().all()
+        .map { icons -> icons.associate { it.host to it.png } }
+        .stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_IN_MILLISECONDS), emptyMap())
+
+    private val widgets = WidgetUpdater(context)
+    private var hasStarted = false
+
+    /** Starts the engine, once there is a window for it. */
+    fun start() {
+        if (hasStarted) return
+        hasStarted = true
+        scope.launch {
+            engine.events.collect { event ->
+                tabs.handle(event)
+                questions.handle(event)
+                downloads.handle(event)
+                location.handle(event)
+                clipboard.handle(event)
+                mediaPlayback.handle(event)
+                webNotifications.handle(event)
+                record(event)
+            }
+        }
+        scope.launch {
+            val settings = settingsRepository.settings.first()
+            if (settings.clearsHistoryOnExit) database.history().removeSince(0)
+            tabs.setPrefersDark(prefersDark(settings))
+            tabs.restore(settings.restoresTabs)
+        }
+        scope.launch { applySettings() }
+        scope.launch { widgets.follow(database.bookmarks().all()) }
+        engine.start(
+            environment = { environment(settingsRepository.settings.first()) },
+            arguments = { engineOptions() ?: ENGINE_ARGUMENTS },
+        )
+    }
+
+    /**
+     * What a build for testing starts the engine with, if anything: options of the Hub, and environment variables.
+     *
+     *     adb shell setprop debug.browser.engine "--disable-zygote LADYBIRD_SANDBOX_DEBUG=1"
+     */
+    private suspend fun engineOptions(): List<String>? {
+        if (!BuildConfig.DEBUG) return null
+        val text = withContext(Dispatchers.IO) {
+            ProcessBuilder("getprop", "debug.browser.engine").start().inputStream.bufferedReader().use { it.readText() }
+        }
+        val words = text.trim().split(' ').filter(String::isNotEmpty)
+        val (options, variables) = words.partition { it.startsWith("--") }
+        variables.forEach { Os.setenv(it.substringBefore('='), it.substringAfter('=', ""), true) }
+        return options.takeIf { words.isNotEmpty() }
+    }
+
+    private suspend fun applySettings() {
+        combine(
+            settingsRepository.settings,
+            engine.status.filterIsInstance<Engine.Status.Running>(),
+        ) { settings, status -> settings to status }.collect { (settings, status) ->
+            engine.commands.updateSettings(settings.toEngineSettings())
+            engine.commands.setUserAgent(
+                if (settings.requestsDesktopSites) desktopUserAgent(status.userAgent) else status.userAgent,
+            )
+            tabs.setPrefersDark(prefersDark(settings))
+        }
+    }
+
+    private fun prefersDark(settings: BrowserSettings): Boolean = when (settings.theme) {
+        Theme.Light -> false
+        Theme.Dark -> true
+        Theme.System -> context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES
+    }
+
+    /** What the engine has to know of the device and of the user, as `Engine::update_ui_info()` reads it. */
+    private fun environment(settings: BrowserSettings): JsonObject = buildJsonObject {
+        val locales = LocaleList.getAdjustedDefault()
+        put("prefersDark", prefersDark(settings))
+        put("prefersReducedMotion", prefersReducedMotion())
+        put("prefersMoreContrast", prefersMoreContrast())
+        put("languages", jsonArrayOf((0 until locales.size()).map { locales[it].toLanguageTag() }))
+        put("hasMicrophonePermission", hasPermission(Manifest.permission.RECORD_AUDIO))
+        put("hasCameraPermission", hasPermission(Manifest.permission.CAMERA))
+    }
+
+    private fun prefersReducedMotion(): Boolean =
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
+    private fun prefersMoreContrast(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
+            context.getSystemService(AccessibilityManager::class.java).isHighContrastTextEnabled
+
+    private fun hasPermission(permission: String) =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+    /** The appearance, the languages or the permissions of the device changed. */
+    fun updateEnvironment() {
+        val settings = settings.value ?: return
+        if (engine.status.value !is Engine.Status.Running) return
+        engine.commands.updateEnvironment(environment(settings))
+        tabs.setPrefersDark(prefersDark(settings))
+    }
+
+    /** Answers what the user has no say in. Returns false for what the user has to answer. */
+    private fun answerWithoutUser(question: Question): Boolean {
+        when (question) {
+            is Question.ReadClipboard -> clipboard.answer(question)
+            is Question.DownloadPath -> downloads.answer(question)
+            is Question.Position -> location.answer(question)
+            is Question.ExternalHandler -> externalApplications.answer(question)
+            is Question.ExternalLaunch -> externalApplications.answer(question)
+            is Question.ClearHistory -> scope.launch {
+                database.history().removeSince(question.since)
+                engine.commands.answer(question, success = true)
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    /** Keeps the pages that were visited, other than in private tabs. */
+    private suspend fun record(event: EngineEvent) {
+        when (event) {
+            is EngineEvent.PageVisited -> {
+                if (isPrivate(event.viewId) || !isWorthKeeping(event.url) || event.isReload) return
+                database.history().record(event.url, event.title.orEmpty(), System.currentTimeMillis())
+            }
+            is EngineEvent.PageTitleChanged ->
+                if (!isPrivate(event.viewId)) database.history().setTitle(event.url, event.title)
+            is EngineEvent.IconChanged -> {
+                val tab = tabs.state.value.findByView(event.viewId) ?: return
+                val host = tab.address.host ?: return
+                val icon = event.icon ?: return
+                if (!tab.isPrivate) database.icons().put(SiteIcon(host, Base64.decode(icon, Base64.DEFAULT)))
+            }
+            else -> {}
+        }
+    }
+
+    private fun isPrivate(viewId: Long) = tabs.state.value.findByView(viewId)?.isPrivate ?: true
+
+    private fun isWorthKeeping(url: String) = PageAddress(url).scheme in setOf("http", "https")
+
+    fun toggleBookmark(url: String, title: String, isBookmarked: Boolean) {
+        scope.launch {
+            if (isBookmarked) {
+                database.bookmarks().remove(url)
+            } else {
+                database.bookmarks().add(Bookmark(url = url, title = title, createdAt = System.currentTimeMillis()))
+            }
+        }
+    }
+
+    suspend fun clearBrowsingData(history: Boolean, icons: Boolean) {
+        if (history) database.history().removeSince(0)
+        if (icons) database.icons().removeAll()
+    }
+
+    private companion object {
+        const val STOP_TIMEOUT_IN_MILLISECONDS = 5_000L
+
+        val ENGINE_ARGUMENTS = listOf(
+            // A program that an application starts is not allowed what the zygote needs.
+            "--disable-zygote",
+            // FIXME: Turn the sandbox on once it takes what the system already forbids into account.
+            "--disable-sandbox",
+        )
+    }
+}

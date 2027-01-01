@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+# Copyright (c) 2027-present, the Ladybird developers.
+#
+# SPDX-License-Identifier: BSD-2-Clause
+
+"""
+Installs the Android browser on a phone or in an emulator, uses it as a person would, and says what does not work.
+
+Usage: device-test.py <application.apk> <output directory> [--online] [--keep]
+
+The output directory gets a screenshot of every step, the log of the device, and the traces of the processes that stopped.
+The pages that the test opens are those in pages/, which this machine serves, and from the web as well
+with --online. Everything that the browser holds on the device is lost, unless --keep is given.
+"""
+
+import argparse
+import functools
+import http.server
+import re
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+APPLICATION = "io.github.joynix28.browser"
+ACTIVITY = f"{APPLICATION}/.MainActivity"
+PAGES = Path(__file__).resolve().parent / "pages"
+PORT = 8017
+
+
+def adb(*arguments: str, check: bool = True, timeout: float = 120, binary: bool = False):
+    result = subprocess.run(["adb", *arguments], capture_output=True, timeout=timeout)
+    if check and result.returncode != 0:
+        raise RuntimeError(f"adb {' '.join(arguments)}: {result.stderr.decode(errors='replace').strip()}")
+    return result.stdout if binary else result.stdout.decode(errors="replace")
+
+
+def shell(*arguments: str, **options) -> str:
+    return adb("shell", *arguments, **options)
+
+
+class Node:
+    def __init__(self, element: ElementTree.Element):
+        self.text = element.get("text", "")
+        self.description = element.get("content-desc", "")
+        self.tag = element.get("resource-id", "").split("/")[-1]
+        self.kind = element.get("class", "").split(".")[-1]
+        left, top, right, bottom = map(int, re.findall(r"-?\d+", element.get("bounds", "[0,0][0,0]")))
+        self.center = ((left + right) // 2, (top + bottom) // 2)
+        self.bounds = (left, top, right, bottom)
+
+    def __repr__(self) -> str:
+        return f"{self.kind} tag={self.tag!r} text={self.text!r} description={self.description!r} at {self.bounds}"
+
+
+class Device:
+    def __init__(self, output: Path):
+        self.output = output
+        self.step = 0
+
+    def nodes(self) -> list[Node]:
+        for _ in range(3):
+            shell("uiautomator", "dump", "/sdcard/window.xml", check=False, timeout=60)
+            text = shell("cat", "/sdcard/window.xml", check=False)
+            start = text.find("<?xml")
+            if start >= 0:
+                try:
+                    return [Node(element) for element in ElementTree.fromstring(text[start:]).iter("node")]
+                except ElementTree.ParseError:
+                    pass
+            time.sleep(1)
+        return []
+
+    def find(self, wanted: str, by: str = "any") -> Node | None:
+        for node in self.nodes():
+            if by in ("any", "tag") and node.tag == wanted:
+                return node
+            if by in ("any", "text") and (wanted in node.text or wanted in node.description):
+                return node
+        return None
+
+    def wait_for(self, wanted: str, seconds: float = 30, by: str = "any") -> Node:
+        deadline = time.monotonic() + seconds
+        while True:
+            node = self.find(wanted, by)
+            if node:
+                return node
+            if time.monotonic() > deadline:
+                raise AssertionError(f"{wanted!r} did not appear within {seconds} seconds")
+            time.sleep(1)
+
+    def tap(self, target: Node | tuple[int, int]) -> None:
+        x, y = target.center if isinstance(target, Node) else target
+        shell("input", "tap", str(x), str(y))
+
+    def key(self, name: str) -> None:
+        shell("input", "keyevent", name)
+
+    def type(self, text: str) -> None:
+        shell("input", "text", text.replace(" ", "%s"))
+
+    def swipe(self, start: tuple[int, int], end: tuple[int, int], milliseconds: int = 300) -> None:
+        shell("input", "swipe", *map(str, (*start, *end)), str(milliseconds))
+
+    def screenshot(self, name: str) -> bytes:
+        self.step += 1
+        png = adb("exec-out", "screencap", "-p", binary=True)
+        (self.output / f"{self.step:02}-{name}.png").write_bytes(png)
+        return png
+
+    def open(self, url: str) -> None:
+        shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", url, "-n", ACTIVITY)
+
+    def size(self) -> tuple[int, int]:
+        width, height = re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1]
+        return int(width), int(height)
+
+
+class Tests:
+    def __init__(self, device: Device):
+        self.device = device
+
+    def test_start(self) -> None:
+        """The first start shows the introduction, and then a new tab."""
+        device = self.device
+        shell("am", "start", "-W", "-n", ACTIVITY)
+        device.wait_for("welcome_skip", 60, by="tag")
+        device.screenshot("welcome")
+        device.tap(device.wait_for("welcome_skip", by="tag"))
+        device.wait_for("address", 20, by="tag")
+        device.screenshot("new-tab")
+
+    def test_local_page(self) -> None:
+        """A page is drawn, and its text is there for a screen reader."""
+        device = self.device
+        device.open(f"http://localhost:{PORT}/start.html")
+        device.wait_for("Device test page", 60)
+        time.sleep(2)
+        device.screenshot("local-page")
+
+    def test_tap_and_type(self) -> None:
+        """A button and a text field react to the finger and to the keyboard."""
+        device = self.device
+        device.tap(device.wait_for("Press this button"))
+        device.wait_for("The button was pressed", 15)
+        device.tap(device.wait_for("A text field"))
+        time.sleep(3)
+        device.type("hello")
+        device.wait_for("The field holds hello", 15)
+        device.screenshot("typed")
+        device.key("KEYCODE_BACK")
+
+    def test_scroll(self) -> None:
+        """A page follows the finger."""
+        device = self.device
+        width, height = device.size()
+        for _ in range(4):
+            device.swipe((width // 2, height * 6 // 10), (width // 2, height * 2 // 10), 200)
+        time.sleep(2)
+        device.wait_for("The end of the page", 15)
+        device.screenshot("scrolled")
+
+    def test_link(self) -> None:
+        """A link opens its page, and the back gesture goes back."""
+        device = self.device
+        device.tap(device.wait_for("Open the second page"))
+        device.wait_for("This is the second page", 20)
+        device.screenshot("second-page")
+        device.key("KEYCODE_BACK")
+        device.wait_for("The end of the page", 20)
+
+    def test_tabs(self) -> None:
+        """The list of tabs shows each of them."""
+        device = self.device
+        device.tap(device.wait_for("tabs", by="tag"))
+        time.sleep(2)
+        device.screenshot("tabs")
+        device.key("KEYCODE_BACK")
+        device.wait_for("address", 15, by="tag")
+
+    def test_menu(self) -> None:
+        """The menu opens."""
+        device = self.device
+        device.tap(device.wait_for("menu", by="tag"))
+        device.wait_for("bookmark", 15, by="tag")
+        time.sleep(1)
+        device.screenshot("menu")
+        device.key("KEYCODE_BACK")
+        device.wait_for("address", 15, by="tag")
+
+    def online_test_sites(self) -> None:
+        """Sites of the web are shown."""
+        device = self.device
+        for name, url, text in (
+            ("example", "https://example.com/", "Example Domain"),
+            ("wikipedia", "https://fr.m.wikipedia.org/wiki/Navigateur_web", "Navigateur web"),
+            ("ladybird", "https://ladybird.org/", "Ladybird"),
+            ("github", "https://github.com/joynix28/ladybird-android", "ladybird-android"),
+        ):
+            device.open(url)
+            try:
+                device.wait_for(text, 60)
+            finally:
+                time.sleep(4)
+                device.screenshot(name)
+
+
+def serve_pages() -> None:
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=PAGES)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("application", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--online", action="store_true")
+    parser.add_argument("--keep", action="store_true")
+    options = parser.parse_args()
+    options.output.mkdir(parents=True, exist_ok=True)
+
+    adb("wait-for-device", timeout=600)
+    if not options.keep:
+        adb("uninstall", APPLICATION, check=False)
+    adb("install", "-r", "-g", str(options.application), timeout=600)
+    adb("logcat", "-c", check=False)
+    shell("settings", "put", "secure", "show_ime_with_hard_keyboard", "1", check=False)
+    serve_pages()
+
+    device = Device(options.output)
+    tests = Tests(device)
+    names = [name for name in Tests.__dict__ if name.startswith("test_")]
+    if options.online:
+        names += [name for name in Tests.__dict__ if name.startswith("online_test_")]
+
+    failures = []
+    for name in names:
+        try:
+            getattr(tests, name)()
+            print(f"passed  {name}", flush=True)
+        except Exception as error:
+            failures.append(name)
+            print(f"FAILED  {name}: {error}", flush=True)
+            if not isinstance(error, AssertionError):
+                traceback.print_exc()
+            device.screenshot(f"failed-{name}")
+            (options.output / f"{name}-nodes.txt").write_text("\n".join(map(repr, device.nodes())))
+
+    log = adb("logcat", "-d", "-v", "threadtime", timeout=120)
+    (options.output / "logcat.txt").write_text(log)
+    (options.output / "processes.txt").write_text(shell("ps", "-A", "-o", "PID,PPID,RSS,NAME", check=False))
+    crashes = [line for line in log.splitlines() if re.search(r"FATAL EXCEPTION|Fatal signal|>>> .*ladybird.* <<<", line)]
+    for line in crashes:
+        print(f"CRASHED {line}", flush=True)
+
+    print(f"{len(names) - len(failures)} of {len(names)} passed, {len(crashes)} lines about crashes", flush=True)
+    return 1 if failures or crashes else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
