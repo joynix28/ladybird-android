@@ -504,7 +504,7 @@ bool WebContentClient::shows_a_tab() const
 
 void WebContentClient::update_priority_of_frame_threads()
 {
-#if defined(AK_OS_LINUX)
+#if defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID)
     if (!is_open())
         return;
     if (shows_a_tab())
@@ -617,7 +617,7 @@ bool WebContentClient::may_run_in_background() const
 
 static ErrorOr<void> move_process_to_or_from_background(pid_t process_id, Core::Platform::RunInBackground in_background)
 {
-#if defined(AK_OS_LINUX)
+#if defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID)
     FFI::background_processes_move(process_id, in_background == Core::Platform::RunInBackground::Yes);
     return {};
 #else

@@ -177,6 +177,8 @@ if (APPLE)
     set_source_files_properties(BluetoothAdvertScannerMacOS.mm MediaSessionPlatformBackendMacOS.mm NotificationBackendMacOS.mm PlatformAuthenticatorBackendMacOS.mm QuarantineMacOS.mm StringConversionsMacOS.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 elseif (LINUX)
     list(APPEND SOURCES AudioDaemonSocket.cpp BluetoothAdvertScannerLinux.cpp CameraDaemonSocket.cpp CrashReportPOSIX.cpp CrashSymbolizerClient.cpp FidoHIDDeviceLinux.cpp PlatformAuthenticatorBackendLinux.cpp)
+elseif (ANDROID)
+    list(APPEND SOURCES CrashReportPOSIX.cpp CrashSymbolizerClient.cpp)
 endif()
 
 if (NOT WIN32)

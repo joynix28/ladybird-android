@@ -7,6 +7,7 @@
 
 #include <AK/LexicalPath.h>
 #include <AK/Platform.h>
+#include <LibCore/Environment.h>
 #include <LibCore/Process.h>
 #include <LibCore/Resource.h>
 #include <LibCore/ResourceImplementationFile.h>
@@ -76,8 +77,11 @@ void platform_init(Optional<ByteString> ladybird_binary_path)
 
     s_ladybird_resource_root = [] {
         auto app_dir = MUST(application_directory());
-#ifdef AK_OS_MACOS
+#if defined(AK_OS_MACOS)
         return LexicalPath(app_dir).parent().append("Resources"sv).string();
+#elif defined(AK_OS_ANDROID)
+        // The resources are packed into the application, which unpacks them into its own storage and says where.
+        return Core::Environment::get("LADYBIRD_RESOURCE_ROOT"sv).map([](auto path) { return ByteString { path }; }).value_or_lazy_evaluated([&] { return LexicalPath::join(app_dir, "share/Lagom"sv).string(); });
 #else
         return find_prefix(LexicalPath(app_dir)).append("share/Lagom"sv).string();
 #endif
@@ -111,10 +115,7 @@ ErrorOr<Vector<ByteString>> get_paths_for_helper_process(StringView process_name
     TRY(paths.try_append(ByteString::formatted("{}/{}", application_path, process_name)));
 #endif
 #if defined(AK_OS_ANDROID)
-    // In the Android app (LadyBird-KAI) the helper services ship as
-    // native libraries inside the APK — libladybird-render.so and
-    // friends — extracted into the app's native library directory,
-    // which is also where the running hub executable lives.
+    // Android installs only the files of an application that are named like libraries, so the helpers are too.
     TRY(paths.try_append(ByteString::formatted("{}/lib{}.so", application_path, process_name)));
 #endif
     // NOTE: Add platform-specific paths here

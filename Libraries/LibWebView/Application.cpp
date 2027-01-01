@@ -272,7 +272,7 @@ Application::Application(Optional<ByteString> ladybird_binary_path)
 
     platform_init(move(ladybird_binary_path));
 
-#if defined(AK_OS_LINUX)
+#if defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID)
     // A package update can replace even a helper that the Hub hasn't launched yet. Keep its executable until restart.
     auto keep_executable = [&](StringView name) {
         auto result = get_paths_for_helper_process(name);
@@ -3091,7 +3091,7 @@ ErrorOr<void> Application::launch_services()
     m_helper_output_relay = HelperOutputRelay::create();
 #endif
     m_process_manager = make<ProcessManager>();
-#if defined(AK_OS_LINUX)
+#if defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID)
     if (!m_browser_options.headless_mode.has_value() && !m_browser_options.webdriver_browser_endpoint.has_value()) {
         FFI::frame_threads_enable_raising();
         FFI::frame_threads_raise_main_thread(Core::System::getpid());
@@ -4328,7 +4328,7 @@ NonnullOwnPtr<DefaultBrowser> Application::create_default_browser()
 
 ChildIdentity Application::add_child_process(WebView::Process&& process)
 {
-#if defined(AK_OS_LINUX)
+#if defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID)
     if (process.type() == ProcessType::Compositor)
         FFI::frame_threads_raise_main_thread(process.pid());
 #endif

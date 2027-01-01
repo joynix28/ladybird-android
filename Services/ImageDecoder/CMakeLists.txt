@@ -9,7 +9,7 @@ target_link_libraries(imagedecoder_service INTERFACE LibImageDecoderShims LibCor
 
 add_executable(ImageDecoder main.cpp)
 
-if (LINUX)
+if (LINUX OR ANDROID)
     target_sources(ImageDecoder PRIVATE SandboxLinux.cpp)
 elseif (APPLE)
     target_sources(ImageDecoder PRIVATE SandboxMacOS.cpp)

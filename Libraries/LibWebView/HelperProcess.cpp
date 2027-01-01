@@ -49,9 +49,11 @@
 #    include <signal.h>
 #    include <sys/wait.h>
 #elif defined(AK_OS_LINUX)
-#    include <AudioServer/BrokeredAudioDaemon.h>
-#    include <CameraServer/BrokeredCameraDaemon.h>
-#    include <LibWebView/AudioDaemonSocket.h>
+#    if !defined(AK_OS_ANDROID)
+#        include <AudioServer/BrokeredAudioDaemon.h>
+#        include <CameraServer/BrokeredCameraDaemon.h>
+#        include <LibWebView/AudioDaemonSocket.h>
+#    endif
 #    include <signal.h>
 #    include <sys/socket.h>
 #    include <sys/wait.h>
@@ -295,7 +297,7 @@ static ErrorOr<ChildIdentity> launch_helper_process(StringView server_name, Vect
             }
         }
 #endif
-#if defined(AK_OS_LINUX)
+#if defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID)
         OwnPtr<Sandbox::ConnectBroker> connect_broker;
         OwnPtr<Core::File> connect_broker_child_file;
 
@@ -330,7 +332,7 @@ static ErrorOr<ChildIdentity> launch_helper_process(StringView server_name, Vect
             process.set_is_private(is_private);
             if (crash_report)
                 process.set_crash_report(crash_report.release_nonnull());
-#if defined(AK_OS_LINUX)
+#if defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID)
             if (connect_broker)
                 process.set_connect_broker(connect_broker.release_nonnull());
 #endif

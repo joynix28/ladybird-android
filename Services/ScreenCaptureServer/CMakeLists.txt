@@ -8,6 +8,8 @@ add_rust_test_dependencies(screencaptureserver_service LibCore LibIPC)
 
 if (LINUX)
     target_sources(ScreenCaptureServer PRIVATE SandboxLinux.cpp)
+elseif (ANDROID)
+    target_sources(ScreenCaptureServer PRIVATE SandboxAndroid.cpp)
 elseif (APPLE)
     target_sources(ScreenCaptureServer PRIVATE SandboxMacOS.cpp)
 endif()

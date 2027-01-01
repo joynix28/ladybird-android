@@ -15,6 +15,8 @@ add_executable(AudioServer main.cpp)
 
 if (LINUX)
     target_sources(AudioServer PRIVATE SandboxLinux.cpp)
+elseif (ANDROID)
+    target_sources(AudioServer PRIVATE SandboxAndroid.cpp)
 elseif (APPLE)
     target_sources(AudioServer PRIVATE SandboxMacOS.cpp)
 endif()

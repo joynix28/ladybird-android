@@ -82,7 +82,7 @@ fn wait_for_process_to_exit(pid: i32) {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn watch_process(pid: i32) -> io::Result<()> {
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
@@ -165,6 +165,7 @@ fn watch_process(pid: i32) -> io::Result<()> {
     unix,
     not(any(
         target_os = "linux",
+        target_os = "android",
         target_os = "macos",
         target_os = "freebsd",
         target_os = "openbsd",

@@ -2,7 +2,7 @@ import_rust_crate(MANIFEST_PATH Cargo.toml CRATE_NAME webrtcclient_service FEATU
 
 add_executable(WebRTCClient main.cpp)
 
-if (LINUX)
+if (LINUX OR ANDROID)
     target_sources(WebRTCClient PRIVATE SandboxLinux.cpp)
 elseif (APPLE)
     target_sources(WebRTCClient PRIVATE SandboxMacOS.cpp)

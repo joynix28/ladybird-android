@@ -33,7 +33,7 @@ endif()
 add_rust_test_dependencies(requestserver_service AK LibUnicode LibURL)
 
 add_executable(RequestServer main.cpp ThirdPartyAllocator.cpp)
-if (LINUX)
+if (LINUX OR ANDROID)
     target_sources(RequestServer PRIVATE CertificateBundleLinux.cpp SandboxLinux.cpp)
 elseif (APPLE)
     target_sources(RequestServer PRIVATE SandboxMacOS.cpp)
