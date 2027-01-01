@@ -113,6 +113,18 @@ fun SettingsScreen(browser: Browser, settings: BrowserSettings, onShowWelcome: (
                     stringResource(R.string.settings_block_trackers_text),
                 ) { isChecked -> update { it.copy(blocksTrackers = isChecked) } }
                 SwitchRow(
+                    R.drawable.ic_warning,
+                    stringResource(R.string.settings_block_dangerous),
+                    settings.blocksDangerousSites,
+                    stringResource(R.string.settings_block_dangerous_text),
+                ) { isChecked -> update { it.copy(blocksDangerousSites = isChecked) } }
+                SwitchRow(
+                    R.drawable.ic_cookie,
+                    stringResource(R.string.settings_hide_cookie_notices),
+                    settings.hidesCookieNotices,
+                    stringResource(R.string.settings_hide_cookie_notices_text),
+                ) { isChecked -> update { it.copy(hidesCookieNotices = isChecked) } }
+                SwitchRow(
                     R.drawable.ic_lock,
                     stringResource(R.string.settings_https),
                     settings.prefersHttps,

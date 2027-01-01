@@ -32,7 +32,12 @@ class PageAccessibility(private val view: View, private val commands: EngineComm
         }
 
     fun requestNodes() {
-        if (manager.isEnabled) viewId?.let(commands::requestAccessibilityTree)
+        if (manager.isEnabled) {
+            viewId?.let(commands::requestAccessibilityTree)
+        } else {
+            // A service that starts later must not read what the page was before, so it makes this ask again.
+            setNodes(emptyList())
+        }
     }
 
     fun setNodes(nodes: List<PageNode>) {

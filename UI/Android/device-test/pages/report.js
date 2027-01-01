@@ -7,7 +7,8 @@ function report(name, isPassed, detail = "") {
     const line = document.createElement("p");
     line.className = isPassed ? "passed" : "failed";
     line.textContent = `${isPassed ? "✓" : "✗"} ${name}${detail ? `: ${detail}` : ""}`;
-    document.getElementById("results").append(line);
+    // What failed comes first, as the test only reads what is on the screen.
+    document.getElementById("results")[isPassed ? "append" : "prepend"](line);
 }
 
 // Runs each check, which throws or returns false when something does not work, and a text or nothing when it does.

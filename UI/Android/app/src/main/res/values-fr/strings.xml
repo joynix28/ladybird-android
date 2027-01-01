@@ -156,6 +156,10 @@
     <string name="settings_privacy">Confidentialité et sécurité</string>
     <string name="settings_block_trackers">Bloquer les traqueurs et les publicités</string>
     <string name="settings_block_trackers_text">Les pages se chargent aussi plus vite sans eux.</string>
+    <string name="settings_block_dangerous">Bloquer les sites dangereux</string>
+    <string name="settings_block_dangerous_text">Ceux qui sont connus pour voler des mots de passe ou répandre des virus. La liste est mise à jour chaque jour.</string>
+    <string name="settings_hide_cookie_notices">Masquer les demandes de cookies</string>
+    <string name="settings_hide_cookie_notices_text">Certains sites peuvent ne plus marcher.</string>
     <string name="settings_https">Connexions sécurisées d’abord</string>
     <string name="settings_https_text">Les adresses saisies sans « https:// » sont ouvertes avec.</string>
     <string name="settings_privacy_signal">Refuser la vente des données</string>

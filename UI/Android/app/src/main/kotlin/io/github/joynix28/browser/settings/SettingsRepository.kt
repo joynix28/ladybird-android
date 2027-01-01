@@ -37,6 +37,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val searchEngine = stringPreferencesKey("search_engine")
         val searchSuggestions = booleanPreferencesKey("search_suggestions")
         val blockTrackers = booleanPreferencesKey("block_trackers")
+        val blockDangerousSites = booleanPreferencesKey("block_dangerous_sites")
+        val hideCookieNotices = booleanPreferencesKey("hide_cookie_notices")
         val privacySignal = booleanPreferencesKey("privacy_signal")
         val preferHttps = booleanPreferencesKey("prefer_https")
         val dnsProvider = stringPreferencesKey("dns_provider")
@@ -59,6 +61,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             searchEngine = preferences.choice(Keys.searchEngine, default.searchEngine),
             showsSearchSuggestions = preferences[Keys.searchSuggestions] ?: default.showsSearchSuggestions,
             blocksTrackers = preferences[Keys.blockTrackers] ?: default.blocksTrackers,
+            blocksDangerousSites = preferences[Keys.blockDangerousSites] ?: default.blocksDangerousSites,
+            hidesCookieNotices = preferences[Keys.hideCookieNotices] ?: default.hidesCookieNotices,
             sendsPrivacySignal = preferences[Keys.privacySignal] ?: default.sendsPrivacySignal,
             prefersHttps = preferences[Keys.preferHttps] ?: default.prefersHttps,
             dnsProvider = preferences.choice(Keys.dnsProvider, default.dnsProvider),
@@ -80,6 +84,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         preferences[Keys.searchEngine] = settings.searchEngine.name
         preferences[Keys.searchSuggestions] = settings.showsSearchSuggestions
         preferences[Keys.blockTrackers] = settings.blocksTrackers
+        preferences[Keys.blockDangerousSites] = settings.blocksDangerousSites
+        preferences[Keys.hideCookieNotices] = settings.hidesCookieNotices
         preferences[Keys.privacySignal] = settings.sendsPrivacySignal
         preferences[Keys.preferHttps] = settings.prefersHttps
         preferences[Keys.dnsProvider] = settings.dnsProvider.name

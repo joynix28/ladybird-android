@@ -147,7 +147,9 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
             settingsRepository.settings,
             engine.status.filterIsInstance<Engine.Status.Running>(),
         ) { settings, status -> settings to status }.collect { (settings, status) ->
-            engine.commands.updateSettings(settings.toEngineSettings())
+            val locales = LocaleList.getAdjustedDefault()
+            val languages = (0 until locales.size()).map { locales[it].language }.toSet()
+            engine.commands.updateSettings(settings.toEngineSettings(languages))
             engine.commands.setUserAgent(
                 if (settings.requestsDesktopSites) desktopUserAgent(status.userAgent) else status.userAgent,
             )

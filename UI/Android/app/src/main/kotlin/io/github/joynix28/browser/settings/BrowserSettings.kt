@@ -27,6 +27,8 @@ data class BrowserSettings(
     val searchEngine: SearchEngine = SearchEngine.DuckDuckGo,
     val showsSearchSuggestions: Boolean = false,
     val blocksTrackers: Boolean = true,
+    val blocksDangerousSites: Boolean = true,
+    val hidesCookieNotices: Boolean = false,
     val sendsPrivacySignal: Boolean = true,
     val prefersHttps: Boolean = true,
     val dnsProvider: DnsProvider = DnsProvider.System,
@@ -39,13 +41,21 @@ data class BrowserSettings(
     val hidesPrivateTabsInRecents: Boolean = true,
     val hasSeenWelcome: Boolean = false,
 ) {
-    /** These choices as the engine keeps them, in `Libraries/LibWebView/Rust/src/settings/json.rs`. */
-    fun toEngineSettings(): JsonObject = buildJsonObject {
+    /**
+     * These choices as the engine keeps them, in `Libraries/LibWebView/Rust/src/settings/json.rs`.
+     *
+     * @param userLanguages the codes of the languages that the user reads.
+     */
+    fun toEngineSettings(userLanguages: Collection<String>): JsonObject = buildJsonObject {
         putJsonObject("searchEngine") {
             put("engine", searchEngine.title)
             put("suggestions", showsSearchSuggestions)
         }
-        putJsonObject("contentBlockers") { put("enabled", blocksTrackers) }
+        put("contentBlockers", FilterLists.toEngineSettings(this@BrowserSettings, userLanguages))
+        putJsonObject("backgroundNetworking") {
+            put("enabled", true)
+            putJsonObject("features") { put("contentBlockerSubscriptionUpdates", true) }
+        }
         put("globalPrivacyControl", sendsPrivacySignal)
         putJsonObject("dnsSettings") {
             if (dnsProvider.host == null) {
