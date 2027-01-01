@@ -1,6 +1,7 @@
 package io.github.joynix28.browser.ui
 
 import android.text.format.DateFormat
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,6 +66,7 @@ import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.ui.theme.LocalLook
 import io.github.joynix28.browser.ui.theme.SmoothCornerShape
 import io.github.joynix28.browser.ui.theme.pill
+import io.github.joynix28.browser.updates.UpdateState
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.time.LocalDateTime
@@ -109,6 +111,7 @@ private fun RegularTabPage(browser: Browser, tab: Tab?, actions: BrowserActions)
     val icons by browser.icons.collectAsStateWithLifecycle()
     val blockedTotal by browser.settingsRepository.blockedTotal.collectAsStateWithLifecycle(0)
     val tabs by browser.tabs.state.collectAsStateWithLifecycle()
+    val updateState by browser.updater.state.collectAsStateWithLifecycle()
     val visited = mostVisited.filter { entry -> bookmarks.none { it.url == entry.url } }
 
     StartPage(
@@ -118,6 +121,11 @@ private fun RegularTabPage(browser: Browser, tab: Tab?, actions: BrowserActions)
             icons = icons,
             lastTab = tabs.regular.filter { it.id != tab?.id && !it.isNewTab }.maxByOrNull(Tab::lastUsed),
             blockedTotal = blockedTotal,
+            newVersion = when (val state = updateState) {
+                is UpdateState.Available -> state.update.versionName
+                is UpdateState.Ready -> state.update.versionName
+                else -> null
+            },
         ),
         actions = object : StartPageActions {
             override fun editAddress() = actions.editAddress()
@@ -155,6 +163,8 @@ class StartPageContent(
     /** The tab that the user was in before. */
     val lastTab: Tab? = null,
     val blockedTotal: Long = 0,
+    /** The name of a later version of the browser, if there is one. */
+    val newVersion: String? = null,
 )
 
 interface StartPageActions {
@@ -181,6 +191,9 @@ fun StartPage(content: StartPageContent, actions: StartPageActions, modifier: Mo
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) { Greeting(look, actions::editAddress) }
+        if (content.newVersion != null) {
+            item(span = { GridItemSpan(maxLineSpan) }) { UpdateCard(content.newVersion) { actions.open(Screen.Updates) } }
+        }
         item(span = { GridItemSpan(maxLineSpan) }) { Shortcuts(actions) }
         if (content.lastTab != null) {
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -234,7 +247,7 @@ private fun LastTab(tab: Tab, icon: ByteArray?, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Snapshot(tab.snapshot, Modifier.size(width = 84.dp, height = 64.dp).clip(MaterialTheme.shapes.medium))
+        Snapshot(tab, Modifier.size(width = 84.dp, height = 64.dp).clip(MaterialTheme.shapes.medium))
         Column(Modifier.weight(1f)) {
             Text(
                 stringResource(R.string.new_tab_go_on),
@@ -262,9 +275,32 @@ private fun LazyGridScope.section(
     }
 }
 
+@Composable
+private fun UpdateCard(version: String, onClick: () -> Unit) = InformationCard(
+    R.drawable.ic_update,
+    MenuTint.Green,
+    stringResource(R.string.update_available),
+    stringResource(R.string.about_version, version),
+    onClick,
+)
+
 /** What the blocker did so far, which leads to what it goes by. */
 @Composable
-private fun ProtectionCard(blockedTotal: Long, onClick: () -> Unit) {
+private fun ProtectionCard(blockedTotal: Long, onClick: () -> Unit) = InformationCard(
+    R.drawable.ic_shield_filled,
+    MenuTint.Indigo,
+    stringResource(R.string.protection_on),
+    if (blockedTotal == 0L) {
+        stringResource(R.string.protection_text)
+    } else {
+        val quantity = blockedTotal.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        pluralStringResource(R.plurals.protection_total, quantity, NumberFormat.getIntegerInstance().format(blockedTotal))
+    },
+    onClick,
+)
+
+@Composable
+private fun InformationCard(@DrawableRes icon: Int, tint: MenuTint, title: String, text: String, onClick: () -> Unit) {
     val shape = MaterialTheme.shapes.extraLarge
     Row(
         Modifier.padding(top = 6.dp).fillMaxWidth().clip(shape).background(translucentCardColor).lightEdge(shape).clickable(onClick = onClick)
@@ -273,21 +309,12 @@ private fun ProtectionCard(blockedTotal: Long, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(44.dp).background(MenuTint.Indigo.brush, SmoothCornerShape(13.dp)),
+            Modifier.size(44.dp).background(tint.brush, SmoothCornerShape(13.dp)),
             contentAlignment = Alignment.Center,
-        ) { BrowserIcon(R.drawable.ic_shield_filled, null, tint = Color.White) }
+        ) { BrowserIcon(icon, null, tint = Color.White) }
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.protection_on), style = MaterialTheme.typography.titleMediumEmphasized)
-            Text(
-                if (blockedTotal == 0L) {
-                    stringResource(R.string.protection_text)
-                } else {
-                    val quantity = blockedTotal.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                    pluralStringResource(R.plurals.protection_total, quantity, NumberFormat.getIntegerInstance().format(blockedTotal))
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text(title, style = MaterialTheme.typography.titleMediumEmphasized)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         BrowserIcon(R.drawable.ic_chevron_right, null, Modifier.size(20.dp), MaterialTheme.colorScheme.outline)
     }

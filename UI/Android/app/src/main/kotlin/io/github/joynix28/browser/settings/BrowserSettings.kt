@@ -1,5 +1,6 @@
 package io.github.joynix28.browser.settings
 
+import io.github.joynix28.browser.BuildConfig
 import io.github.joynix28.browser.engine.Permission
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -42,6 +43,10 @@ data class BrowserSettings(
     val restoresTabs: Boolean = true,
     val clearsHistoryOnExit: Boolean = false,
     val hidesPrivateTabsInRecents: Boolean = true,
+    /** Whether the browser looks for later versions of itself once a day. */
+    val looksForUpdates: Boolean = true,
+    /** Whether versions that are still being tried out count as well. */
+    val getsBetas: Boolean = BuildConfig.VERSION_NAME.contains("dev"),
     val hasSeenWelcome: Boolean = false,
 ) {
     /** The address of what there is on the web for a query. */

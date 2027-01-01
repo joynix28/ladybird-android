@@ -117,8 +117,10 @@ class TabManagerTest {
         sent.clear()
         tabs.select(first)
         assertEquals("(X11; Linux x86_64) Safari", sent.single { "userAgent" in it }.getValue("userAgent").jsonPrimitive.content)
-        assertTrue(tabs.state.value.find(tabs.open("https://example.com/3", openedFrom = first))!!.isDesktop)
-        assertFalse(tabs.state.value.find(tabs.open("https://example.com/4"))!!.isDesktop)
+        val third = tabs.open("https://example.com/3", openedFrom = first)
+        assertEquals(true, tabs.state.value.find(third)?.isDesktop)
+        val fourth = tabs.open("https://example.com/4")
+        assertEquals(false, tabs.state.value.find(fourth)?.isDesktop)
     }
 
     @Test

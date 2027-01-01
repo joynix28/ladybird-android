@@ -96,12 +96,12 @@ class StudioTest {
     }
 
     @Test
-    fun `the toolbar goes to the top, and floats`() {
+    fun `the toolbar goes to the top, and to the edge of the screen`() {
         show(StudioPart.Toolbar)
         press("Top")
         assertEquals(ToolbarPosition.Top, settings.look.toolbar.position)
         press("Floating toolbar")
-        assertTrue(settings.look.toolbar.isFloating)
+        assertFalse(settings.look.toolbar.isFloating)
     }
 
     @Test

@@ -54,6 +54,7 @@ fun SettingsScreen(
     onCustomize: () -> Unit,
     onOpenProtection: () -> Unit,
     onChooseSearchEngine: () -> Unit,
+    onOpenUpdates: () -> Unit,
     onShowWelcome: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -146,14 +147,14 @@ fun SettingsScreen(
             }
 
             SectionTitle(stringResource(R.string.settings_system))
-            SystemSettings(onShowWelcome)
+            SystemSettings(onOpenUpdates, onShowWelcome)
             About(browser)
         }
     }
 }
 
 @Composable
-private fun SystemSettings(onShowWelcome: () -> Unit) {
+private fun SystemSettings(onOpenUpdates: () -> Unit, onShowWelcome: () -> Unit) {
     val context = LocalContext.current
     val roleManager = remember { context.getSystemService(RoleManager::class.java) }
     var isDefault by remember { mutableStateOf(roleManager.isRoleHeld(RoleManager.ROLE_BROWSER)) }
@@ -161,6 +162,7 @@ private fun SystemSettings(onShowWelcome: () -> Unit) {
         isDefault = roleManager.isRoleHeld(RoleManager.ROLE_BROWSER)
     }
     RowGroup {
+        LinkRow(R.drawable.ic_update, R.string.updates, R.string.updates_text, onOpenUpdates)
         if (roleManager.isRoleAvailable(RoleManager.ROLE_BROWSER)) {
             ActionRow(
                 R.drawable.ic_star,

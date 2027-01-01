@@ -12,7 +12,7 @@
 <script>
     const stage = document.getElementById("stage");
     // The same server under another name, which makes it another site.
-    const OTHER_SITE = `http://127.0.0.1:${location.port}`;
+    const OTHER_SITE = `http://${location.hostname === "localhost" ? "127.0.0.1" : "localhost"}:${location.port}`;
 
     async function expectRefusal(action) {
         let result;

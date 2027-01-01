@@ -251,13 +251,15 @@ jobs:
             export ANDROID_VERSION_NAME="0.1.0-dev.${GITHUB_RUN_NUMBER}"
           fi
           ./gradlew :app:assembleRelease :app:assembleDebug
-          mkdir -p "${RUNNER_TEMP}/apk"
-          cp app/build/outputs/apk/release/app-release.apk "${RUNNER_TEMP}/apk/browser-${ANDROID_VERSION_NAME}-universal.apk"
+          python3 collect-apks.py app/build/outputs/apk/release "${RUNNER_TEMP}/apk"
           cd "${RUNNER_TEMP}/apk"
           sha256sum ./*.apk | tee SHA256SUMS
+          cat update.json
           build_tools=$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -1)
-          "${build_tools}/apksigner" verify --print-certs ./*.apk
-          "${build_tools}/aapt2" dump badging ./*.apk | grep -E "^(package|sdkVersion|targetSdkVersion|native-code)"
+          for apk in ./*.apk; do
+            "${build_tools}/apksigner" verify --print-certs "${apk}"
+            "${build_tools}/aapt2" dump badging "${apk}" | grep -E "^(package|sdkVersion|targetSdkVersion|native-code)"
+          done
 
       - name: Remove the signing key
         if: always()
@@ -275,7 +277,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: apk-debug
-          path: UI/Android/app/build/outputs/apk/debug/app-debug.apk
+          path: UI/Android/app/build/outputs/apk/debug/app-universal-debug.apk
           retention-days: 7
           compression-level: 0
 
@@ -317,7 +319,7 @@ jobs:
           UI/Android/device-test/start-emulator.sh ${{ matrix.api }} emulator.log
 
       - name: Use the browser
-        run: python3 UI/Android/device-test/device-test.py apk/*.apk device-test --online
+        run: python3 UI/Android/device-test/device-test.py apk/*-universal.apk device-test --online
 
       - name: Keep the traces of crashes
         if: failure()

@@ -22,6 +22,8 @@ data class Tab(
     /** The tab that this one was opened from, which the user gets back to on closing it. */
     val openedFrom: Long? = null,
     val snapshot: File? = null,
+    /** When the snapshot was taken, as its file keeps its name. */
+    val snapshotTime: Long = 0,
     val isFullscreen: Boolean = false,
     /** Whether the page is the one that sites have for computers, and as wide as there. */
     val isDesktop: Boolean = false,
@@ -39,6 +41,10 @@ data class Tab(
 
     val title: String
         get() = page.title.ifBlank { address.site }
+
+    /** Whether the page does something that would stop along with it. */
+    val isBusy: Boolean
+        get() = page.indicators.isNotEmpty()
 }
 
 @Immutable

@@ -1,6 +1,7 @@
 package io.github.joynix28.browser.pages
 
 import android.util.Log
+import io.github.joynix28.browser.readAtMost
 import io.github.joynix28.browser.settings.SearchEngine
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +45,7 @@ class SearchEngineIcons(private val directory: File, private val dispatcher: Cor
         connection.setRequestProperty("User-Agent", "Mozilla/5.0")
         try {
             val isIcon = connection.responseCode == HttpsURLConnection.HTTP_OK && connection.contentType.orEmpty().startsWith("image/")
-            if (isIcon) connection.inputStream.use { it.readNBytes(MAXIMUM_SIZE + 1) }.takeIf { it.size <= MAXIMUM_SIZE } else null
+            if (isIcon) connection.inputStream.use { it.readAtMost(MAXIMUM_SIZE) } else null
         } finally {
             connection.disconnect()
         }

@@ -42,13 +42,23 @@ class PageAccessibility(private val view: PageView, private val commands: Engine
 
     private val request = Runnable(::requestNodes)
 
-    /** Asks again where everything is once the page moved, and once it came to rest. The engine does not tell either. */
+    /** How often the page has to be where it was before, until it counts as at rest. */
+    private var checksLeft = 0
+
+    /** Asks where everything is until the page rests, as the engine tells neither that it moves nor that it stopped. */
     fun followMovement() {
+        if (!manager.isEnabled) return
+        checksLeft = CHECKS_AT_REST
         view.removeCallbacks(request)
-        if (manager.isEnabled) TIMES_OF_REST.forEach { view.postDelayed(request, it) }
+        view.postDelayed(request, CHECK_INTERVAL_IN_MILLISECONDS)
     }
 
     fun setNodes(nodes: List<PageNode>) {
+        if (checksLeft > 0) {
+            checksLeft = if (nodes == this.nodes) checksLeft - 1 else CHECKS_AT_REST
+            view.removeCallbacks(request)
+            if (checksLeft > 0) view.postDelayed(request, CHECK_INTERVAL_IN_MILLISECONDS)
+        }
         this.nodes = nodes
         // The services know a part of a view by an index, and the engine numbers its nodes with more digits than fit.
         idsOfVirtualViews = nodes.withIndex().associate { (index, node) -> node.id to index }
@@ -225,8 +235,8 @@ class PageAccessibility(private val view: PageView, private val commands: Engine
     }
 
     private companion object {
-        /** In milliseconds. A page that is thrown rests after two seconds at most. */
-        val TIMES_OF_REST = listOf(250L, 900L, 2200L)
+        const val CHECKS_AT_REST = 2
+        const val CHECK_INTERVAL_IN_MILLISECONDS = 400L
 
         const val TEXT = "text leaf"
         val editableRoles = setOf("textbox", "searchbox", "spinbutton")

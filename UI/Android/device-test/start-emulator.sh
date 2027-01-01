@@ -2,6 +2,8 @@
 # Starts an emulated phone without a window, and returns once it can be used. Needs ANDROID_HOME and a machine with KVM.
 #
 # Usage: start-emulator.sh [API level] [log file]
+#
+# EMULATOR_GPU says what draws. The older swiftshader_indirect crashes along with the whole phone on what Compose draws now.
 
 set -euo pipefail
 
@@ -20,7 +22,7 @@ echo no | "${tools}/avdmanager" create avd --force --name phone --device pixel_7
 "${emulator}" -accel-check || true
 
 nohup "${emulator}" -avd phone -memory 6144 -cores 4 -no-window -no-audio -no-boot-anim -no-snapshot \
-    -gpu swiftshader_indirect -camera-back emulated -camera-front emulated > "${log_file}" 2>&1 &
+    -gpu "${EMULATOR_GPU:-swangle_indirect}" -camera-back emulated -camera-front emulated > "${log_file}" 2>&1 &
 emulator_process=$!
 
 deadline=$((SECONDS + 600))

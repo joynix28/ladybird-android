@@ -37,6 +37,7 @@ import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.settings.Protection
 import io.github.joynix28.browser.settings.SettingsRepository
 import io.github.joynix28.browser.settings.Theme
+import io.github.joynix28.browser.updates.Updater
 import io.github.joynix28.browser.tabs.SessionStore
 import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.tabs.TabManager
@@ -95,6 +96,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
         .map { icons -> icons.associate { it.host to it.png } }
         .stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_IN_MILLISECONDS), emptyMap())
 
+    val updater = Updater(context, settingsRepository, scope)
     val searchEngineIcons = SearchEngineIcons(File(context.filesDir, "search-engines"))
     private val widgets = WidgetUpdater(context)
 
@@ -126,6 +128,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
             tabs.restore(settings.restoresTabs)
             localFiles.removeUnused(tabs.state.value.tabs.map { it.url })
         }
+        updater.start()
         scope.launch { applySettings() }
         scope.launch { widgets.follow(database.bookmarks().all()) }
         engine.start(
@@ -318,6 +321,9 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
         val ENGINE_ARGUMENTS = listOf(
             // A program that an application starts is not allowed what the zygote needs.
             "--disable-zygote",
+            // NB: Android ends the programs of an application once there are more than 32, so the sites share the one that
+            //     speaks to the network.
+            "--max-site-request-servers=0",
         )
     }
 }

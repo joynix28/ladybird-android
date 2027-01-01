@@ -40,6 +40,10 @@ sealed interface Screen : NavKey {
     @Serializable
     data class Certificate(val host: String, val port: Int) : Screen
 
+    /** Later versions of the browser. */
+    @Serializable
+    data object Updates : Screen
+
     /** What the user is kept from, and what sites may do. */
     @Serializable
     data object Protection : Screen

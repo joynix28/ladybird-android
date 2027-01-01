@@ -1,5 +1,6 @@
 package io.github.joynix28.browser.ui
 
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -18,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.IntOffset
@@ -153,6 +155,7 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                             onCustomize = { backStack.add(Screen.Studio()) },
                             onOpenProtection = { backStack.add(Screen.Protection) },
                             onChooseSearchEngine = { backStack.add(Screen.SearchEngines) },
+                            onOpenUpdates = { backStack.add(Screen.Updates) },
                             onShowWelcome = { backStack.add(Screen.Welcome) },
                             onBack = ::goBack,
                         )
@@ -160,6 +163,7 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                     entry<Screen.SearchEngines> {
                         SearchEngineScreen(settings, browser.searchEngineIcons, browser::changeSettings, ::goBack)
                     }
+                    entry<Screen.Updates> { UpdateScreen(browser.updater, settings, browser::changeSettings, ::openPage, ::goBack) }
                     entry<Screen.Certificate> { screen -> CertificateScreen(screen.host, screen.port, ::goBack) }
                     entry<Screen.Protection> {
                         val blockedTotal by browser.settingsRepository.blockedTotal.collectAsStateWithLifecycle(0)
@@ -277,6 +281,11 @@ private fun PageWithSheets(browser: Browser, settings: BrowserSettings, tab: Tab
         }
     }
 
+    val view = LocalView.current
+    LaunchedEffect(isOnTop) {
+        // The keyboard is for the page, and must not cover what comes over it.
+        if (!isOnTop) view.context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
+    }
     LocalNetworkRequest(browser, tab)
     BrowserScreen(browser, settings, actions.isFinding && isOnTop, isOnTop, onEndFind = { actions.isFinding = false }, actions)
     if (!isOnTop) return

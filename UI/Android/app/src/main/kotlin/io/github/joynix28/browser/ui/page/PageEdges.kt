@@ -7,6 +7,7 @@ import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceView
 import androidx.annotation.ColorInt
+import androidx.core.graphics.createBitmap
 
 /** The colors along the top and the bottom of a page, which the browser goes on with up to the edges of the screen. */
 data class PageEdges(@param:ColorInt val top: Int, @param:ColorInt val bottom: Int) {
@@ -32,8 +33,8 @@ data class PageEdges(@param:ColorInt val top: Int, @param:ColorInt val bottom: I
  */
 class PageEdgeReader(private val view: SurfaceView, private val onRead: (PageEdges) -> Unit) {
     private val handler = Handler(Looper.getMainLooper())
-    private val topPixels = Bitmap.createBitmap(WIDTH, 1, Bitmap.Config.ARGB_8888)
-    private val bottomPixels = Bitmap.createBitmap(WIDTH, 1, Bitmap.Config.ARGB_8888)
+    private val topPixels = createBitmap(WIDTH, 1)
+    private val bottomPixels = createBitmap(WIDTH, 1)
     private var isReading = false
     private val read = Runnable { readTop() }
 

@@ -27,7 +27,16 @@ android {
         versionCode = environment("ANDROID_VERSION_CODE")?.toInt() ?: 1
         versionName = environment("ANDROID_VERSION_NAME") ?: "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+
+    splits {
+        abi {
+            // An APK for each ABI, which is half as large, and one for all of them.
+            isEnable = true
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = true
+        }
     }
 
     signingConfigs {

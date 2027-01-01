@@ -121,7 +121,7 @@ class TabManager(
                 commands.setFullscreen(event.viewId, event.isFullscreen)
             }
             is EngineEvent.SnapshotTaken -> event.path?.let { path ->
-                updateView(event.viewId) { it.copy(snapshot = File(path)) }
+                updateView(event.viewId) { it.copy(snapshot = File(path), snapshotTime = now()) }
             }
             else -> {}
         }
@@ -143,6 +143,22 @@ class TabManager(
         // The user asked for another page before the view was there to load it.
         if (request != null && tab.url != request.url) commands.load(event.viewId, tab.url)
         if (_state.value.selectedId == tab.id) show(event.viewId)
+        putTabsToSleep()
+    }
+
+    /**
+     * Takes their pages from the tabs that the user has not been in for the longest time. They load again once the user
+     * comes back.
+     *
+     * NB: Android ends the oldest programs that an application started once there are more than 32 of them, and that takes
+     *     the whole engine down. Each site that a page shows something of has two, as it is in a sandbox.
+     */
+    private fun putTabsToSleep() {
+        val awake = _state.value.tabs.filter { it.viewId != null && it.id != _state.value.selectedId && !it.isBusy }
+        for (tab in awake.sortedByDescending(Tab::lastUsed).drop(MAXIMUM_PAGES_IN_BACKGROUND)) {
+            update(tab.id) { it.copy(viewId = null, page = it.page.copy(isLoading = false), isFullscreen = false) }
+            tab.viewId?.let(commands::closeTab)
+        }
     }
 
     /** A page opened a tab, whose view the engine has made already. */
@@ -159,6 +175,7 @@ class TabManager(
         _state.value.findByView(event.viewId)?.let(::viewportOf)?.let { commands.setViewport(event.viewId, it) }
         _state.update { it.add(tab, select = false) }
         if (event.activate) select(tab.id)
+        putTabsToSleep()
     }
 
     /** Asks the engine for the page of the selected tab, unless it has one. */
@@ -338,5 +355,6 @@ class TabManager(
     private companion object {
         const val SAVE_DELAY_IN_MILLISECONDS = 500L
         const val MAXIMUM_CLOSED_TABS = 25
+        const val MAXIMUM_PAGES_IN_BACKGROUND = 2
     }
 }

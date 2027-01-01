@@ -198,7 +198,7 @@ fun TabsOverview(
     val newTabLabel = stringResource(if (showsPrivate) R.string.action_new_private_tab else R.string.action_new_tab)
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        TabsBackdrop(tabs.find { it.id == selectedId }?.snapshot)
+        TabsBackdrop(tabs.find { it.id == selectedId })
         if (sorted.isEmpty()) {
             EmptyPage(
                 if (showsPrivate) R.drawable.ic_private else R.drawable.ic_tab,
@@ -241,8 +241,8 @@ private val BAR_HEIGHT = 60.dp
 
 /** The page that is open, so far out of focus that only its colors are left. */
 @Composable
-private fun TabsBackdrop(snapshot: File?) {
-    val image = rememberSnapshot(snapshot)
+private fun TabsBackdrop(tab: Tab?) {
+    val image = rememberSnapshot(tab?.snapshot, tab?.snapshotTime ?: 0)
     BackdropCanvas(Backdrop.Aurora, Modifier.fillMaxSize(), isAnimated = false)
     if (image != null) {
         Image(
@@ -447,7 +447,7 @@ private fun TabCard(
                     .clickable { actions.select(tab.id) }
                     .then(if (ratio != null) Modifier.aspectRatio(ratio) else Modifier.height(72.dp)),
             ) {
-                if (ratio != null) Snapshot(tab.snapshot, Modifier.fillMaxSize())
+                if (ratio != null) Snapshot(tab, Modifier.fillMaxSize())
                 if (isSelected) {
                     Box(Modifier.matchParentSize().border(3.dp, Brush.linearGradient(signatureColors), shape))
                 } else {
@@ -500,7 +500,7 @@ private fun TabRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showsPicture) {
-                Snapshot(tab.snapshot, Modifier.size(58.dp, 70.dp).clip(MaterialTheme.shapes.large))
+                Snapshot(tab, Modifier.size(58.dp, 70.dp).clip(MaterialTheme.shapes.large))
             } else {
                 SiteTile(icon.takeUnless { tab.isPrivate }, tab.address.host, 44.dp)
             }
@@ -527,9 +527,8 @@ private fun TabRow(
 }
 
 @Composable
-private fun rememberSnapshot(file: File?): ImageBitmap? {
-    // NB: The file keeps its name when the page changes, so its time tells one picture from the next.
-    val image by produceState<ImageBitmap?>(null, file, file?.lastModified()) {
+private fun rememberSnapshot(file: File?, time: Long): ImageBitmap? {
+    val image by produceState<ImageBitmap?>(null, file, time) {
         value = withContext(Dispatchers.IO) {
             file?.takeIf(File::isFile)?.let { picture ->
                 BitmapFactory.decodeFile(picture.path, BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap()
@@ -541,8 +540,8 @@ private fun rememberSnapshot(file: File?): ImageBitmap? {
 
 /** What a tab showed when it was last seen. */
 @Composable
-fun Snapshot(file: File?, modifier: Modifier) {
-    val picture = rememberSnapshot(file)
+fun Snapshot(tab: Tab, modifier: Modifier) {
+    val picture = rememberSnapshot(tab.snapshot, tab.snapshotTime)
     if (picture != null) {
         Image(picture, null, modifier, alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
     } else {

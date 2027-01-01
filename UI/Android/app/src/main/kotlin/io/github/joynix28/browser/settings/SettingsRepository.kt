@@ -40,7 +40,17 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { it[Keys.blockedTotal] = (it[Keys.blockedTotal] ?: 0) + count }
     }
 
+    /** When the browser last looked for a later version of itself, in milliseconds since 1970. */
+    val lastUpdateCheck: Flow<Long> = store.data.map { it[Keys.lastUpdateCheck] ?: 0 }
+
+    suspend fun setLastUpdateCheck(time: Long) {
+        store.edit { it[Keys.lastUpdateCheck] = time }
+    }
+
     private object Keys {
+        val lastUpdateCheck = longPreferencesKey("last_update_check")
+        val lookForUpdates = booleanPreferencesKey("look_for_updates")
+        val getBetas = booleanPreferencesKey("get_betas")
         val blockedTotal = longPreferencesKey("blocked_total")
         val theme = stringPreferencesKey("theme")
         val look = stringPreferencesKey("look")
@@ -88,6 +98,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             restoresTabs = preferences[Keys.restoreTabs] ?: default.restoresTabs,
             clearsHistoryOnExit = preferences[Keys.clearHistoryOnExit] ?: default.clearsHistoryOnExit,
             hidesPrivateTabsInRecents = preferences[Keys.hidePrivateTabs] ?: default.hidesPrivateTabsInRecents,
+            looksForUpdates = preferences[Keys.lookForUpdates] ?: default.looksForUpdates,
+            getsBetas = preferences[Keys.getBetas] ?: default.getsBetas,
             hasSeenWelcome = preferences[Keys.welcomeSeen] ?: default.hasSeenWelcome,
         )
     }
@@ -113,6 +125,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         preferences[Keys.restoreTabs] = settings.restoresTabs
         preferences[Keys.clearHistoryOnExit] = settings.clearsHistoryOnExit
         preferences[Keys.hidePrivateTabs] = settings.hidesPrivateTabsInRecents
+        preferences[Keys.lookForUpdates] = settings.looksForUpdates
+        preferences[Keys.getBetas] = settings.getsBetas
         preferences[Keys.welcomeSeen] = settings.hasSeenWelcome
     }
 
