@@ -453,8 +453,46 @@ function(generate_rust_ffi_headers)
     add_custom_target(${ARG_CRATE_NAME}-ffi-headers DEPENDS ${ffi_output})
 endfunction()
 
+# Builds a Rust binary for the machine that builds, when that is another one than the target. None of the libraries of the
+# build are for that machine, so the binary can only reach the C++ that the build script of the ak crate compiles itself.
+function(_build_rust_host_binary)
+    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "MANIFEST_PATH;CRATE_NAME;BINARY_NAME;OUTPUT_VAR" "")
+
+    set(target_directory "${CMAKE_BINARY_DIR}/cargo/host")
+    set(binary "${target_directory}/release/${ARG_BINARY_NAME}")
+    # The ak crate has the linker look for simdutf, which takes nothing from it for code that does not reach any of it.
+    set(simdutf "${target_directory}/libsimdutf.a")
+    if (NOT EXISTS "${simdutf}")
+        file(MAKE_DIRECTORY "${target_directory}")
+        execute_process(COMMAND "${CMAKE_AR}" rcs "${simdutf}" COMMAND_ERROR_IS_FATAL ANY)
+    endif()
+
+    set(environment
+        "CARGO_BUILD_RUSTC=${RUST_RUSTC}"
+        "LADYBIRD_SIMDUTF_LIBRARY=${simdutf}"
+        "LADYBIRD_STATIC_FLY_STRINGS=${LADYBIRD_STATIC_FLY_STRINGS}"
+        "LLVM_LIBC_INCLUDE_DIR=${LLVM_LIBC_INCLUDE_DIR}/llvm-libc"
+    )
+    if (RUSTC_WRAPPER)
+        list(APPEND environment "RUSTC_WRAPPER=${RUSTC_WRAPPER}" "CARGO_INCREMENTAL=0")
+    endif()
+
+    add_custom_command(
+        OUTPUT "${binary}"
+        COMMAND ${CMAKE_COMMAND} -E env --unset=CC --unset=CXX --unset=LADYBIRD_LINKS_AK ${environment}
+            "${RUST_CARGO}" build --release --package ${ARG_CRATE_NAME} --bin ${ARG_BINARY_NAME}
+                --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/${ARG_MANIFEST_PATH}" --target-dir "${target_directory}"
+        DEPENDS "${CMAKE_SOURCE_DIR}/Cargo.lock" "${CMAKE_SOURCE_DIR}/Cargo.toml" "${LADYBIRD_STATIC_FLY_STRINGS}"
+        DEPFILE "${binary}.d"
+        COMMENT "Building Rust binary ${ARG_BINARY_NAME} for the machine that builds"
+        JOB_POOL cargo
+        VERBATIM
+    )
+    set(${ARG_OUTPUT_VAR} "${binary}" PARENT_SCOPE)
+endfunction()
+
 # build_rust_binary(MANIFEST_PATH path/to/Cargo.toml CRATE_NAME name BINARY_NAME name OUTPUT_PATH_VAR var
-#                   [IMPORT_LIBRARIES target...] [WITHOUT_UNREACHED_CXX_SYMBOLS])
+#                   [IMPORT_LIBRARIES target...] [WITHOUT_UNREACHED_CXX_SYMBOLS] [RUNS_IN_BUILD])
 #
 # Builds a Rust binary crate target using cargo and exposes the copied binary path through OUTPUT_PATH_VAR.
 # IMPORT_LIBRARIES names the C++ libraries that the crates of the binary link by name on Windows when they are DLLs,
@@ -462,8 +500,20 @@ endfunction()
 # WITHOUT_UNREACHED_CXX_SYMBOLS is for a binary that links crates whose C++ symbols it defines only where its code
 # reaches them. The Unix linkers drop the code that names the others before they look for them, and MSVC has to be
 # told to go on without them.
+# RUNS_IN_BUILD is for a binary that the build itself runs, which is made for the machine that builds.
 function(build_rust_binary)
-    cmake_parse_arguments(PARSE_ARGV 0 ARG "WITHOUT_UNREACHED_CXX_SYMBOLS" "MANIFEST_PATH;CRATE_NAME;BINARY_NAME;OUTPUT_NAME;OUTPUT_PATH_VAR" "FEATURES;IMPORT_LIBRARIES")
+    cmake_parse_arguments(PARSE_ARGV 0 ARG "WITHOUT_UNREACHED_CXX_SYMBOLS;RUNS_IN_BUILD" "MANIFEST_PATH;CRATE_NAME;BINARY_NAME;OUTPUT_NAME;OUTPUT_PATH_VAR" "FEATURES;IMPORT_LIBRARIES")
+
+    if (ARG_RUNS_IN_BUILD AND CMAKE_CROSSCOMPILING)
+        _build_rust_host_binary(
+            MANIFEST_PATH "${ARG_MANIFEST_PATH}"
+            CRATE_NAME ${ARG_CRATE_NAME}
+            BINARY_NAME ${ARG_BINARY_NAME}
+            OUTPUT_VAR host_binary
+        )
+        set(${ARG_OUTPUT_PATH_VAR} "${host_binary}" PARENT_SCOPE)
+        return()
+    endif()
 
     if (NOT ARG_OUTPUT_NAME)
         set(ARG_OUTPUT_NAME "${ARG_BINARY_NAME}")
