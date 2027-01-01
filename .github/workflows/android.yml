@@ -1,24 +1,174 @@
-# Builds the Android application. See Documentation/Android/README.md.
+# Builds the Android application: the engine for each ABI, and the application around it.
+# Documentation/Android/Building.md describes the stages and how to run them on a machine of your own.
 name: Android
 
 on:
   push:
     branches: [android, 'android-*']
     tags: ['android-v*']
+    paths-ignore: ['Documentation/**', '*.md']
   workflow_dispatch:
+    inputs:
+      configure_only:
+        description: 'Only build the dependencies of the engine, to fill their cache'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+env:
+  NDK_VERSION: 29.0.14206865
+
 jobs:
-  probe:
-    name: Runner inventory
+  engine:
+    name: Engine (${{ matrix.abi }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+
     steps:
-      - name: Show what the runner offers
+      - uses: actions/checkout@v7.0.1
+
+      # The engine is named after everything that goes into it, so that a change to the application alone reuses it.
+      - name: Identify the engine
+        id: engine
         run: |
-          nproc; free -g; df -h / /mnt 2>/dev/null
-          echo "ANDROID_HOME=$ANDROID_HOME"; ls "$ANDROID_HOME" "$ANDROID_HOME/ndk" "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
-          java -version 2>&1; ls /usr/lib/jvm; cmake --version; ninja --version || true; rustup show; clang --version | head -1
-          ls -l /dev/kvm || true
+          inputs=(.cargo AK Base CMakeLists.txt Cargo.lock Cargo.toml Libraries Meta Services UI/Android/native rust-toolchain.toml vcpkg.json vcpkg-configuration.json)
+          hash=$(git ls-tree HEAD "${inputs[@]}" | sha256sum | cut -c1-20)
+          echo "hash=${hash}" >> "$GITHUB_OUTPUT"
+          echo "Engine ${hash} for ${{ matrix.abi }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Look for a build of this engine
+        id: package
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: UI/Android/engine/${{ matrix.abi }}
+          key: android-engine-${{ matrix.abi }}-${{ steps.engine.outputs.hash }}
+
+      - name: Prepare the build machine
+        if: steps.package.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq autoconf autoconf-archive automake ccache gettext glslang-tools libltdl-dev libtool nasm ninja-build pkg-config
+          # The largest crates need more memory than the machine has.
+          sudo fallocate -l 16G /swapfile-build && sudo chmod 600 /swapfile-build && sudo mkswap /swapfile-build > /dev/null && sudo swapon /swapfile-build
+          sccache_version=v0.23.0
+          curl --fail --silent --show-error --location --retry 5 \
+            "https://github.com/mozilla/sccache/releases/download/${sccache_version}/sccache-${sccache_version}-x86_64-unknown-linux-musl.tar.gz" \
+            | sudo tar -xz -C /usr/local/bin --strip-components=1 "sccache-${sccache_version}-x86_64-unknown-linux-musl/sccache"
+          ./Meta/install-make.sh "$HOME/.local"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          {
+            echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}"
+            echo "CCACHE_DIR=${GITHUB_WORKSPACE}/.ccache"
+            echo "CCACHE_MAXSIZE=1500M"
+            echo "CCACHE_COMPILERCHECK=string:ndk-${NDK_VERSION}"
+            echo "CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime"
+            echo "SCCACHE_DIR=${GITHUB_WORKSPACE}/.sccache"
+            echo "SCCACHE_CACHE_SIZE=2500M"
+            echo "SCCACHE_IDLE_TIMEOUT=0"
+            echo "CARGO_INCREMENTAL=0"
+          } >> "$GITHUB_ENV"
+
+      - name: Restore the built dependencies
+        id: vcpkg
+        if: steps.package.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: android-vcpkg-${{ matrix.abi }}-${{ hashFiles('vcpkg.json', 'Meta/CMake/vcpkg/overlay-ports/**', 'Meta/CMake/vcpkg/android-triplets/**') }}
+          restore-keys: android-vcpkg-${{ matrix.abi }}-
+
+      - name: Restore the compiler caches
+        if: steps.package.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            .ccache
+            .sccache
+          key: android-compilers-${{ matrix.abi }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: android-compilers-${{ matrix.abi }}-
+
+      - name: Configure, and build the dependencies
+        if: steps.package.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p Build/android/logs
+          Meta/Android/build-engine.sh configure ${{ matrix.abi }} 2>&1 | tee Build/android/logs/configure.log
+
+      - name: Keep the built dependencies
+        if: always() && steps.package.outputs.cache-hit != 'true' && steps.vcpkg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: ${{ steps.vcpkg.outputs.cache-primary-key }}${{ job.status != 'success' && format('-partial-{0}', github.run_id) || '' }}
+
+      - name: Keep the logs of a dependency that failed
+        if: failure()
+        run: |
+          log_directory="Build/android/logs"
+          cp "Build/android/${{ matrix.abi }}/vcpkg-manifest-install.log" "${log_directory}/" 2>/dev/null || true
+          for port in $(grep -oE 'building [a-z0-9-]+:[a-z0-9-]+ failed' "${log_directory}"/*.log | sed -E 's/.*building ([a-z0-9-]+):.*/\1/' | sort -u); do
+            mkdir -p "${log_directory}/${port}"
+            cp Build/android/vcpkg/buildtrees/"${port}"/*.log "${log_directory}/${port}/" 2>/dev/null || true
+          done
+
+      - name: Build
+        if: steps.package.outputs.cache-hit != 'true' && !inputs.configure_only
+        run: |
+          sccache --start-server || true
+          Meta/Android/build-engine.sh build ${{ matrix.abi }} 2>&1 | tee Build/android/logs/build.log
+
+      - name: Summarize the errors
+        if: failure()
+        run: |
+          python3 Meta/Android/summarize-build-errors.py Build/android/logs/build.log > Build/android/logs/errors.txt 2>/dev/null || true
+          head -c 60000 Build/android/logs/errors.txt || true
+
+      - name: Show the state of the compiler caches
+        if: always() && steps.package.outputs.cache-hit != 'true'
+        run: |
+          ccache -s || true
+          sccache --show-stats || true
+          sccache --stop-server || true
+          du -sh .ccache .sccache ~/.cache/vcpkg/archives 2>/dev/null || true
+
+      - name: Keep the compiler caches
+        if: always() && steps.package.outputs.cache-hit != 'true' && !inputs.configure_only
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: |
+            .ccache
+            .sccache
+          key: android-compilers-${{ matrix.abi }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Package
+        if: steps.package.outputs.cache-hit != 'true' && !inputs.configure_only
+        run: Meta/Android/build-engine.sh package ${{ matrix.abi }}
+
+      - name: Keep the engine
+        if: steps.package.outputs.cache-hit != 'true' && !inputs.configure_only
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: UI/Android/engine/${{ matrix.abi }}
+          key: android-engine-${{ matrix.abi }}-${{ steps.engine.outputs.hash }}
+
+      - name: Hand the engine to the application
+        if: "!inputs.configure_only"
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: engine-${{ matrix.abi }}
+          path: UI/Android/engine/${{ matrix.abi }}
+          retention-days: 14
+          compression-level: 1
+
+      - name: Keep the logs
+        if: always() && steps.package.outputs.cache-hit != 'true'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: engine-logs-${{ matrix.abi }}
+          path: Build/android/logs
+          retention-days: 7

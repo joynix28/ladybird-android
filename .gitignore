@@ -60,3 +60,6 @@ Meta/CMake/vcpkg/user-variables.cmake
 .DS_Store
 
 __pycache__
+
+# What Meta/Android/build-engine.sh packages for the application.
+/UI/Android/engine/
