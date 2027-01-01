@@ -3,6 +3,8 @@ package io.github.joynix28.browser.ui
 import android.content.ActivityNotFoundException
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,6 +45,7 @@ import io.github.joynix28.browser.data.FinishedDownload
 import io.github.joynix28.browser.data.HistoryEntry
 import io.github.joynix28.browser.downloads.DownloadNotifications
 import io.github.joynix28.browser.engine.DownloadState
+import io.github.joynix28.browser.pages.LocalFiles
 import io.github.joynix28.browser.pages.PageAddress
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -218,13 +221,22 @@ private fun PageRow(
 }
 
 @Composable
-fun DownloadsScreen(browser: Browser, onBack: () -> Unit) {
+fun DownloadsScreen(browser: Browser, onShowPage: () -> Unit, onBack: () -> Unit) {
+    val pickDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { document ->
+        if (document != null) {
+            browser.openDocument(document)
+            onShowPage()
+        }
+    }
     val active by browser.downloads.active.collectAsStateWithLifecycle()
     val finished by remember(browser) { browser.downloads.finished }.collectAsStateWithLifecycle(null)
     BrowserPage(
         stringResource(R.string.downloads),
         onBack,
         actions = {
+            IconButton(onClick = { pickDocument.launch(LocalFiles.types) }) {
+                BrowserIcon(R.drawable.ic_folder, stringResource(R.string.downloads_open_file))
+            }
             if (!finished.isNullOrEmpty()) {
                 IconButton(onClick = browser.downloads::clearList) {
                     BrowserIcon(R.drawable.ic_clear_all, stringResource(R.string.downloads_clear))

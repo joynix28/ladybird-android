@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
 import android.os.LocaleList
 import android.provider.Settings
@@ -28,6 +29,7 @@ import io.github.joynix28.browser.notifications.Notifier
 import io.github.joynix28.browser.notifications.WebNotifications
 import io.github.joynix28.browser.pages.BrowserClipboard
 import io.github.joynix28.browser.pages.ExternalApplications
+import io.github.joynix28.browser.pages.LocalFiles
 import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.pages.Questions
 import io.github.joynix28.browser.settings.BrowserSettings
@@ -81,6 +83,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
     val clipboard = BrowserClipboard(context, engine.commands)
     val mediaPlayback = MediaPlayback(context, engine.commands)
     val questions = Questions(::answerWithoutUser)
+    private val localFiles = LocalFiles(context, File(context.filesDir, "opened"))
     private val webNotifications = WebNotifications(context, notifier, engine.commands)
     private val externalApplications = ExternalApplications(context, engine.commands)
 
@@ -113,6 +116,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
             if (settings.clearsHistoryOnExit) database.history().removeSince(0)
             tabs.setPrefersDark(prefersDark(settings))
             tabs.restore(settings.restoresTabs)
+            localFiles.removeUnused(tabs.state.value.tabs.map { it.url })
         }
         scope.launch { applySettings() }
         scope.launch { widgets.follow(database.bookmarks().all()) }
@@ -235,6 +239,11 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
                 database.bookmarks().add(Bookmark(url = url, title = title, createdAt = System.currentTimeMillis()))
             }
         }
+    }
+
+    /** Opens a document of the device in a tab of its own. */
+    fun openDocument(document: Uri) {
+        scope.launch { localFiles.import(document)?.let { url -> tabs.open(url) } }
     }
 
     suspend fun clearBrowsingData(history: Boolean, icons: Boolean) {

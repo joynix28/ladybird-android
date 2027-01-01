@@ -1,7 +1,9 @@
 package io.github.joynix28.browser
 
 import android.app.SearchManager
+import android.content.ContentResolver
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -90,7 +92,9 @@ class MainActivity : ComponentActivity() {
      */
     private fun handleIntent(intent: Intent) {
         when (intent.action) {
-            Intent.ACTION_VIEW -> intent.dataString?.let(::openFromElsewhere)
+            Intent.ACTION_VIEW -> intent.data?.let { data ->
+                if (data.scheme == ContentResolver.SCHEME_CONTENT) openDocument(data) else openFromElsewhere(data.toString())
+            }
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let(::openOrSearch)
             Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.let { openOrSearch(it.toString()) }
             Intent.ACTION_WEB_SEARCH -> intent.getStringExtra(SearchManager.QUERY)?.let(::openOrSearch)
@@ -111,6 +115,12 @@ class MainActivity : ComponentActivity() {
             ACTION_OPEN_NOTIFICATION ->
                 browser.engine.commands.notificationClicked(intent.getLongExtra(EXTRA_NOTIFICATION_ID, 0))
         }
+    }
+
+    /** Opens what the user chose to open with the browser, which the system lets it read for that. */
+    private fun openDocument(document: Uri) {
+        browser.openDocument(document)
+        requestedScreens.trySend(Screen.Page)
     }
 
     private fun openFromElsewhere(url: String) {

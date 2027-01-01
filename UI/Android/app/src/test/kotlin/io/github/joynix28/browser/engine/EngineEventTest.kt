@@ -144,6 +144,20 @@ class EngineEventTest {
     }
 
     @Test
+    fun `the place of a node is counted from the corner of the page`() {
+        val event = parse(
+            json(
+                """{"event":"accessibilityTree","view":7,"nodes":[
+                    {"id":1,"parent":-1,"role":"document","x":0,"y":0,"width":411,"height":800},
+                    {"id":2,"parent":1,"role":"group","x":24,"y":50,"width":300,"height":100},
+                    {"id":3,"parent":2,"role":"generic"},
+                    {"id":4,"parent":3,"role":"button","x":10,"y":-5,"width":80,"height":40}]}""",
+            ),
+        ) as EngineEvent.AccessibilityTree
+        assertEquals(listOf(0 to 0, 24 to 50, 0 to 0, 34 to 45), event.nodes.map { it.x to it.y })
+    }
+
+    @Test
     fun `the state of a page is read`() {
         val page = parsed<EngineEvent.TabChanged>("tabChanged").state
         assertEquals("https://example.com/", page.url)

@@ -90,6 +90,7 @@
     <string name="downloads_empty_text">Les fichiers téléchargés apparaissent ici, et dans les téléchargements de l’appareil.</string>
     <string name="downloads_clear">Vider la liste</string>
     <string name="downloads_remove">Retirer de la liste</string>
+    <string name="downloads_open_file">Ouvrir un fichier de l’appareil</string>
     <string name="download_paused">En pause</string>
     <string name="download_failed">Le téléchargement n’a pas pu être terminé</string>
     <string name="download_progress">%1$s sur %2$s</string>

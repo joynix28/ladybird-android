@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <!-- A page goes on playing while the browser is in the background. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -90,6 +91,17 @@
                 <data android:scheme="https" />
                 <data android:mimeType="text/html" />
                 <data android:mimeType="application/xhtml+xml" />
+            </intent-filter>
+
+            <!-- Documents of the device, which the system lets the browser read once the user opens them with it. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/xhtml+xml" />
+                <data android:mimeType="image/svg+xml" />
+                <data android:mimeType="text/html" />
             </intent-filter>
 
             <intent-filter>

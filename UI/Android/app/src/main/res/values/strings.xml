@@ -91,6 +91,7 @@
     <string name="downloads_empty_text">Downloaded files appear here, and in the downloads of the device.</string>
     <string name="downloads_clear">Clear the list</string>
     <string name="downloads_remove">Remove from the list</string>
+    <string name="downloads_open_file">Open a file of the device</string>
     <string name="download_paused">Paused</string>
     <string name="download_failed">The download could not be completed</string>
     <string name="download_progress">%1$s of %2$s</string>

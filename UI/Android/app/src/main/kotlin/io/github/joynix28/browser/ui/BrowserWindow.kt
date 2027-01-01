@@ -114,7 +114,7 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                     }
                     entry<Screen.Bookmarks> { BookmarksScreen(browser, ::openPage, ::goBack) }
                     entry<Screen.History> { HistoryScreen(browser, ::openPage, ::goBack) }
-                    entry<Screen.Downloads> { DownloadsScreen(browser, ::goBack) }
+                    entry<Screen.Downloads> { DownloadsScreen(browser, backStack::popToPage, ::goBack) }
                     entry<Screen.Settings> {
                         SettingsScreen(browser, settings, onShowWelcome = { backStack.add(Screen.Welcome) }, onBack = ::goBack)
                     }
@@ -192,6 +192,7 @@ private fun PageWithSheets(browser: Browser, settings: BrowserSettings, tab: Tab
         }
     }
 
+    LocalNetworkRequest(browser, tab)
     BrowserScreen(browser, settings, isFinding && isOnTop, onEndFind = { isFinding = false }, actions)
     if (!isOnTop) return
 

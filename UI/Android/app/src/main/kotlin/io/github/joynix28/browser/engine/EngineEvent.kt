@@ -449,7 +449,7 @@ sealed interface EngineEvent {
                     json.int("color") ?: 0,
                 )
                 "colorPickerWithdrawn" -> ColorPickerWithdrawn(viewId)
-                "accessibilityTree" -> AccessibilityTree(viewId, json.objects("nodes").mapNotNull(::parsePageNode))
+                "accessibilityTree" -> AccessibilityTree(viewId, placeOnPage(json.objects("nodes").mapNotNull(::parsePageNode)))
                 "accessibilityTreeChanged" -> AccessibilityTreeChanged(viewId)
                 "accessibilityFocusChanged" -> AccessibilityFocusChanged(viewId, json.long("node") ?: return null)
                 "question" -> QuestionAsked(parseQuestion(json) ?: return null)
@@ -534,6 +534,21 @@ private fun parseContextMenu(json: JsonObject) = ContextMenu(
         )
     },
 )
+
+/**
+ * The engine counts the place of a node from the corner of its nearest ancestor that has one, so that few nodes change when a
+ * page scrolls. This counts them from the corner of the page area. An ancestor is always before the nodes below it.
+ */
+private fun placeOnPage(nodes: List<PageNode>): List<PageNode> {
+    val corners = HashMap<Long, Pair<Int, Int>>()
+    return nodes.map { node ->
+        val (left, top) = corners[node.parentId] ?: (0 to 0)
+        val hasPlace = node.x != 0 || node.y != 0 || node.width != 0 || node.height != 0
+        val placed = if (hasPlace) node.copy(x = left + node.x, y = top + node.y) else node
+        corners[node.id] = if (hasPlace) placed.x to placed.y else left to top
+        placed
+    }
+}
 
 private fun parsePageNode(json: JsonObject): PageNode? {
     return PageNode(

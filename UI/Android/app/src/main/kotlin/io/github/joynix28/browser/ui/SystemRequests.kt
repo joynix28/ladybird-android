@@ -17,6 +17,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
@@ -25,6 +27,7 @@ import io.github.joynix28.browser.engine.Permission
 import io.github.joynix28.browser.engine.PickedFile
 import io.github.joynix28.browser.engine.Question
 import io.github.joynix28.browser.location.LocationSource
+import io.github.joynix28.browser.tabs.Tab
 import java.io.FileNotFoundException
 
 /** Has the system ask the user for what a page needs: files, and what the browser itself is not allowed yet. */
@@ -53,6 +56,27 @@ private fun CaptureRequest(browser: Browser, question: Question.CaptureAuthoriza
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), ::answer)
     LaunchedEffect(question.id) {
         if (context.isGranted(permission)) answer(true) else launcher.launch(permission)
+    }
+}
+
+/**
+ * Asks for the network that the device is in once the user goes to an address there, as Android 17 keeps that network from
+ * applications otherwise.
+ */
+@Composable
+fun LocalNetworkRequest(browser: Browser, tab: Tab?) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN) return
+    val context = LocalContext.current
+    val viewId by rememberUpdatedState(tab?.viewId)
+    var hasAsked by rememberSaveable { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
+        if (isGranted) viewId?.let { browser.engine.commands.reload(it) }
+    }
+    val isNeeded = tab?.address?.isOnLocalNetwork == true
+    LaunchedEffect(isNeeded) {
+        if (!isNeeded || hasAsked || context.isGranted(Manifest.permission.ACCESS_LOCAL_NETWORK)) return@LaunchedEffect
+        hasAsked = true
+        launcher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
     }
 }
 

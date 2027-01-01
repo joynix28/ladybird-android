@@ -108,7 +108,7 @@ class PageAccessibility(private val view: View, private val commands: EngineComm
     private fun boundsOnScreen(node: PageNode): Rect {
         val density = view.resources.displayMetrics.density
         val origin = IntArray(2).also(view::getLocationOnScreen)
-        val box = boxOf(node)
+        val box = node.box
         return Rect(
             origin[0] + (box.left * density).toInt(),
             origin[1] + (box.top * density).toInt(),
@@ -118,15 +118,7 @@ class PageAccessibility(private val view: View, private val commands: EngineComm
     }
 
     /** Where a node is in the page area, in CSS pixels. */
-    private fun boxOf(node: PageNode): Rect {
-        val box = Rect(node.x, node.y, node.x + node.width, node.y + node.height)
-        if (node.role != TEXT) return box
-        // FIXME: The engine counts some lines of text from the corner of their paragraph rather than from that of the page,
-        //        so the element around them stands in for these.
-        val parent = idsOfVirtualViews[node.parentId]?.let(nodes::getOrNull) ?: return box
-        val parentBox = Rect(parent.x, parent.y, parent.x + parent.width, parent.y + parent.height)
-        return if (parentBox.contains(box)) box else parentBox
-    }
+    private val PageNode.box: Rect get() = Rect(x, y, x + width, y + height)
 
     override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
         if (virtualViewId == HOST_VIEW_ID) return view.performAccessibilityAction(action, arguments)
@@ -199,7 +191,7 @@ class PageAccessibility(private val view: View, private val commands: EngineComm
         val pageY = (y / density).toInt()
         return nodes.withIndex()
             .filter { (_, node) ->
-                (node.name.isNotEmpty() || node.role in clickableRoles) && boxOf(node).contains(pageX, pageY)
+                (node.name.isNotEmpty() || node.role in clickableRoles) && node.box.contains(pageX, pageY)
             }
             .minByOrNull { (_, node) -> node.width.toLong() * node.height }
             ?.index ?: HOST_VIEW_ID
