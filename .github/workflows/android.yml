@@ -1,0 +1,24 @@
+# Builds the Android application. See Documentation/Android/README.md.
+name: Android
+
+on:
+  push:
+    branches: [android, 'android-*']
+    tags: ['android-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Runner inventory
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Show what the runner offers
+        run: |
+          nproc; free -g; df -h / /mnt 2>/dev/null
+          echo "ANDROID_HOME=$ANDROID_HOME"; ls "$ANDROID_HOME" "$ANDROID_HOME/ndk" "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+          java -version 2>&1; ls /usr/lib/jvm; cmake --version; ninja --version || true; rustup show; clang --version | head -1
+          ls -l /dev/kvm || true
