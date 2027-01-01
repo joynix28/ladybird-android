@@ -29,6 +29,7 @@ if (NOT HAS_RUN_WEBKIT_COMMON)
         PlayStation
         WPE
         WinCairo
+        Android # VCPKG EDIT: Add "Android" so it's properly supported for ANGLE build
         Linux # VCPKG EDIT: Add "Linux" so it's properly supported for ANGLE build
         Win # VCPKG EDIT: Add "Win" so it's properly supported for ANGLE build
     )

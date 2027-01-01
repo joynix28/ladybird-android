@@ -27,6 +27,8 @@ elseif (VCPKG_TARGET_IS_OSX)
   set(ANGLE_BUILDSYSTEM_PORT "Mac")
 elseif (VCPKG_TARGET_IS_LINUX)
   set(ANGLE_BUILDSYSTEM_PORT "Linux")
+elseif (VCPKG_TARGET_IS_ANDROID)
+  set(ANGLE_BUILDSYSTEM_PORT "Android")
 else()
   # default other platforms to "Linux" config
   set(ANGLE_BUILDSYSTEM_PORT "Linux")

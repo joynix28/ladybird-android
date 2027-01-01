@@ -424,7 +424,10 @@ OwnPtr<OpenGLContext> OpenGLContext::create_on_display(RefPtr<Gfx::SkiaBackendCo
         EGL_PLATFORM_ANGLE_TYPE_ANGLE,
 #    if defined(AK_OS_MACOS)
         EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE,
-#    elif defined(USE_VULKAN_DMABUF_IMAGES) || (defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID))
+#    elif defined(AK_OS_ANDROID)
+        // NB: Phones have OpenGL ES alone. The frames come back through memory, as there is no Skia on the GPU.
+        EGL_PLATFORM_ANGLE_TYPE_OPENGLES_ANGLE,
+#    elif defined(USE_VULKAN_DMABUF_IMAGES) || defined(AK_OS_LINUX)
         EGL_PLATFORM_ANGLE_TYPE_OPENGL_ANGLE,
         EGL_PLATFORM_ANGLE_NATIVE_PLATFORM_TYPE_ANGLE,
         native_display ? EGL_PLATFORM_GBM_KHR : EGL_PLATFORM_SURFACELESS_MESA,
