@@ -41,9 +41,13 @@ class PageView(
         fun onPull(distance: Float)
 
         fun onPullEnd(isCanceled: Boolean)
+
+        fun onEdgesRead(edges: PageEdges)
     }
 
     var listener: Listener? = null
+
+    private val edges = PageEdgeReader(this) { edges -> if (viewId != null) listener?.onEdgesRead(edges) }
 
     private val handler = Handler(Looper.getMainLooper())
     private val longPressTimeout: Runnable = Runnable { gestures.onLongPressTimeout() }
@@ -103,6 +107,7 @@ class PageView(
             field = value
             gestures.viewId = value
             accessibility.viewId = value
+            edges.settle()
             onInputMethodChanged(InputMethodState())
         }
 
@@ -123,6 +128,7 @@ class PageView(
     override fun onDetachedFromWindow() {
         engine.removeTouchListener(this)
         gestures.cancel()
+        edges.stop()
         super.onDetachedFromWindow()
     }
 
@@ -138,12 +144,21 @@ class PageView(
 
     override fun surfaceDestroyed(holder: SurfaceHolder) = engine.setSurface(null)
 
+    /** What the page shows has changed by itself. */
+    fun onPageChanged() = edges.settle()
+
     // --- Touch, mouse and keys
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) requestFocus()
-        if (event.actionMasked == MotionEvent.ACTION_UP) accessibility.followMovement()
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> edges.follow()
+            MotionEvent.ACTION_UP -> {
+                accessibility.followMovement()
+                edges.settle()
+            }
+        }
         return gestures.onTouchEvent(event)
     }
 

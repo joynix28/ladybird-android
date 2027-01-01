@@ -38,6 +38,10 @@ enum class Palette { Balanced, Vivid, Playful, Muted, Monochrome }
 @Serializable
 enum class Corners(val factor: Float) { Square(0f), Slight(0.4f), Round(1f), VeryRound(1.5f) }
 
+/** The letters of the browser. Pages have their own. */
+@Serializable
+enum class TypeFace { Elegant, System }
+
 @Serializable
 enum class ButtonSize(val target: Int, val icon: Int) { Small(40, 20), Medium(48, 24), Large(56, 30), Huge(64, 36) }
 
@@ -67,9 +71,9 @@ enum class MenuLayout { List, Grid }
 data class ToolbarLook(
     val position: ToolbarPosition = ToolbarPosition.Bottom,
     /** Whether the toolbar is a shape of its own over the color around it, and not a part of the edge of the screen. */
-    val isFloating: Boolean = false,
+    val isFloating: Boolean = true,
     val showsWholeAddress: Boolean = false,
-    val centersAddress: Boolean = false,
+    val centersAddress: Boolean = true,
     val before: List<ToolbarButton> = listOf(ToolbarButton.Back),
     val after: List<ToolbarButton> = listOf(ToolbarButton.Tabs, ToolbarButton.Menu),
 ) {
@@ -86,14 +90,14 @@ data class TabsLook(
     val columns: Int = 0,
     val showsPictures: Boolean = true,
     val newestFirst: Boolean = false,
-    val newTabButton: ButtonPlace = ButtonPlace.End,
+    val newTabButton: ButtonPlace = ButtonPlace.Center,
     val barPosition: ToolbarPosition = ToolbarPosition.Top,
 )
 
 @Serializable
 data class NewTabLook(
-    val backdrop: Backdrop = Backdrop.Plain,
-    val showsLogo: Boolean = true,
+    val backdrop: Backdrop = Backdrop.Aurora,
+    val showsLogo: Boolean = false,
     val showsClock: Boolean = false,
     /** What a new tab says, or nothing for the words of the browser. */
     val greeting: String = "",
@@ -112,12 +116,13 @@ data class NewTabLook(
 /** How the user wants the browser to look. Each part has a default, so that an older version reads what a later one wrote. */
 @Serializable
 data class Look(
-    val accent: Accent = Accent.Wallpaper,
+    val accent: Accent = Accent.Indigo,
     val customAccent: Int = DEFAULT_CUSTOM_ACCENT,
     val palette: Palette = Palette.Balanced,
     /** Whether dark pages of the browser are black, which takes less power on most screens. */
     val isBlack: Boolean = false,
     val corners: Corners = Corners.Round,
+    val typeFace: TypeFace = TypeFace.Elegant,
     val buttonSize: ButtonSize = ButtonSize.Medium,
     val toolbar: ToolbarLook = ToolbarLook(),
     val tabs: TabsLook = TabsLook(),

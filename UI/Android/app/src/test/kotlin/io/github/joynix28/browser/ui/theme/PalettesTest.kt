@@ -3,12 +3,15 @@ package io.github.joynix28.browser.ui.theme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.joynix28.browser.settings.Accent
 import io.github.joynix28.browser.settings.Palette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class PalettesTest {
     private val accents = Accent.entries.mapNotNull(Accent::argb) + listOf(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFF00.toInt())
 

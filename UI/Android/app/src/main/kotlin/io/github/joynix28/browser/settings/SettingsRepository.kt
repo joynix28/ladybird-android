@@ -9,8 +9,11 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.joynix28.browser.engine.Permission
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -30,17 +33,28 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { preferences -> write(preferences, change(read(preferences))) }
     }
 
+    /** How much the blocker kept from loading since the browser is here. */
+    val blockedTotal: Flow<Long> = store.data.map { it[Keys.blockedTotal] ?: 0 }.distinctUntilChanged()
+
+    suspend fun addBlocked(count: Int) {
+        store.edit { it[Keys.blockedTotal] = (it[Keys.blockedTotal] ?: 0) + count }
+    }
+
     private object Keys {
+        val blockedTotal = longPreferencesKey("blocked_total")
         val theme = stringPreferencesKey("theme")
         val look = stringPreferencesKey("look")
         val searchEngine = stringPreferencesKey("search_engine")
+        val ownSearchUrl = stringPreferencesKey("own_search_url")
         val searchSuggestions = booleanPreferencesKey("search_suggestions")
-        val blockTrackers = booleanPreferencesKey("block_trackers")
-        val blockDangerousSites = booleanPreferencesKey("block_dangerous_sites")
-        val hideCookieNotices = booleanPreferencesKey("hide_cookie_notices")
+        val protection = stringPreferencesKey("protection")
+        val refusedPermissions = stringSetPreferencesKey("refused_permissions")
+        val openApplications = booleanPreferencesKey("open_applications")
+        val clearSiteDataOnExit = booleanPreferencesKey("clear_site_data_on_exit")
         val privacySignal = booleanPreferencesKey("privacy_signal")
         val preferHttps = booleanPreferencesKey("prefer_https")
         val dnsProvider = stringPreferencesKey("dns_provider")
+        val blockPopUps = booleanPreferencesKey("block_pop_ups")
         val blockAutoplay = booleanPreferencesKey("block_autoplay")
         val zoomPercent = intPreferencesKey("zoom_percent")
         val darkenPages = booleanPreferencesKey("darken_pages")
@@ -57,13 +71,16 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             theme = preferences.choice(Keys.theme, default.theme),
             look = preferences[Keys.look]?.let(Look::fromJson) ?: default.look,
             searchEngine = preferences.choice(Keys.searchEngine, default.searchEngine),
+            ownSearchUrl = preferences[Keys.ownSearchUrl] ?: default.ownSearchUrl,
             showsSearchSuggestions = preferences[Keys.searchSuggestions] ?: default.showsSearchSuggestions,
-            blocksTrackers = preferences[Keys.blockTrackers] ?: default.blocksTrackers,
-            blocksDangerousSites = preferences[Keys.blockDangerousSites] ?: default.blocksDangerousSites,
-            hidesCookieNotices = preferences[Keys.hideCookieNotices] ?: default.hidesCookieNotices,
+            protection = preferences[Keys.protection]?.let(Protection::fromJson) ?: default.protection,
+            refusedPermissions = Permission.entries.filter { it.name in preferences[Keys.refusedPermissions].orEmpty() }.toSet(),
+            opensApplications = preferences[Keys.openApplications] ?: default.opensApplications,
+            clearsSiteDataOnExit = preferences[Keys.clearSiteDataOnExit] ?: default.clearsSiteDataOnExit,
             sendsPrivacySignal = preferences[Keys.privacySignal] ?: default.sendsPrivacySignal,
             prefersHttps = preferences[Keys.preferHttps] ?: default.prefersHttps,
             dnsProvider = preferences.choice(Keys.dnsProvider, default.dnsProvider),
+            blocksPopUps = preferences[Keys.blockPopUps] ?: default.blocksPopUps,
             blocksAutoplay = preferences[Keys.blockAutoplay] ?: default.blocksAutoplay,
             zoomPercent = (preferences[Keys.zoomPercent] ?: default.zoomPercent).coerceIn(ZOOM_RANGE),
             darkensPages = preferences[Keys.darkenPages] ?: default.darkensPages,
@@ -79,13 +96,16 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         preferences[Keys.theme] = settings.theme.name
         preferences[Keys.look] = settings.look.toJson()
         preferences[Keys.searchEngine] = settings.searchEngine.name
+        preferences[Keys.ownSearchUrl] = settings.ownSearchUrl
         preferences[Keys.searchSuggestions] = settings.showsSearchSuggestions
-        preferences[Keys.blockTrackers] = settings.blocksTrackers
-        preferences[Keys.blockDangerousSites] = settings.blocksDangerousSites
-        preferences[Keys.hideCookieNotices] = settings.hidesCookieNotices
+        preferences[Keys.protection] = settings.protection.toJson()
+        preferences[Keys.refusedPermissions] = settings.refusedPermissions.map(Permission::name).toSet()
+        preferences[Keys.openApplications] = settings.opensApplications
+        preferences[Keys.clearSiteDataOnExit] = settings.clearsSiteDataOnExit
         preferences[Keys.privacySignal] = settings.sendsPrivacySignal
         preferences[Keys.preferHttps] = settings.prefersHttps
         preferences[Keys.dnsProvider] = settings.dnsProvider.name
+        preferences[Keys.blockPopUps] = settings.blocksPopUps
         preferences[Keys.blockAutoplay] = settings.blocksAutoplay
         preferences[Keys.zoomPercent] = settings.zoomPercent.coerceIn(ZOOM_RANGE)
         preferences[Keys.darkenPages] = settings.darkensPages

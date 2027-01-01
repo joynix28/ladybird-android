@@ -14,8 +14,8 @@ class ExternalApplications(private val context: Context, private val commands: E
     private val handlers = mutableMapOf<Long, Intent>()
     private var nextHandler = 1L
 
-    fun answer(question: Question.ExternalHandler) {
-        val intent = intentFor(question.url)
+    fun answer(question: Question.ExternalHandler, mayOpen: Boolean) {
+        val intent = if (mayOpen) intentFor(question.url) else null
         val target = intent?.let { context.packageManager.resolveActivity(it, PackageManager.MATCH_DEFAULT_ONLY) }
         if (intent == null || target == null || target.activityInfo.packageName == context.packageName) {
             return commands.answer(question, handler = null, name = null)

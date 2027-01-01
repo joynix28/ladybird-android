@@ -1,5 +1,7 @@
 package io.github.joynix28.browser.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +15,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -22,15 +28,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.R
+import io.github.joynix28.browser.engine.BlockedHost
+import io.github.joynix28.browser.engine.PageState
 import io.github.joynix28.browser.engine.Permission
 import io.github.joynix28.browser.engine.PermissionDecision
 import io.github.joynix28.browser.engine.SitePermission
 import io.github.joynix28.browser.pages.PageAddress
+import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.settings.Protection
 import io.github.joynix28.browser.tabs.Tab
 
-/** Whether the connection to a site is secure, and what the site may use of the device. */
+/** Whether the connection to a site is secure, what the user is kept from there, and what the site may use of the device. */
 @Composable
-fun SiteSheet(browser: Browser, tab: Tab, onDismiss: () -> Unit) {
+fun SiteSheet(browser: Browser, settings: BrowserSettings, tab: Tab, actions: BrowserActions, onDismiss: () -> Unit) {
     val address = tab.address
     BrowserSheet(onDismiss) {
         Column(
@@ -48,13 +58,26 @@ fun SiteSheet(browser: Browser, tab: Tab, onDismiss: () -> Unit) {
             }
             RowGroup {
                 Connection(address)
-                if (tab.page.blockedCount > 0) {
-                    InformationRow(
-                        R.drawable.ic_shield_filled,
-                        pluralStringResource(R.plurals.site_blocked, tab.page.blockedCount, tab.page.blockedCount),
-                        stringResource(R.string.site_blocked_text),
-                    )
+                val host = address.host
+                if (address.connection == PageAddress.Connection.Secure && host != null) {
+                    LinkRow(R.drawable.ic_verified, R.string.certificate, R.string.certificate_text) {
+                        onDismiss()
+                        actions.open(Screen.Certificate(host, address.port))
+                    }
                 }
+            }
+            val host = address.host
+            if (host != null) {
+                SiteProtection(
+                    protection = settings.protection,
+                    site = tab.page.site ?: host,
+                    page = tab.page,
+                    onChange = { browser.changeProtection(tab, it) },
+                    onOpenSettings = {
+                        onDismiss()
+                        actions.open(Screen.Protection)
+                    },
+                )
             }
             val origin = tab.page.origin
             val viewId = tab.viewId
@@ -78,8 +101,72 @@ fun SiteSheet(browser: Browser, tab: Tab, onDismiss: () -> Unit) {
                     modifier = Modifier.padding(horizontal = 16.dp),
                 ) { Text(stringResource(R.string.site_permissions_reset)) }
             }
+            if (host != null) {
+                RowGroup {
+                    ListRow(
+                        headlineContent = { Text(stringResource(R.string.site_clear_data)) },
+                        modifier = Modifier.clickable {
+                            onDismiss()
+                            browser.clearDataOfSite(tab)
+                        },
+                        supportingContent = { Text(stringResource(R.string.site_clear_data_text)) },
+                        leadingContent = { BrowserIcon(R.drawable.ic_clean, null) },
+                    )
+                }
+            }
         }
     }
+}
+
+/** What the user is kept from on a page, and what it may do other than elsewhere. */
+@Composable
+fun SiteProtection(
+    protection: Protection,
+    site: String,
+    page: PageState,
+    onChange: ((Protection) -> Protection) -> Unit,
+    onOpenSettings: () -> Unit,
+) = RowGroup {
+    var showsHosts by remember { mutableStateOf(false) }
+    if (protection.isOn) {
+        val isTrusted = protection.isTrusted(site)
+        SwitchRow(
+            if (isTrusted) R.drawable.ic_shield else R.drawable.ic_shield_filled,
+            stringResource(R.string.site_protection),
+            !isTrusted,
+            when {
+                isTrusted -> stringResource(R.string.site_protection_off)
+                page.blockedCount > 0 -> pluralStringResource(R.plurals.site_blocked, page.blockedCount, page.blockedCount)
+                else -> stringResource(R.string.site_nothing_blocked)
+            },
+        ) { isProtected -> onChange { it.withTrusted(site, !isProtected) } }
+        if (page.blockedHosts.isNotEmpty() && !isTrusted) {
+            ListRow(
+                headlineContent = { Text(stringResource(R.string.site_show_blocked)) },
+                modifier = Modifier.clickable { showsHosts = !showsHosts },
+                leadingContent = { BrowserIcon(if (showsHosts) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down, null) },
+            )
+            AnimatedVisibility(showsHosts) {
+                Column(Modifier.padding(start = 56.dp, end = 24.dp, bottom = 8.dp)) {
+                    page.blockedHosts.sortedByDescending(BlockedHost::count).forEach { blocked ->
+                        Row(Modifier.padding(vertical = 4.dp)) {
+                            Text(blocked.host, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Text(blocked.count.toString(), style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
+        }
+        if (!isTrusted) {
+            SwitchRow(
+                R.drawable.ic_script,
+                stringResource(R.string.technology_scripts),
+                protection.mayRunScripts(site),
+                stringResource(R.string.site_scripts_text),
+            ) { mayRun -> onChange { it.withScripts(site, mayRun) } }
+        }
+    }
+    LinkRow(R.drawable.ic_sliders, R.string.protection, R.string.protection_text, onOpenSettings)
 }
 
 @Composable

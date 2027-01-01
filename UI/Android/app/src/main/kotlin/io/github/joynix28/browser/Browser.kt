@@ -27,19 +27,23 @@ import io.github.joynix28.browser.location.LocationSource
 import io.github.joynix28.browser.media.MediaPlayback
 import io.github.joynix28.browser.notifications.Notifier
 import io.github.joynix28.browser.notifications.WebNotifications
+import io.github.joynix28.browser.pages.SearchEngineIcons
 import io.github.joynix28.browser.pages.BrowserClipboard
 import io.github.joynix28.browser.pages.ExternalApplications
 import io.github.joynix28.browser.pages.LocalFiles
 import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.pages.Questions
 import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.settings.Protection
 import io.github.joynix28.browser.settings.SettingsRepository
 import io.github.joynix28.browser.settings.Theme
 import io.github.joynix28.browser.tabs.SessionStore
+import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.tabs.TabManager
 import io.github.joynix28.browser.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -91,7 +95,11 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
         .map { icons -> icons.associate { it.host to it.png } }
         .stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_IN_MILLISECONDS), emptyMap())
 
+    val searchEngineIcons = SearchEngineIcons(File(context.filesDir, "search-engines"))
     private val widgets = WidgetUpdater(context)
+
+    /** How much the blocker kept the pages that are open from loading, by their views. */
+    private val blockedCounts = mutableMapOf<Long, Int>()
     private var hasStarted = false
 
     /** Starts the engine, once there is a window for it. */
@@ -113,6 +121,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
         scope.launch {
             val settings = settingsRepository.settings.first()
             if (settings.clearsHistoryOnExit) database.history().removeSince(0)
+            if (settings.clearsSiteDataOnExit) clearSiteDataOnceRunning()
             tabs.setPrefersDark(prefersDark(settings))
             tabs.restore(settings.restoresTabs)
             localFiles.removeUnused(tabs.state.value.tabs.map { it.url })
@@ -146,14 +155,20 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
             settingsRepository.settings,
             engine.status.filterIsInstance<Engine.Status.Running>(),
         ) { settings, status -> settings to status }.collect { (settings, status) ->
-            val locales = LocaleList.getAdjustedDefault()
-            val languages = (0 until locales.size()).map { locales[it].language }.toSet()
-            engine.commands.updateSettings(settings.toEngineSettings(languages))
+            engine.commands.updateSettings(settings.toEngineSettings(userLanguages))
             tabs.opensDesktopSites = settings.requestsDesktopSites
             tabs.setUserAgent(status.userAgent)
+            engine.commands.setBlocksPopUps(settings.blocksPopUps)
             tabs.setPrefersDark(prefersDark(settings))
         }
     }
+
+    /** The codes of the languages that the user reads. */
+    val userLanguages: Set<String>
+        get() {
+            val locales = LocaleList.getAdjustedDefault()
+            return (0 until locales.size()).map { locales[it].language }.toSet()
+        }
 
     private fun prefersDark(settings: BrowserSettings): Boolean = when (settings.theme) {
         Theme.Light -> false
@@ -197,7 +212,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
             is Question.ReadClipboard -> clipboard.answer(question)
             is Question.DownloadPath -> downloads.answer(question)
             is Question.Position -> location.answer(question)
-            is Question.ExternalHandler -> externalApplications.answer(question)
+            is Question.ExternalHandler -> externalApplications.answer(question, settings.value?.opensApplications != false)
             is Question.ExternalLaunch -> externalApplications.answer(question)
             is Question.ClearHistory -> scope.launch {
                 database.history().removeSince(question.since)
@@ -223,6 +238,8 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
                 val icon = event.icon ?: return
                 if (!tab.isPrivate) database.icons().put(SiteIcon(host, Base64.decode(icon, Base64.DEFAULT)))
             }
+            is EngineEvent.TabChanged -> countBlocked(event.viewId, event.state.blockedCount)
+            is EngineEvent.TabClosed -> blockedCounts.remove(event.viewId)
             else -> {}
         }
     }
@@ -234,6 +251,24 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
     /** Changes the settings, even if what asked for it is gone before that is done. */
     fun changeSettings(change: (BrowserSettings) -> BrowserSettings) {
         scope.launch { settingsRepository.update(change) }
+    }
+
+    /** Changes what the user is kept from on a page, and loads it again once the engine goes by it. */
+    fun changeProtection(tab: Tab, change: (Protection) -> Protection) {
+        scope.launch {
+            settingsRepository.update { it.copy(protection = change(it.protection)) }
+            delay(ENGINE_SETTINGS_DELAY_IN_MILLISECONDS)
+            tab.viewId?.let { engine.commands.reload(it) }
+        }
+    }
+
+    /** Removes what a site left on the device, and loads its page again as if it was never open. */
+    fun clearDataOfSite(tab: Tab) {
+        val host = tab.address.host ?: return
+        // A site can keep its cookies under the name of any domain that it is part of.
+        val labels = host.split('.')
+        engine.commands.clearDataOfHosts((0..(labels.size - 2).coerceAtLeast(0)).map { labels.drop(it).joinToString(".") })
+        tab.viewId?.let { engine.commands.reload(it, bypassCache = true) }
     }
 
     fun toggleBookmark(url: String, title: String, isBookmarked: Boolean) {
@@ -251,13 +286,34 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
         scope.launch { localFiles.import(document)?.let { url -> tabs.open(url) } }
     }
 
-    suspend fun clearBrowsingData(history: Boolean, icons: Boolean) {
+    suspend fun clearBrowsingData(history: Boolean = false, icons: Boolean = false, siteData: Boolean = false) {
         if (history) database.history().removeSince(0)
         if (icons) database.icons().removeAll()
+        if (siteData) engine.commands.clearBrowsingData(cachedFiles = true, siteData = true)
+    }
+
+    // NB: The system can end an application at any time, so this is done before pages load rather than at the end.
+    private fun clearSiteDataOnceRunning() {
+        scope.launch {
+            engine.status.filterIsInstance<Engine.Status.Running>().first()
+            clearBrowsingData(siteData = true)
+        }
+    }
+
+    /** Counts what the blocker kept from loading, from one state of a page to the next. */
+    private fun countBlocked(viewId: Long, count: Int) {
+        val previous = blockedCounts[viewId] ?: 0
+        blockedCounts[viewId] = count
+        // A page that loads anew starts from nothing.
+        val added = if (count >= previous) count - previous else count
+        if (added > 0) scope.launch { settingsRepository.addBlocked(added) }
     }
 
     private companion object {
         const val STOP_TIMEOUT_IN_MILLISECONDS = 5_000L
+
+        /** The engine hears of the settings a moment after they are kept. */
+        const val ENGINE_SETTINGS_DELAY_IN_MILLISECONDS = 400L
 
         val ENGINE_ARGUMENTS = listOf(
             // A program that an application starts is not allowed what the zygote needs.

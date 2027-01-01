@@ -385,6 +385,18 @@ class EngineCommands(private val send: (String) -> Unit) {
 
     fun endPrivateSession() = command("endPrivateSession")
 
+    fun setBlocksPopUps(blocks: Boolean) = command("setBlocksPopUps") { put("blocks", blocks) }
+
+    /** Removes what sites left, and the files that the engine keeps to show pages faster. */
+    fun clearBrowsingData(cachedFiles: Boolean, siteData: Boolean) = command("clearBrowsingData") {
+        put("cachedFiles", cachedFiles)
+        put("siteData", siteData)
+        put("since", 0)
+    }
+
+    /** Removes what the sites with these hosts left. */
+    fun clearDataOfHosts(hosts: List<String>) = command("clearDataOfHosts") { put("hosts", jsonArrayOf(hosts)) }
+
     fun timeZoneChanged() = command("timeZoneChanged")
 }
 

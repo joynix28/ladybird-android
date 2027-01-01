@@ -33,10 +33,10 @@ class ScreensTest {
     @Test
     fun `the introduction can be read to its end`() {
         var isDone = false
-        show { WelcomeScreen { isDone = true } }
+        show { WelcomeScreen(BrowserSettings(), searchEngineIcons = null, onChange = {}) { isDone = true } }
         compose.onNodeWithText("A different engine").assertIsDisplayed()
-        repeat(4) { compose.onNodeWithText("Next").performClick() }
-        compose.onNodeWithText("Private by default").assertIsDisplayed()
+        repeat(5) { compose.onNodeWithText("Next").performClick() }
+        compose.onNodeWithText("Ready").assertIsDisplayed()
         compose.onNodeWithText("Start browsing").performClick()
         assertEquals(true, isDone)
     }
@@ -44,7 +44,7 @@ class ScreensTest {
     @Test
     fun `the introduction can be skipped`() {
         var isDone = false
-        show { WelcomeScreen { isDone = true } }
+        show { WelcomeScreen(BrowserSettings(), searchEngineIcons = null, onChange = {}) { isDone = true } }
         compose.onNodeWithTag("welcome_skip").performClick()
         assertEquals(true, isDone)
     }

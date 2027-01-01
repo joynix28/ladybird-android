@@ -69,6 +69,7 @@ fun BrowserTheme(settings: BrowserSettings, isPrivate: Boolean = false, content:
             colorScheme = if (isPrivate) PrivateColors else colorSchemeOf(look, settings.isDark),
             motionScheme = MotionScheme.expressive(),
             shapes = remember(look.corners) { shapesOf(look.corners) },
+            typography = remember(look.typeFace) { typographyOf(look.typeFace) },
             content = content,
         )
     }
@@ -90,7 +91,7 @@ private fun colorSchemeOf(look: Look, isDark: Boolean): ColorScheme {
 
 /** The corners of Material 3, rounder or less so. */
 private fun shapesOf(corners: Corners): Shapes {
-    fun corner(size: Int) = RoundedCornerShape((size * corners.factor).dp)
+    fun corner(size: Int) = SmoothCornerShape((size * corners.factor).dp)
     return Shapes(
         extraSmall = corner(4),
         small = corner(8),

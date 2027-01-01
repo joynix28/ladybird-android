@@ -1,5 +1,6 @@
 package io.github.joynix28.browser.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -10,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.joynix28.browser.Browser
@@ -18,7 +20,9 @@ import io.github.joynix28.browser.engine.ContextMenu
 import io.github.joynix28.browser.engine.EngineCommands.MenuAction
 import io.github.joynix28.browser.engine.EngineCommands.MenuTarget
 import io.github.joynix28.browser.engine.MediaMenuAction
+import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.settings.Protection
 import io.github.joynix28.browser.tabs.Tab
 
 /** What the user can do with what the finger stayed on: a link, a picture, text or something that plays. */
@@ -52,7 +56,7 @@ fun ContextMenuSheet(browser: Browser, settings: BrowserSettings, tab: Tab, menu
                 RowGroup {
                     MenuRow(R.drawable.ic_content_copy, R.string.action_copy, choose { commands.copy(viewId) })
                     MenuRow(R.drawable.ic_search, R.string.menu_search_text, choose {
-                        browser.tabs.open(settings.searchEngine.searchUrl(text), tab.isPrivate, openedFrom = tab.id)
+                        browser.tabs.open(settings.searchUrl(text), tab.isPrivate, openedFrom = tab.id)
                     })
                     MenuRow(R.drawable.ic_share, R.string.action_share, choose { share(context, text, "") })
                 }
@@ -93,6 +97,10 @@ fun ContextMenuSheet(browser: Browser, settings: BrowserSettings, tab: Tab, menu
                     )
                 }
             }
+            BlockRows(menu, tab) { rule ->
+                onDismiss()
+                browser.changeProtection(tab) { it.withRule(rule) }
+            }
             if (menu.isEditable) {
                 RowGroup {
                     if (menu.selectedText != null) {
@@ -102,6 +110,25 @@ fun ContextMenuSheet(browser: Browser, settings: BrowserSettings, tab: Tab, menu
                     MenuRow(R.drawable.ic_select_all, R.string.action_select_all, choose { commands.selectAll(viewId) })
                 }
             }
+        }
+    }
+}
+
+/** Has the page never show again what is under the finger, or anything from where that is from. */
+@Composable
+private fun BlockRows(menu: ContextMenu, tab: Tab, onBlock: (String) -> Unit) {
+    val url = menu.resourceUrl ?: menu.media?.url ?: return
+    val rule = Protection.ruleAgainst(url)
+    val host = PageAddress(url).host?.takeIf { it != tab.address.host }
+    if (rule == null && host == null) return
+    RowGroup {
+        if (rule != null) MenuRow(R.drawable.ic_block, R.string.menu_block_element, { onBlock(rule) })
+        if (host != null) {
+            ListRow(
+                headlineContent = { Text(stringResource(R.string.menu_block_host, host)) },
+                modifier = Modifier.clickable { onBlock("||$host^") },
+                leadingContent = { BrowserIcon(R.drawable.ic_shield, null) },
+            )
         }
     }
 }

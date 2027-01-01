@@ -42,8 +42,6 @@ import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.BuildConfig
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.settings.BrowserSettings
-import io.github.joynix28.browser.settings.DnsProvider
-import io.github.joynix28.browser.settings.SearchEngine
 import io.github.joynix28.browser.settings.SettingsRepository
 import io.github.joynix28.browser.settings.Theme
 import kotlinx.coroutines.launch
@@ -54,6 +52,8 @@ fun SettingsScreen(
     browser: Browser,
     settings: BrowserSettings,
     onCustomize: () -> Unit,
+    onOpenProtection: () -> Unit,
+    onChooseSearchEngine: () -> Unit,
     onShowWelcome: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -87,13 +87,12 @@ fun SettingsScreen(
 
             SectionTitle(stringResource(R.string.settings_search))
             RowGroup {
-                ChoiceRow(
+                ActionRow(
                     R.drawable.ic_search,
                     stringResource(R.string.settings_search_engine),
-                    SearchEngine.entries,
-                    settings.searchEngine,
-                    { it.title },
-                ) { update { settings -> settings.copy(searchEngine = it) } }
+                    settings.searchEngine.title.ifEmpty { stringResource(R.string.search_engine_own) },
+                    onChooseSearchEngine,
+                )
                 SwitchRow(
                     R.drawable.ic_language,
                     stringResource(R.string.settings_suggestions),
@@ -104,43 +103,7 @@ fun SettingsScreen(
 
             SectionTitle(stringResource(R.string.settings_privacy))
             RowGroup {
-                SwitchRow(
-                    R.drawable.ic_shield,
-                    stringResource(R.string.settings_block_trackers),
-                    settings.blocksTrackers,
-                    stringResource(R.string.settings_block_trackers_text),
-                ) { isChecked -> update { it.copy(blocksTrackers = isChecked) } }
-                SwitchRow(
-                    R.drawable.ic_warning,
-                    stringResource(R.string.settings_block_dangerous),
-                    settings.blocksDangerousSites,
-                    stringResource(R.string.settings_block_dangerous_text),
-                ) { isChecked -> update { it.copy(blocksDangerousSites = isChecked) } }
-                SwitchRow(
-                    R.drawable.ic_cookie,
-                    stringResource(R.string.settings_hide_cookie_notices),
-                    settings.hidesCookieNotices,
-                    stringResource(R.string.settings_hide_cookie_notices_text),
-                ) { isChecked -> update { it.copy(hidesCookieNotices = isChecked) } }
-                SwitchRow(
-                    R.drawable.ic_lock,
-                    stringResource(R.string.settings_https),
-                    settings.prefersHttps,
-                    stringResource(R.string.settings_https_text),
-                ) { isChecked -> update { it.copy(prefersHttps = isChecked) } }
-                SwitchRow(
-                    R.drawable.ic_person,
-                    stringResource(R.string.settings_privacy_signal),
-                    settings.sendsPrivacySignal,
-                    stringResource(R.string.settings_privacy_signal_text),
-                ) { isChecked -> update { it.copy(sendsPrivacySignal = isChecked) } }
-                ChoiceRow(
-                    R.drawable.ic_dns,
-                    stringResource(R.string.settings_dns),
-                    DnsProvider.entries,
-                    settings.dnsProvider,
-                    { it.title ?: stringResource(R.string.settings_dns_system) },
-                ) { update { settings -> settings.copy(dnsProvider = it) } }
+                LinkRow(R.drawable.ic_shield_filled, R.string.protection, R.string.protection_text, onOpenProtection)
                 SwitchRow(
                     R.drawable.ic_private,
                     stringResource(R.string.settings_hide_private),
@@ -257,7 +220,7 @@ private fun ActionRow(icon: Int, title: String, subtitle: String? = null, onClic
 
 /** One of a few choices, which a dialog lists. */
 @Composable
-private fun <T> ChoiceRow(
+fun <T> ChoiceRow(
     icon: Int,
     title: String,
     choices: List<T>,

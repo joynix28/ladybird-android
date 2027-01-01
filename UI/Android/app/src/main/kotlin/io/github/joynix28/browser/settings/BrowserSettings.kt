@@ -1,5 +1,6 @@
 package io.github.joynix28.browser.settings
 
+import io.github.joynix28.browser.engine.Permission
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -22,13 +23,18 @@ data class BrowserSettings(
     val theme: Theme = Theme.System,
     val look: Look = Look(),
     val searchEngine: SearchEngine = SearchEngine.DuckDuckGo,
+    /** The address of a search engine of the user's own, with `%s` where the query goes. */
+    val ownSearchUrl: String = "",
     val showsSearchSuggestions: Boolean = false,
-    val blocksTrackers: Boolean = true,
-    val blocksDangerousSites: Boolean = true,
-    val hidesCookieNotices: Boolean = false,
+    val protection: Protection = Protection(),
+    /** What sites do not even get to ask for. */
+    val refusedPermissions: Set<Permission> = emptySet(),
+    val opensApplications: Boolean = true,
+    val clearsSiteDataOnExit: Boolean = false,
     val sendsPrivacySignal: Boolean = true,
     val prefersHttps: Boolean = true,
     val dnsProvider: DnsProvider = DnsProvider.System,
+    val blocksPopUps: Boolean = true,
     val blocksAutoplay: Boolean = true,
     val zoomPercent: Int = 100,
     val darkensPages: Boolean = false,
@@ -38,6 +44,14 @@ data class BrowserSettings(
     val hidesPrivateTabsInRecents: Boolean = true,
     val hasSeenWelcome: Boolean = false,
 ) {
+    /** The address of what there is on the web for a query. */
+    fun searchUrl(query: String): String = searchEngine.searchUrl(query)
+        ?: if (SearchEngine.isSearchUrl(ownSearchUrl)) {
+            SearchEngine.fill(ownSearchUrl, query)
+        } else {
+            checkNotNull(SearchEngine.DuckDuckGo.searchUrl(query))
+        }
+
     /**
      * These choices as the engine keeps them, in `Libraries/LibWebView/Rust/src/settings/json.rs`.
      *
@@ -45,10 +59,14 @@ data class BrowserSettings(
      */
     fun toEngineSettings(userLanguages: Collection<String>): JsonObject = buildJsonObject {
         putJsonObject("searchEngine") {
-            put("engine", searchEngine.title)
+            if (searchEngine.isKnownToEngine) put("engine", searchEngine.title)
             put("suggestions", showsSearchSuggestions)
         }
-        put("contentBlockers", FilterLists.toEngineSettings(this@BrowserSettings, userLanguages))
+        put("contentBlockers", FilterLists.toEngineSettings(protection, userLanguages))
+        Permission.entries.forEach { permission ->
+            putJsonObject(permission.engineName) { put("policy", if (permission in refusedPermissions) "block" else "ask") }
+        }
+        putJsonObject("configVariables") { put("privacy.cookies.policy", protection.cookies.ordinal) }
         putJsonObject("backgroundNetworking") {
             put("enabled", true)
             putJsonObject("features") { put("contentBlockerSubscriptionUpdates", true) }

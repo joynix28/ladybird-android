@@ -18,6 +18,9 @@ data class PageState(
     val ranOutOfMemory: Boolean = false,
     val backgroundColor: Int = 0,
     val blockedCount: Int = 0,
+    val blockedHosts: List<BlockedHost> = emptyList(),
+    /** The site as the blocker names it, for the sites on which it is off. */
+    val site: String? = null,
     val origin: String? = null,
     val indicators: Set<Indicator> = emptySet(),
     val permissions: List<SitePermission> = emptyList(),
@@ -25,6 +28,9 @@ data class PageState(
     /** In the order of `WebView::TabIndicator`. */
     enum class Indicator { PlayingAudio, UsingLocation, UsingMicrophone, UsingCamera, SharingDisplay }
 }
+
+/** Where something was from that the blocker kept from loading, and how many there were. */
+data class BlockedHost(val host: String, val count: Int)
 
 /** In the order of `WebView::PermissionDecision`. */
 enum class PermissionDecision { Allow, AllowOnce, Block }
@@ -491,6 +497,10 @@ private fun parsePageState(json: JsonObject): PageState {
         ranOutOfMemory = state.boolean("ranOutOfMemory"),
         backgroundColor = state.int("backgroundColor") ?: 0,
         blockedCount = state.int("blockedCount") ?: 0,
+        blockedHosts = state.objects("blockedHosts").mapNotNull { blocked ->
+            BlockedHost(blocked.text("host") ?: return@mapNotNull null, blocked.int("count") ?: 1)
+        },
+        site = state.text("site"),
         origin = state.text("origin"),
         indicators = state.ordinals("indicators"),
         permissions = state.objects("permissions").mapNotNull { row ->

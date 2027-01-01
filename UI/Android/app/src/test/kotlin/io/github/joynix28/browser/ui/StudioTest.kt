@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -41,7 +42,6 @@ class StudioTest {
     private var settings by mutableStateOf(BrowserSettings(theme = Theme.Light, look = Look(accent = Accent.Teal)))
 
     private fun show(part: StudioPart) {
-        compose.mainClock.autoAdvance = false
         compose.setContent {
             Studio(
                 settings,
@@ -51,15 +51,10 @@ class StudioTest {
                 onBack = {},
             )
         }
-        advance()
     }
-
-    /** The backdrop never stops to move, so the test cannot wait for everything to be still. */
-    private fun advance() = compose.mainClock.advanceTimeBy(1000)
 
     private fun press(text: String) {
         compose.onAllNodesWithText(text).onFirst().performScrollTo().performClick()
-        advance()
     }
 
     @Test
@@ -72,7 +67,6 @@ class StudioTest {
     fun `a style is used at once`() {
         show(StudioPart.Themes)
         compose.onNodeWithTag("preset_midnight").performClick()
-        advance()
         assertEquals(LookPreset.Midnight.look, settings.look)
         press("Dark")
         assertEquals(Theme.Dark, settings.theme)
@@ -90,7 +84,6 @@ class StudioTest {
     fun `a color is chosen`() {
         show(StudioPart.Colors)
         compose.onNodeWithContentDescription("Pink").performClick()
-        advance()
         assertEquals(Accent.Pink, settings.look.accent)
         compose.onNodeWithContentDescription("Pink").assertIsSelected()
     }
@@ -115,13 +108,10 @@ class StudioTest {
     fun `a button is added and removed`() {
         show(StudioPart.Toolbar)
         compose.onAllNodesWithText("Add").onFirst().performScrollTo().performClick()
-        advance()
         compose.onNodeWithText("Downloads").performClick()
-        advance()
         assertEquals(listOf(ToolbarButton.Back, ToolbarButton.Downloads), settings.look.toolbar.before)
         press("Downloads")
         compose.onNodeWithText("Remove").performClick()
-        advance()
         assertEquals(listOf(ToolbarButton.Back), settings.look.toolbar.before)
     }
 
@@ -157,8 +147,7 @@ class StudioTest {
             settings = settings.copy(look = preset.look)
             for (part in StudioPart.entries) {
                 compose.onNodeWithTag("studio_${part.name.lowercase()}").performScrollTo().performClick()
-                advance()
-                compose.onNodeWithContentDescription("Preview of the browser").assertIsDisplayed()
+                compose.onAllNodesWithContentDescription("Preview of the browser").onFirst().assertIsDisplayed()
             }
         }
     }

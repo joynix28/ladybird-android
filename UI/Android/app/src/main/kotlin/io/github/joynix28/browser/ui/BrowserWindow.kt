@@ -151,7 +151,54 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                             browser = browser,
                             settings = settings,
                             onCustomize = { backStack.add(Screen.Studio()) },
+                            onOpenProtection = { backStack.add(Screen.Protection) },
+                            onChooseSearchEngine = { backStack.add(Screen.SearchEngines) },
                             onShowWelcome = { backStack.add(Screen.Welcome) },
+                            onBack = ::goBack,
+                        )
+                    }
+                    entry<Screen.SearchEngines> {
+                        SearchEngineScreen(settings, browser.searchEngineIcons, browser::changeSettings, ::goBack)
+                    }
+                    entry<Screen.Certificate> { screen -> CertificateScreen(screen.host, screen.port, ::goBack) }
+                    entry<Screen.Protection> {
+                        val blockedTotal by browser.settingsRepository.blockedTotal.collectAsStateWithLifecycle(0)
+                        ProtectionScreen(
+                            settings = settings,
+                            blockedTotal = blockedTotal,
+                            actions = object : ProtectionActions {
+                                override fun change(change: (BrowserSettings) -> BrowserSettings) = browser.changeSettings(change)
+
+                                override fun openLists() {
+                                    backStack.add(Screen.FilterLists)
+                                }
+
+                                override fun openRules() {
+                                    backStack.add(Screen.FilterRules)
+                                }
+
+                                override fun clearSiteData() {
+                                    scope.launch { browser.clearBrowsingData(siteData = true) }
+                                }
+                            },
+                            onBack = ::goBack,
+                        )
+                    }
+                    entry<Screen.FilterLists> {
+                        FilterListsScreen(
+                            protection = settings.protection,
+                            userLanguages = browser.userLanguages,
+                            onChange = { change -> browser.changeSettings { it.copy(protection = change(it.protection)) } },
+                            onBack = ::goBack,
+                        )
+                    }
+                    entry<Screen.FilterRules> {
+                        FilterRulesScreen(
+                            rules = settings.protection.ownRules,
+                            onSave = { rules ->
+                                browser.changeSettings { it.copy(protection = it.protection.copy(ownRules = rules)) }
+                                goBack()
+                            },
                             onBack = ::goBack,
                         )
                     }
@@ -160,8 +207,8 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                         if (selected != null) ReaderScreen(browser, selected, ::openPage, ::goBack)
                     }
                     entry<Screen.Welcome> {
-                        WelcomeScreen {
-                            scope.launch { browser.settingsRepository.update { it.copy(hasSeenWelcome = true) } }
+                        WelcomeScreen(settings, browser.searchEngineIcons, browser::changeSettings) {
+                            browser.changeSettings { it.copy(hasSeenWelcome = true) }
                             goBack()
                         }
                     }
@@ -231,12 +278,12 @@ private fun PageWithSheets(browser: Browser, settings: BrowserSettings, tab: Tab
     }
 
     LocalNetworkRequest(browser, tab)
-    BrowserScreen(browser, settings, actions.isFinding && isOnTop, onEndFind = { actions.isFinding = false }, actions)
+    BrowserScreen(browser, settings, actions.isFinding && isOnTop, isOnTop, onEndFind = { actions.isFinding = false }, actions)
     if (!isOnTop) return
 
     when (val sheet = actions.sheet) {
         Sheet.Menu -> MenuSheet(browser, settings, actions, onFind = { actions.isFinding = true }, onDismiss = { actions.sheet = null })
-        Sheet.Site -> if (tab != null) SiteSheet(browser, tab) { actions.sheet = null }
+        Sheet.Site -> if (tab != null) SiteSheet(browser, settings, tab, actions) { actions.sheet = null }
         is Sheet.Context -> if (tab?.id == sheet.tabId) {
             ContextMenuSheet(browser, settings, tab, sheet.menu) { actions.sheet = null }
         }

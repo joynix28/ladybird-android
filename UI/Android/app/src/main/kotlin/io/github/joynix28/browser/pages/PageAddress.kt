@@ -16,6 +16,9 @@ data class PageAddress(val url: String) {
     /** The host as the engine writes it: in lowercase, and in ASCII, so that no letter passes for another. */
     val host: String? = uri?.host ?: authority(url)
 
+    /** The port that the address names, or else the one that its scheme goes by. */
+    val port: Int = uri?.port?.takeIf { it > 0 } ?: if (scheme == "http") HTTP_PORT else HTTPS_PORT
+
     enum class Connection { Secure, Insecure, Local, Browser }
 
     val connection: Connection = when (scheme) {
@@ -40,6 +43,8 @@ data class PageAddress(val url: String) {
 
     companion object {
         const val NEW_TAB = "about:newtab"
+        private const val HTTP_PORT = 80
+        private const val HTTPS_PORT = 443
 
         private val ipv4Pattern = Regex("""^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$""")
 

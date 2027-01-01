@@ -116,7 +116,7 @@ class TabManagerTest {
         tabs.setDesktop(first, true)
         sent.clear()
         tabs.select(first)
-        assertEquals("(X11; Linux x86_64) Safari", sent.first().getValue("userAgent").jsonPrimitive.content)
+        assertEquals("(X11; Linux x86_64) Safari", sent.single { "userAgent" in it }.getValue("userAgent").jsonPrimitive.content)
         assertTrue(tabs.state.value.find(tabs.open("https://example.com/3", openedFrom = first))!!.isDesktop)
         assertFalse(tabs.state.value.find(tabs.open("https://example.com/4"))!!.isDesktop)
     }

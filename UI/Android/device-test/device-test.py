@@ -186,10 +186,26 @@ class Tests:
     def test_menu(self) -> None:
         """The menu opens."""
         device = self.device
-        device.tap(device.wait_for("menu", by="tag"))
+        device.tap(device.wait_for("toolbar_menu", by="tag"))
         device.wait_for("bookmark", 15, by="tag")
         time.sleep(1)
         device.screenshot("menu")
+        device.key("KEYCODE_BACK")
+        device.wait_for("address", 15, by="tag")
+
+    def test_screens(self) -> None:
+        """The screens of the browser itself open."""
+        device = self.device
+        for name in ("Protection", "Studio", "Settings", "Bookmarks", "History", "Downloads"):
+            device.tap(device.wait_for("toolbar_menu", 15, by="tag"))
+            device.tap(device.wait_for(name, 15, by="label"))
+            time.sleep(2)
+            device.screenshot(name.lower())
+            device.key("KEYCODE_BACK")
+            device.wait_for("address", 15, by="tag")
+        device.tap(device.wait_for("toolbar_site", 10, by="tag"))
+        time.sleep(2)
+        device.screenshot("site")
         device.key("KEYCODE_BACK")
         device.wait_for("address", 15, by="tag")
 

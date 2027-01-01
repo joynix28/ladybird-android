@@ -94,7 +94,7 @@ fun AddressScreen(
         when (val parsed = AddressInput.parse(text)) {
             is AddressInput.Address ->
                 onOpen(if (settings.prefersHttps) parsed.url else parsed.url.withoutAssumedHttps(parsed))
-            is AddressInput.Search -> onOpen(settings.searchEngine.searchUrl(parsed.query))
+            is AddressInput.Search -> onOpen(settings.searchUrl(parsed.query))
             AddressInput.Nothing -> onClose()
         }
     }
@@ -118,7 +118,7 @@ fun AddressScreen(
                     onClick = {
                         when (suggestion) {
                             is Suggestion.GoTo -> open(suggestion.text)
-                            is Suggestion.SearchFor -> onOpen(settings.searchEngine.searchUrl(suggestion.query))
+                            is Suggestion.SearchFor -> onOpen(settings.searchUrl(suggestion.query))
                             is Suggestion.OpenTab -> onSelectTab(suggestion.tab.id)
                             is Suggestion.Page -> onOpen(suggestion.url)
                         }

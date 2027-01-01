@@ -3,8 +3,17 @@ package io.github.joynix28.browser.ui
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -19,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,6 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -38,13 +51,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.settings.Look
 import io.github.joynix28.browser.settings.ToolbarButton
+import io.github.joynix28.browser.settings.ToolbarPosition
 import io.github.joynix28.browser.ui.theme.LocalLook
+import io.github.joynix28.browser.ui.theme.SmoothCornerShape
 import io.github.joynix28.browser.ui.theme.pill
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -83,23 +99,53 @@ fun Toolbar(
     modifier: Modifier = Modifier,
 ) {
     val look = LocalLook.current
-    Column(modifier) {
-        // NB: The engine does not tell how much of a page is there, so this only shows that it loads.
-        AnimatedVisibility(state.isLoading, enter = expandVertically(), exit = shrinkVertically()) {
-            LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-        }
+    Box(modifier) {
         Row(
-            Modifier.fillMaxWidth().height(look.toolbarHeight.dp).padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().height(look.toolbarHeight.dp).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             look.toolbar.before.forEach { ButtonOfToolbar(it, state, look) { onButton(it) } }
             AddressField(state, look, addressActions, Modifier.weight(1f))
             look.toolbar.after.forEach { ButtonOfToolbar(it, state, look) { onButton(it) } }
         }
+        AnimatedVisibility(
+            state.isLoading,
+            Modifier.align(if (look.toolbar.position == ToolbarPosition.Top) Alignment.BottomCenter else Alignment.TopCenter),
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) { LoadingLight() }
     }
 }
 
-private val Look.toolbarHeight: Int get() = buttonSize.target + 16
+/**
+ * A light that goes along the edge of the toolbar while a page loads.
+ *
+ * NB: The engine does not tell how much of a page is there, so this only shows that it loads.
+ */
+@Composable
+private fun LoadingLight() {
+    val colors = signatureColors
+    val transition = rememberInfiniteTransition(label = "loading")
+    val position by transition.animateFloat(
+        initialValue = -LIGHT_WIDTH,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(LIGHT_MILLISECONDS, easing = FastOutSlowInEasing)),
+        label = "position",
+    )
+    val label = stringResource(R.string.page_loading)
+    Box(
+        Modifier.fillMaxWidth().height(3.dp).semantics { contentDescription = label }.drawBehind {
+            val start = position * size.width
+            val end = start + LIGHT_WIDTH * size.width
+            drawRect(Brush.horizontalGradient(listOf(Color.Transparent) + colors + Color.Transparent, start, end))
+        },
+    )
+}
+
+private const val LIGHT_WIDTH = 0.6f
+private const val LIGHT_MILLISECONDS = 1100
+
+private val Look.toolbarHeight: Int get() = buttonSize.target + 12
 
 /** Whether a button is about the page, which a new tab has none of. */
 private val ToolbarButton.needsPage: Boolean
@@ -179,66 +225,75 @@ private fun TabsButton(count: Int, look: Look, onClick: () -> Unit) {
         onClick,
         Modifier.size(size.target.dp).testTag("tabs").semantics { contentDescription = description },
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            BrowserIcon(R.drawable.ic_square, null, Modifier.size((size.icon + 4).dp))
-            Text(
-                if (count > 99) "99+" else count.toString(),
-                style = MaterialTheme.typography.labelSmallEmphasized,
-            )
-        }
+        TabCount(count, size.icon.dp)
     }
 }
+
+/** How many tabs there are, in a shape that stands for one. */
+@Composable
+fun TabCount(count: Int, size: Dp, modifier: Modifier = Modifier) {
+    val shape = SmoothCornerShape(size * 0.3f)
+    Box(modifier.size(size).border(size * 0.075f, LocalContentColor.current, shape), contentAlignment = Alignment.Center) {
+        Text(
+            if (count > MAXIMUM_TAB_COUNT) "∞" else count.toString(),
+            style = MaterialTheme.typography.labelSmallEmphasized.copy(
+                fontSize = with(LocalDensity.current) { (size * if (count > 9) 0.42f else 0.5f).toSp() },
+            ),
+        )
+    }
+}
+
+private const val MAXIMUM_TAB_COUNT = 99
 
 @Composable
 private fun AddressField(state: ToolbarState, look: Look, actions: AddressActions, modifier: Modifier) {
     val address = state.address
     val editLabel = stringResource(R.string.address_edit)
     val shape = look.corners.pill
-    val isCentered = look.toolbar.centersAddress
-    Surface(
-        modifier = modifier.height(look.buttonSize.target.dp).padding(horizontal = 4.dp).swipeToNeighbor(actions::goToNeighbor),
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    Row(
+        modifier
+            .height(look.buttonSize.target.dp)
+            .padding(horizontal = 2.dp, vertical = 2.dp)
+            .swipeToNeighbor(actions::goToNeighbor)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (look.toolbar.isFloating) 0.055f else 0.07f))
+            .clickable(onClickLabel = editLabel, onClick = actions::edit)
+            .testTag("address"),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (address == null) {
+        if (address == null) {
+            BrowserIcon(
+                R.drawable.ic_search,
+                null,
+                Modifier.padding(start = 16.dp, end = 10.dp).size(20.dp),
+                MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            ConnectionButton(address, actions::showSite)
+        }
+        Text(
+            text = when {
+                address == null -> stringResource(R.string.address_hint)
+                look.toolbar.showsWholeAddress -> address.url.removePrefix("https://")
+                else -> address.site
+            },
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLargeEmphasized,
+            color = if (address == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            textAlign = if (look.toolbar.centersAddress && address != null) TextAlign.Center else TextAlign.Start,
+            maxLines = 1,
+            // The end of a host says whose it is, so what does not fit is left out at its start. In a whole address the
+            // host comes first.
+            overflow = if (look.toolbar.showsWholeAddress) TextOverflow.Ellipsis else TextOverflow.StartEllipsis,
+        )
+        if (address != null) {
+            IconButton(onClick = if (state.isLoading) actions::stop else actions::reload) {
                 BrowserIcon(
-                    R.drawable.ic_search,
-                    null,
-                    Modifier.padding(start = 16.dp).size(20.dp),
+                    if (state.isLoading) R.drawable.ic_close else R.drawable.ic_refresh,
+                    stringResource(if (state.isLoading) R.string.action_stop else R.string.action_reload),
+                    Modifier.size(20.dp),
                     MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            } else {
-                ConnectionButton(address, actions::showSite)
-            }
-            Text(
-                text = when {
-                    address == null -> stringResource(R.string.address_hint)
-                    look.toolbar.showsWholeAddress -> address.url.removePrefix("https://")
-                    else -> address.site
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(shape)
-                    .clickable(onClickLabel = editLabel, onClick = actions::edit)
-                    .padding(start = if (address == null) 12.dp else 0.dp, top = 12.dp, bottom = 12.dp)
-                    .testTag("address"),
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (address == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                textAlign = if (isCentered) TextAlign.Center else TextAlign.Start,
-                maxLines = 1,
-                // The end of a host says whose it is, so what does not fit is left out at its start. In a whole address the
-                // host comes first.
-                overflow = if (look.toolbar.showsWholeAddress) TextOverflow.Ellipsis else TextOverflow.StartEllipsis,
-            )
-            if (address != null) {
-                IconButton(onClick = if (state.isLoading) actions::stop else actions::reload) {
-                    BrowserIcon(
-                        if (state.isLoading) R.drawable.ic_close else R.drawable.ic_refresh,
-                        stringResource(if (state.isLoading) R.string.action_stop else R.string.action_reload),
-                        Modifier.size(20.dp),
-                    )
-                }
             }
         }
     }
@@ -269,7 +324,7 @@ private fun ConnectionButton(address: PageAddress, onClick: () -> Unit) {
         PageAddress.Connection.Local, PageAddress.Connection.Browser -> R.drawable.ic_info to R.string.connection_browser
     }
     val isInsecure = address.connection == PageAddress.Connection.Insecure
-    IconButton(onClick) {
+    IconButton(onClick, Modifier.testTag("toolbar_site")) {
         BrowserIcon(
             icon,
             stringResource(description),

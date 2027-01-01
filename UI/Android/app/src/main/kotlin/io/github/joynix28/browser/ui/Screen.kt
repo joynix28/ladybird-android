@@ -32,6 +32,24 @@ sealed interface Screen : NavKey {
     @Serializable
     data class Studio(val part: StudioPart = StudioPart.Themes) : Screen
 
+    /** What the web is searched with. */
+    @Serializable
+    data object SearchEngines : Screen
+
+    /** Who vouches for a site. */
+    @Serializable
+    data class Certificate(val host: String, val port: Int) : Screen
+
+    /** What the user is kept from, and what sites may do. */
+    @Serializable
+    data object Protection : Screen
+
+    @Serializable
+    data object FilterLists : Screen
+
+    @Serializable
+    data object FilterRules : Screen
+
     @Serializable
     data object Reader : Screen
 

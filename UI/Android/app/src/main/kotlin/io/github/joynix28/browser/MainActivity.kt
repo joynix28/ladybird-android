@@ -46,9 +46,7 @@ class MainActivity : ComponentActivity() {
             val tabs by browser.tabs.state.collectAsStateWithLifecycle()
             val currentSettings = settings ?: return@setContent
             val tab = tabs.selected
-            val isDark = currentSettings.isDark || tab?.isPrivate == true
 
-            LaunchedEffect(isDark) { setSystemBarIcons(isDark) }
             LaunchedEffect(tab?.isFullscreen) { setFullscreen(tab?.isFullscreen == true) }
             LaunchedEffect(tab?.isPrivate, currentSettings.hidesPrivateTabsInRecents) {
                 setSecure(tab?.isPrivate == true && currentSettings.hidesPrivateTabsInRecents)
@@ -136,14 +134,9 @@ class MainActivity : ComponentActivity() {
         val settings = browser.settings.value ?: BrowserSettings()
         when (val input = AddressInput.parse(text)) {
             is AddressInput.Address -> openFromElsewhere(input.url)
-            is AddressInput.Search -> openFromElsewhere(settings.searchEngine.searchUrl(input.query))
+            is AddressInput.Search -> openFromElsewhere(settings.searchUrl(input.query))
             AddressInput.Nothing -> {}
         }
-    }
-
-    private fun setSystemBarIcons(isDark: Boolean) = WindowCompat.getInsetsController(window, window.decorView).run {
-        isAppearanceLightStatusBars = !isDark
-        isAppearanceLightNavigationBars = !isDark
     }
 
     private fun setFullscreen(isFullscreen: Boolean) {

@@ -70,6 +70,7 @@ import io.github.joynix28.browser.settings.Palette
 import io.github.joynix28.browser.settings.TabsLayout
 import io.github.joynix28.browser.settings.Theme
 import io.github.joynix28.browser.settings.ToolbarPosition
+import io.github.joynix28.browser.settings.TypeFace
 import io.github.joynix28.browser.ui.theme.BrowserTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -215,7 +216,9 @@ private fun ThemeControls(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                BrowserPreview(settings.copy(look = preset.look), StudioPart.Themes, 104.dp, isAnimated = false)
+                BrowserPreview(settings.copy(look = preset.look), StudioPart.Themes, 104.dp, isAnimated = false) {
+                    onLookChange(preset.look)
+                }
                 Text(
                     stringResource(preset.label),
                     style = MaterialTheme.typography.labelLarge,
@@ -343,6 +346,13 @@ private fun ShapeControls(look: Look, onChange: (Look) -> Unit) {
         chosen = look.corners,
         label = { stringResource(it.label) },
         onChoose = { onChange(look.copy(corners = it)) },
+    )
+    ChoiceChips(
+        title = stringResource(R.string.studio_type_face),
+        choices = TypeFace.entries,
+        chosen = look.typeFace,
+        label = { stringResource(if (it == TypeFace.Elegant) R.string.type_face_elegant else R.string.type_face_system) },
+        onChoose = { onChange(look.copy(typeFace = it)) },
     )
     ChoiceChips(
         title = stringResource(R.string.studio_button_size),
@@ -528,7 +538,7 @@ private val StudioPart.icon: Int
     }
 
 @get:StringRes
-private val LookPreset.label: Int
+val LookPreset.label: Int
     get() = when (this) {
         LookPreset.Classic -> R.string.preset_classic
         LookPreset.Midnight -> R.string.preset_midnight

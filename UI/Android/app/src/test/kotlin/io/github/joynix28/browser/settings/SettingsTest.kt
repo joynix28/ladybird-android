@@ -20,9 +20,8 @@ import java.net.URLDecoder
 class SearchEngineTest(private val engine: SearchEngine, private val query: String) {
     @Test
     fun `the words arrive as they were typed`() {
-        val url = URI(engine.searchUrl(query))
-        val parameter = url.rawQuery.split('&').first { it.startsWith("q=") }.removePrefix("q=")
-        assertEquals(query.trim(), URLDecoder.decode(parameter, "UTF-8"))
+        val parameters = URI(engine.searchUrl(query)).rawQuery.split('&').map { URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+        assertTrue(parameters.toString(), query.trim() in parameters)
     }
 
     @Test
@@ -36,7 +35,7 @@ class SearchEngineTest(private val engine: SearchEngine, private val query: Stri
 
         @JvmStatic
         @Parameterized.Parameters(name = "{0}: {1}")
-        fun cases(): List<Array<Any>> = SearchEngine.entries.flatMap { engine -> queries.map { arrayOf(engine, it) } }
+        fun cases(): List<Array<Any>> = (SearchEngine.entries - SearchEngine.Own).flatMap { engine -> queries.map { arrayOf(engine, it) } }
     }
 }
 
@@ -78,7 +77,7 @@ class EngineSettingsTest {
 
     @Test
     fun `dangerous sites are blocked with advertising or without`() {
-        val settings = BrowserSettings(blocksTrackers = false)
+        val settings = BrowserSettings(protection = Protection(shields = setOf(Shield.DangerousSites)))
         assertEquals("true", settings.toEngineSettings(listOf("fr")).textAt("contentBlockers", "enabled"))
         assertFalse(settings.blocks("easyList"))
         assertFalse(settings.blocks("listeFR"))
@@ -88,14 +87,14 @@ class EngineSettingsTest {
 
     @Test
     fun `nothing is blocked once all of it is turned off`() {
-        val settings = BrowserSettings(blocksTrackers = false, blocksDangerousSites = false)
+        val settings = BrowserSettings(protection = Protection(isOn = false))
         assertEquals("false", settings.toEngineSettings(emptyList()).textAt("contentBlockers", "enabled"))
         assertFalse(settings.subscriptions().values.any { it })
     }
 
     @Test
     fun `cookie notices are hidden only when asked to`() {
-        assertTrue(BrowserSettings(hidesCookieNotices = true).blocks("easyListCookie"))
+        assertTrue(BrowserSettings(protection = Protection().withShield(Shield.CookieNotices, isUp = true)).blocks("easyListCookie"))
     }
 
     @Test

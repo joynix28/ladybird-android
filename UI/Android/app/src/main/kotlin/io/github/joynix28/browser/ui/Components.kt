@@ -38,10 +38,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -51,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.joynix28.browser.R
+import io.github.joynix28.browser.ui.theme.SmoothCornerShape
 
 /** An icon that only goes along with the text next to it needs no [description]. */
 @Composable
@@ -163,14 +167,47 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) = Text(
 /** Rows that belong together, with room between the groups, so that the eye finds them. */
 @Composable
 fun RowGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        modifier = modifier.padding(horizontal = 16.dp).fillMaxWidth().widthIn(max = 720.dp),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Column(Modifier.padding(vertical = 4.dp), content = content)
+    val shape = MaterialTheme.shapes.extraLarge
+    Column(
+        modifier.padding(horizontal = 16.dp).fillMaxWidth().widthIn(max = 720.dp).clip(shape).background(cardColor)
+            .padding(vertical = 4.dp),
+        content = content,
+    )
+}
+
+/** The icon of a site on a tile of its own, or a tile in a color of its own with its first letter. */
+@Composable
+fun SiteTile(icon: ByteArray?, host: String?, size: Dp, modifier: Modifier = Modifier, shape: Shape = SmoothCornerShape(size * 0.28f)) {
+    val bitmap = remember(icon) { icon?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+    val isDark = MaterialTheme.colorScheme.isDark
+    if (bitmap != null) {
+        Box(
+            modifier.size(size).background(if (isDark) Color(0xFF2A2D34) else Color.White, shape).lightEdge(shape).clip(shape),
+            contentAlignment = Alignment.Center,
+        ) { Image(bitmap, null, Modifier.size(size * 0.6f).clip(RoundedCornerShape(size * 0.08f)), contentScale = ContentScale.Fit) }
+        return
+    }
+    val name = host?.removePrefix("www.").orEmpty()
+    val letter = name.firstOrNull(Char::isLetterOrDigit)?.uppercase()
+    // The same site has the same color everywhere.
+    val hue = (name.fold(7) { sum, character -> sum * 31 + character.code }.mod(HUE_STEPS) * (360 / HUE_STEPS)).toFloat()
+    val colors = listOf(Color.hsl(hue, 0.62f, if (isDark) 0.56f else 0.62f), Color.hsl((hue + 18) % 360, 0.66f, if (isDark) 0.4f else 0.46f))
+    Box(modifier.size(size).background(Brush.verticalGradient(colors), shape).clip(shape), contentAlignment = Alignment.Center) {
+        if (letter == null) {
+            BrowserIcon(R.drawable.ic_globe, null, Modifier.size(size * 0.5f), Color.White)
+        } else {
+            Text(
+                letter,
+                color = Color.White,
+                style = MaterialTheme.typography.titleLargeEmphasized.copy(
+                    fontSize = with(LocalDensity.current) { (size * 0.46f).toSp() },
+                ),
+            )
+        }
     }
 }
+
+private const val HUE_STEPS = 18
 
 @Composable
 fun BrowserSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(

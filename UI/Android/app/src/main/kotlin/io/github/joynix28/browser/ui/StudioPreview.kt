@@ -2,6 +2,7 @@ package io.github.joynix28.browser.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,8 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -42,9 +41,20 @@ import io.github.joynix28.browser.settings.ToolbarPosition
 import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.ui.theme.BrowserTheme
 
-/** The browser as the settings have it look, made smaller. It is the browser itself, so nothing can look otherwise. */
+/**
+ * The browser as the settings have it look, made smaller. It is the browser itself, so nothing can look otherwise.
+ *
+ * @param onClick what a finger does, which has no effect on what is shown.
+ */
 @Composable
-fun BrowserPreview(settings: BrowserSettings, part: StudioPart, width: Dp, modifier: Modifier = Modifier, isAnimated: Boolean = true) {
+fun BrowserPreview(
+    settings: BrowserSettings,
+    part: StudioPart,
+    width: Dp,
+    modifier: Modifier = Modifier,
+    isAnimated: Boolean = true,
+    onClick: () -> Unit = {},
+) {
     val density = LocalDensity.current
     val scale = width / PREVIEWED_WIDTH
     val description = stringResource(R.string.studio_preview)
@@ -57,12 +67,6 @@ fun BrowserPreview(settings: BrowserSettings, part: StudioPart, width: Dp, modif
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surface)
                 .clearAndSetSemantics { contentDescription = description }
-                // It only shows how things look, so a finger does nothing here.
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-                    }
-                }
                 .consumeWindowInsets(WindowInsets.safeDrawing.union(WindowInsets.ime)),
         ) {
             CompositionLocalProvider(LocalDensity provides Density(density.density * scale, 1f)) {
@@ -73,6 +77,8 @@ fun BrowserPreview(settings: BrowserSettings, part: StudioPart, width: Dp, modif
                     else -> PagePreview(settings, hasPage = false, isAnimated)
                 }
             }
+            // Covers the buttons of what is shown.
+            Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null, onClick = onClick))
         }
     }
 }
@@ -97,13 +103,26 @@ private fun PagePreview(settings: BrowserSettings, hasPage: Boolean, isAnimated:
         }
     }
     val isAtTop = settings.look.toolbar.position == ToolbarPosition.Top
+    if (!hasPage) BackdropCanvas(settings.look.newTab.backdrop, Modifier.fillMaxSize(), isAnimated)
     Column(Modifier.fillMaxSize()) {
         if (isAtTop) toolbar()
         Box(Modifier.weight(1f)) {
-            if (hasPage) SamplePage() else StartPage(sampleSites, emptyList(), emptyMap(), {}, {}, {}, isAnimated = isAnimated)
+            if (hasPage) SamplePage() else StartPage(StartPageContent(bookmarks = sampleSites), NoStartPageActions)
         }
         if (!isAtTop) toolbar()
     }
+}
+
+private object NoStartPageActions : StartPageActions {
+    override fun editAddress() {}
+
+    override fun openPage(url: String) {}
+
+    override fun openTab(id: Long) {}
+
+    override fun openPrivateTab() {}
+
+    override fun open(screen: Screen) {}
 }
 
 private object NoAddressActions : AddressActions {
@@ -184,16 +203,17 @@ private fun MenuPreview() = Box(Modifier.fillMaxSize(), contentAlignment = Align
 
 private val sampleMenu = listOf(
     listOf(
-        MenuEntry(R.drawable.ic_add, R.string.action_new_tab) {},
-        MenuEntry(R.drawable.ic_private, R.string.action_new_private_tab) {},
+        MenuEntry(R.drawable.ic_add, R.string.action_new_tab, MenuTint.Blue) {},
+        MenuEntry(R.drawable.ic_private, R.string.action_new_private_tab, MenuTint.Violet) {},
     ),
     listOf(
-        MenuEntry(R.drawable.ic_bookmarks, R.string.bookmarks) {},
-        MenuEntry(R.drawable.ic_history, R.string.history) {},
-        MenuEntry(R.drawable.ic_download, R.string.downloads) {},
+        MenuEntry(R.drawable.ic_bookmarks, R.string.bookmarks, MenuTint.Orange) {},
+        MenuEntry(R.drawable.ic_history, R.string.history, MenuTint.Teal) {},
+        MenuEntry(R.drawable.ic_download, R.string.downloads, MenuTint.Green) {},
     ),
     listOf(
-        MenuEntry(R.drawable.ic_brush, R.string.studio) {},
-        MenuEntry(R.drawable.ic_settings, R.string.settings) {},
+        MenuEntry(R.drawable.ic_shield, R.string.protection, MenuTint.Indigo) {},
+        MenuEntry(R.drawable.ic_brush, R.string.studio, MenuTint.Pink) {},
+        MenuEntry(R.drawable.ic_settings, R.string.settings, MenuTint.Gray) {},
     ),
 )

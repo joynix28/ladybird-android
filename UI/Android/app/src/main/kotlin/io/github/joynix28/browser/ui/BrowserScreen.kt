@@ -1,6 +1,8 @@
 package io.github.joynix28.browser.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,29 +25,41 @@ import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.engine.Engine
+import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.settings.Protection
 import io.github.joynix28.browser.settings.ToolbarButton
 import io.github.joynix28.browser.settings.ToolbarPosition
 import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.tabs.TabsState
 import io.github.joynix28.browser.ui.page.Page
+import io.github.joynix28.browser.ui.page.PageEdges
 import io.github.joynix28.browser.ui.theme.LocalLook
 import io.github.joynix28.browser.ui.theme.pill
 import kotlinx.coroutines.flow.flowOf
@@ -73,6 +87,7 @@ fun BrowserScreen(
     browser: Browser,
     settings: BrowserSettings,
     isFinding: Boolean,
+    isOnTop: Boolean,
     onEndFind: () -> Unit,
     actions: BrowserActions,
     modifier: Modifier = Modifier,
@@ -97,7 +112,18 @@ fun BrowserScreen(
             }
         }
     }
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    var edges by remember(tab?.id, tab?.viewId) { mutableStateOf<PageEdges?>(null) }
+    val surface = MaterialTheme.colorScheme.surface
+    val hasPage = tab != null && !tab.isNewTab && !tab.page.hasCrashed
+    val top by animateColorAsState(edges?.takeIf { hasPage }?.let { Color(it.top) } ?: surface, label = "top")
+    val bottom by animateColorAsState(edges?.takeIf { hasPage }?.let { Color(it.bottom) } ?: surface, label = "bottom")
+    SystemBarIcons(if (isOnTop) top else surface, if (isOnTop) bottom else surface)
+    Column(
+        modifier.fillMaxSize().drawBehind {
+            drawRect(if (isFullscreen) Color.Black else top)
+            drawRect(if (isFullscreen) Color.Black else bottom, topLeft = Offset(0f, size.height / 2))
+        },
+    ) {
         val isAtTop = settings.look.toolbar.position == ToolbarPosition.Top
         if (isAtTop) {
             ToolbarArea(WindowInsetsSides.Top + WindowInsetsSides.Horizontal, WindowInsets.safeDrawing, toolbar)
@@ -112,7 +138,7 @@ fun BrowserScreen(
                 },
             ),
         ) {
-            PageArea(browser, tab, actions)
+            PageArea(browser, settings, tab, actions, onEdgesRead = { edges = it })
         }
         if (isAtTop) {
             Box(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom)))
@@ -128,7 +154,8 @@ fun BrowserScreen(
 
 @Composable
 private fun ToolbarArea(sides: WindowInsetsSides, insets: WindowInsets, content: @Composable () -> Unit) =
-    ToolbarBackground(Modifier.windowInsetsPadding(insets.only(sides)), content)
+    // What a new tab has in its background goes on behind the toolbar.
+    Box(Modifier.zIndex(1f)) { ToolbarBackground(Modifier.windowInsetsPadding(insets.only(sides)), content) }
 
 /** What the toolbar is on: the edge of the screen, or a shape of its own. */
 @Composable
@@ -138,12 +165,8 @@ fun ToolbarBackground(modifier: Modifier = Modifier, content: @Composable () -> 
         Surface(color = MaterialTheme.colorScheme.surfaceContainer) { Box(Modifier.fillMaxWidth().then(modifier)) { content() } }
         return
     }
-    Box(Modifier.fillMaxWidth().then(modifier).padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Surface(
-            shape = look.corners.pill,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shadowElevation = 4.dp,
-        ) { content() }
+    Box(Modifier.fillMaxWidth().then(modifier).padding(horizontal = 10.dp, vertical = 8.dp)) {
+        Box(Modifier.glass(look.corners.pill, elevation = 20.dp)) { content() }
     }
 }
 
@@ -193,7 +216,13 @@ private fun PageToolbar(browser: Browser, tabs: TabsState, actions: BrowserActio
 }
 
 @Composable
-private fun PageArea(browser: Browser, tab: Tab?, actions: BrowserActions) {
+private fun PageArea(
+    browser: Browser,
+    settings: BrowserSettings,
+    tab: Tab?,
+    actions: BrowserActions,
+    onEdgesRead: (PageEdges) -> Unit,
+) {
     val status by browser.engine.status.collectAsStateWithLifecycle()
     val shownFrameOf by browser.engine.shownFrameOf.collectAsStateWithLifecycle()
     var pulledDistance by remember { mutableFloatStateOf(0f) }
@@ -204,6 +233,7 @@ private fun PageArea(browser: Browser, tab: Tab?, actions: BrowserActions) {
         browser = browser,
         tab = tab,
         onPull = { pulledDistance = it },
+        onEdgesRead = onEdgesRead,
         modifier = Modifier.fillMaxSize(),
     )
     val failure = status as? Engine.Status.Failed
@@ -211,6 +241,14 @@ private fun PageArea(browser: Browser, tab: Tab?, actions: BrowserActions) {
         failure != null -> EngineFailure(failure)
         tab == null || tab.isNewTab -> NewTabPage(browser, tab, actions)
         tab.page.hasCrashed -> PageCrash(tab) { browser.tabs.load(tab.id, tab.url) }
+        isRefused(tab, settings.protection) -> RefusedPage(
+            tab,
+            onUseHttps = { browser.tabs.load(tab.id, tab.url.replaceFirst("http://", "https://")) },
+            onAllow = {
+                val host = tab.address.host
+                if (host != null) browser.changeProtection(tab) { it.copy(unencryptedSites = it.unencryptedSites + host) }
+            },
+        )
         tab.viewId == null || shownFrameOf != tab.viewId -> PageCover(tab)
     }
     PullToRefreshIndicator(pulledDistance)
@@ -233,6 +271,37 @@ private fun PageCover(tab: Tab) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+private fun isRefused(tab: Tab, protection: Protection): Boolean {
+    val address = tab.address
+    val host = address.host ?: return false
+    return address.connection == PageAddress.Connection.Insecure && !address.isOnLocalNetwork && protection.refusesUnencrypted(host)
+}
+
+/** Stands in for a page that is not encrypted, for a user who does not want any such page. */
+@Composable
+private fun RefusedPage(tab: Tab, onUseHttps: () -> Unit, onAllow: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    ) {
+        BrowserIcon(R.drawable.ic_no_encryption, null, Modifier.size(48.dp), MaterialTheme.colorScheme.tertiary)
+        Text(
+            stringResource(R.string.refused_title),
+            style = MaterialTheme.typography.headlineSmallEmphasized,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            stringResource(R.string.refused_text, tab.address.site),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Button(onClick = onUseHttps) { Text(stringResource(R.string.refused_use_https)) }
+        TextButton(onClick = onAllow) { Text(stringResource(R.string.refused_allow)) }
     }
 }
 
@@ -303,3 +372,19 @@ private fun PullToRefreshIndicator(distance: Float) {
 }
 
 val PULL_DISTANCE = 120.dp
+
+/** Has the icons of the system stand out from what is behind them. */
+@Composable
+private fun SystemBarIcons(top: Color, bottom: Color) {
+    val window = LocalActivity.current?.window ?: return
+    val isTopLight = top.luminance() > LIGHT
+    val isBottomLight = bottom.luminance() > LIGHT
+    LaunchedEffect(window, isTopLight, isBottomLight) {
+        WindowCompat.getInsetsController(window, window.decorView).run {
+            isAppearanceLightStatusBars = isTopLight
+            isAppearanceLightNavigationBars = isBottomLight
+        }
+    }
+}
+
+private const val LIGHT = 0.4f
