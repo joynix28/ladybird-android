@@ -27,8 +27,6 @@ LICENSE_HEADER_CHECK_EXCLUDES = {
     "AK/Checked.h",
     "AK/Function.h",
     "AK/Rust/src/math/fdlibm.rs",
-    "Services/MediaServer/Rust/src/audio/wsola_algorithm.rs",
-    "Services/MediaServer/Rust/src/audio/wsola_internals.rs",
 }
 
 # We check that "#pragma once" is present
