@@ -13,7 +13,7 @@
 #include <LibCore/System.h>
 #include <LibGfx/ImageFormats/PNGWriter.h>
 #include <LibGfx/SystemTheme.h>
-#include <LibIPC/Encoder.h>
+#include <LibIPC/EncodedBytes.h>
 #include <LibIPC/Transport.h>
 #include <LibThreading/Thread.h>
 #include <LibURL/Parser.h>
@@ -218,7 +218,7 @@ ErrorOr<void> Engine::run(JsonObject const& configuration)
 
     JsonObject event;
     event.set("event"sv, "engineStarted"sv);
-    event.set("settings"sv, MUST(String::from_utf8_with_replacement_character(state.settings_json)));
+    event.set("settings"sv, String::from_utf8_with_replacement_character(state.settings_json));
     event.set("userAgent"sv, state.user_agent);
     event.set("isSandboxDisabled"sv, state.sandbox_is_disabled);
     event.set("paintsWithGpu"sv, state.gpu_painting_enabled);
@@ -298,7 +298,7 @@ void Engine::fetch_search_suggestions(JsonObject const& command)
             event.set("event"sv, "searchSuggestions"sv);
             event.set("request"sv, request_id);
             if (!reply.is_error() && !reply.value().had_network_error)
-                event.set("body"sv, MUST(String::from_utf8_with_replacement_character(reply.value().body)));
+                event.set("body"sv, String::from_utf8_with_replacement_character(reply.value().body));
             JavaApplication::send(event);
         });
 }
@@ -477,6 +477,10 @@ bool Engine::execute_for_tab(StringView name, Tab& tab, JsonObject const& comman
         hub.async_view_commit_text_from_input_method(view_id, Utf16String::from_utf8(text(command, "text"sv)), command.get_i32("replacementStart"sv).value_or(0), command.get_i32("replacementLength"sv).value_or(0));
     } else if (name == "secondaryClick"sv) {
         tab.secondary_click({ static_cast<float>(command.get_double_with_precision_loss("x"sv).value_or(0)), static_cast<float>(command.get_double_with_precision_loss("y"sv).value_or(0)) });
+    } else if (name == "selectText"sv) {
+        auto action = command.get_i32("action"sv).value_or(0);
+        if (action >= to_underlying(Tab::TouchAction::Down) && action <= to_underlying(Tab::TouchAction::Cancel))
+            tab.select_text(static_cast<Tab::TouchAction>(action), { static_cast<float>(command.get_double_with_precision_loss("x"sv).value_or(0)), static_cast<float>(command.get_double_with_precision_loss("y"sv).value_or(0)) });
     } else if (name == "menuNavigation"sv) {
         auto target = text(command, "target"sv) == "resource"sv ? WebView::ContextMenuNavigationTarget::Resource : WebView::ContextMenuNavigationTarget::Link;
         auto action_name = text(command, "action"sv);

@@ -18,6 +18,8 @@ using AndroidUI::Engine;
 using AndroidUI::PageSurface;
 using AndroidUI::Tab;
 
+// NativeEngine.kt declares these, so there is no header that does.
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
 #define ENTRY_POINT(name) extern "C" JNIEXPORT void JNICALL Java_io_github_joynix28_browser_engine_NativeEngine_##name
 
 extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* java, void*)
@@ -51,7 +53,7 @@ ENTRY_POINT(setSurface)(JNIEnv* environment, jclass, jobject surface)
 
 ENTRY_POINT(touch)(JNIEnv*, jclass, jlong view_id, jint action, jint pointer_id, jfloat x, jfloat y, jfloat pressure, jfloat width, jfloat height)
 {
-    if (action < 0 || action > 3)
+    if (action < 0 || action > to_underlying(Tab::TouchAction::Cancel))
         return;
     Engine::the().post([=] {
         if (auto* tab = Engine::the().find_tab(static_cast<u64>(view_id)))

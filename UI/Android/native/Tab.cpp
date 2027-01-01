@@ -206,13 +206,45 @@ void Tab::touch(TouchAction action, i32 pointer_id, Gfx::FloatPoint position, do
         event.type = Web::MouseEvent::Type::MouseCancel;
         pointer.pressure = 0;
         break;
+    case TouchAction::ScrollLeftToApplication:
+        VERIFY_NOT_REACHED();
     }
     event.pointer_data = Web::PointerInputData { pointer };
     enqueue(move(event));
 }
 
+// Selects the word at a position, and more words as the finger goes on, as a mouse does with its second click held.
+void Tab::select_text(TouchAction action, Gfx::FloatPoint position)
+{
+    using Web::UIEvents::MouseButton;
+    Web::MouseEvent event {
+        .type = Web::MouseEvent::Type::MouseMove,
+        .position = device_position(position),
+        .screen_position = device_position(position),
+        .buttons = MouseButton::Primary,
+    };
+    if (action == TouchAction::Down) {
+        event.type = Web::MouseEvent::Type::MouseDown;
+        event.button = MouseButton::Primary;
+        event.click_count = 2;
+    } else if (action == TouchAction::Up || action == TouchAction::Cancel) {
+        event.type = action == TouchAction::Up ? Web::MouseEvent::Type::MouseUp : Web::MouseEvent::Type::MouseCancel;
+        event.button = MouseButton::Primary;
+        event.buttons = MouseButton::None;
+        event.click_count = 2;
+    }
+    enqueue(move(event));
+}
+
 void Tab::did_finish_handling_mouse_event(u64, Web::MouseEvent const& event, Web::EventResult result)
 {
+    // The page cannot scroll in the direction of the gesture, so the application may use the gesture for itself.
+    if (event.type == Web::MouseEvent::Type::MouseWheel) {
+        if (result == Web::EventResult::NothingToScroll)
+            JavaApplication::did_finish_handling_touch(m_view_id, to_underlying(TouchAction::ScrollLeftToApplication), false);
+        return;
+    }
+
     auto pointer = event.pointer_data.properties();
     if (!pointer.has_value() || pointer->pointer_type != Web::PointerType::Touch)
         return;

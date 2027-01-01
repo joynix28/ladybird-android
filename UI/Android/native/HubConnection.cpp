@@ -36,8 +36,7 @@ void HubConnection::die()
 
 Tab* HubConnection::find_tab(u64 view_id)
 {
-    auto tab = m_tabs.get(view_id);
-    return tab.has_value() ? tab->ptr() : nullptr;
+    return m_tabs.get(view_id).value_or(nullptr);
 }
 
 Tab& HubConnection::add_tab(u64 view_id, Hub::ViewState state)
@@ -774,7 +773,7 @@ void HubConnection::view_request_display_capture_choice(u64, ScreenCapture::Sele
 
 void HubConnection::app_set_clipboard_text(String text, WebView::Application::ClipboardType type)
 {
-    if (type != WebView::Application::ClipboardType::Clipboard)
+    if (type != WebView::Application::ClipboardType::Text)
         return;
     JsonObject event;
     event.set("event"sv, "clipboardSet"sv);
@@ -791,9 +790,9 @@ void HubConnection::app_insert_clipboard_item(Web::Clipboard::SystemClipboardIte
         if (!data)
             continue;
         if (representation.name == "text/plain"sv)
-            event.set("text"sv, MUST(String::from_utf8_with_replacement_character(*data)));
+            event.set("text"sv, String::from_utf8_with_replacement_character(*data));
         else if (representation.name == "text/html"sv)
-            event.set("html"sv, MUST(String::from_utf8_with_replacement_character(*data)));
+            event.set("html"sv, String::from_utf8_with_replacement_character(*data));
         else if (representation.name == "image/png"sv)
             event.set("image"sv, MUST(encode_base64(data->bytes())));
     }
@@ -802,7 +801,7 @@ void HubConnection::app_insert_clipboard_item(Web::Clipboard::SystemClipboardIte
 
 void HubConnection::app_read_clipboard_text(WebView::Application::ClipboardType type, IPC::Reply<Utf16String> reply)
 {
-    if (type != WebView::Application::ClipboardType::Clipboard)
+    if (type != WebView::Application::ClipboardType::Text)
         return reply({});
     ask("clipboard"sv, {}, {}, move(reply), [](auto const& reply, JsonObject const& answer) {
         reply(optional_utf16_text(answer, "text"sv).value_or({}));
@@ -845,7 +844,7 @@ static void send_download(Hub::DownloadState const& download)
     event.set("id"sv, download.id);
     event.set("isPrivate"sv, download.is_private == WebView::IsPrivate::Yes);
     event.set("url"sv, download.url.serialize());
-    event.set("destination"sv, MUST(String::from_utf8_with_replacement_character(download.destination)));
+    event.set("destination"sv, String::from_utf8_with_replacement_character(download.destination));
     event.set("status"sv, name_of(download.status));
     event.set("downloadedSize"sv, download.downloaded_size);
     if (download.total_size.has_value())
@@ -881,7 +880,7 @@ void HubConnection::download_removed(u64 id, WebView::IsPrivate)
 void HubConnection::app_ask_user_for_download_path(ByteString file, IPC::Reply<Optional<ByteString>> reply)
 {
     JsonObject details;
-    details.set("file"sv, MUST(String::from_utf8_with_replacement_character(file)));
+    details.set("file"sv, String::from_utf8_with_replacement_character(file));
     ask("downloadPath"sv, {}, move(details), move(reply), [](auto const& reply, JsonObject const& answer) {
         auto path = answer.get_string("path"sv);
         reply(path.has_value() ? Optional<ByteString> { path->to_byte_string() } : Optional<ByteString> {});
@@ -1031,7 +1030,7 @@ void HubConnection::settings_changed(ByteString settings_json, u64)
 {
     JsonObject event;
     event.set("event"sv, "settingsChanged"sv);
-    event.set("settings"sv, MUST(String::from_utf8_with_replacement_character(settings_json)));
+    event.set("settings"sv, String::from_utf8_with_replacement_character(settings_json));
     JavaApplication::send(event);
 }
 

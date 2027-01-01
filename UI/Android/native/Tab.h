@@ -53,11 +53,14 @@ public:
         Up = 1,
         Move = 2,
         Cancel = 3,
+        // What the application hears of a scroll that the page has no use for.
+        ScrollLeftToApplication = 4,
     };
     void touch(TouchAction, i32 pointer_id, Gfx::FloatPoint position, double pressure, Gfx::FloatSize contact);
     void scroll(Gfx::FloatPoint position, Gfx::FloatPoint delta, Web::ScrollGesturePhase);
     void pinch(Gfx::FloatPoint position, double scale_delta, bool continues_gesture);
     void secondary_click(Gfx::FloatPoint position);
+    void select_text(TouchAction, Gfx::FloatPoint position);
     void key(JsonObject const&);
     void did_finish_handling_mouse_event(u64 input_id, Web::MouseEvent const&, Web::EventResult);
 
