@@ -8,6 +8,7 @@
 #include <AK/ScopeGuard.h>
 #include <AudioServer/PlatformAudio.h>
 #include <LibCore/EventLoop.h>
+#include <Services/BinderThreadPool.h>
 
 #include <aaudio/AAudio.h>
 #include <string.h>
@@ -127,6 +128,7 @@ private:
 
 NonnullRefPtr<RecordStream::CreatePromise> create_platform_record_stream(SampleSpecification const& specification, u32, StringView, RecordStream::RecordCallback callback)
 {
+    start_binder_thread_pool();
     auto stream = RecordStreamAAudio::open(specification.channel_count() == 1 ? 1 : 2, move(callback));
     if (stream.is_error())
         return RecordStream::CreatePromise::rejected(stream.release_error());

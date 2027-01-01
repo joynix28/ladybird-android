@@ -26,6 +26,7 @@
 #include <LibCore/EventLoop.h>
 #include <LibCore/ThreadedPromise.h>
 #include <LibThreading/Thread.h>
+#include <Services/BinderThreadPool.h>
 
 #include <aaudio/AAudio.h>
 #include <string.h>
@@ -618,6 +619,7 @@ private:
 
 NonnullRefPtr<PlaybackStream::CreatePromise> create_platform_playback_stream(OutputState initial_output_state, u32 target_latency_ms, PlaybackStream::AudioDataRequestCallback data_request_callback)
 {
+    start_binder_thread_pool();
     return PlaybackStreamAAudio::create(initial_output_state, target_latency_ms, move(data_request_callback));
 }
 
