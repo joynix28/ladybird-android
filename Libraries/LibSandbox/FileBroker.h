@@ -91,6 +91,14 @@ enum class FileBrokerAccess {
 // only one thread, and must not have installed its seccomp policy yet. The broker exits when the helper does.
 [[nodiscard]] ErrorOr<void> start_file_broker(ReadonlySpan<PathRule>);
 
+#if defined(AK_OS_ANDROID)
+// Starts one broker for all the helpers of the calling process, which must have only one thread. Android ends the programs
+// that an application started once there are more than 32 of them, so a broker for each helper is more than we can afford.
+// Helpers find it through an environment variable, and tell it their rules before they confine themselves. They can't
+// connect to it afterwards, so a compromised helper is stuck with the rules that it has.
+[[nodiscard]] ErrorOr<void> start_shared_file_broker(StringView runtime_directory);
+#endif
+
 // Tells the seccomp policy to trap system calls that take a path, in place of allowing them.
 [[nodiscard]] bool file_broker_is_active();
 

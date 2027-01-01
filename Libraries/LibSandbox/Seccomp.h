@@ -36,6 +36,7 @@ public:
     void allow_network();
     void allow_datagram_network();
     void allow_binding_sockets();
+    void allow_accepting_connections();
     void allow_memory_without_executable_mappings();
     void allow_executable_memory_mappings();
     void allow_writable_executable_memory_mappings();

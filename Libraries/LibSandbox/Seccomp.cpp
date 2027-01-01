@@ -2634,6 +2634,12 @@ void SeccompPolicy::allow_binding_sockets()
     SECCOMP_APPEND_ALLOW_SYSCALL_IF_DEFINED(*this, bind);
 }
 
+// For the file broker that several helpers share, each of which connects to it once.
+void SeccompPolicy::allow_accepting_connections()
+{
+    SECCOMP_APPEND_ALLOW_SYSCALL(*this, accept4);
+}
+
 // ICE only exchanges UDP datagrams, so unlike allow_network() this leaves out streams. Its mDNS responder shares the
 // mDNS port with the system's and joins the mDNS multicast group.
 void SeccompPolicy::allow_datagram_network()

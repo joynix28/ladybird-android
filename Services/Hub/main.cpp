@@ -24,6 +24,10 @@
 #else
 #    include <signal.h>
 #endif
+#if defined(AK_OS_ANDROID)
+#    include <LibCore/StandardPaths.h>
+#    include <LibSandbox/FileBroker.h>
+#endif
 
 namespace Hub::FFI {
 
@@ -114,6 +118,15 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 
 #if !defined(AK_OS_WINDOWS)
     MUST(Core::System::signal(SIGPIPE, SIG_IGN));
+#    if defined(AK_OS_ANDROID)
+    // NB: This has to come before anything that starts a thread.
+    if (!arguments.strings.contains_slow("--disable-sandbox"sv)) {
+        if (auto runtime_directory = Core::StandardPaths::runtime_directory(); runtime_directory.is_error())
+            warnln("Could not find a place for the file broker: {}", runtime_directory.error());
+        else if (auto result = Sandbox::start_shared_file_broker(runtime_directory.value()); result.is_error())
+            warnln("Could not start the file broker: {}", result.error());
+    }
+#    endif
 #else
     // NB: The ScreenCaptureServer captures through the capture items that the Hub makes, which COM only lets it use if
     //     the Hub admits it before anything in the Hub uses COM.

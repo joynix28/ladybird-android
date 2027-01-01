@@ -8,6 +8,7 @@
 #include <AK/Format.h>
 #include <AK/HashTable.h>
 #include <AK/Noncopyable.h>
+#include <AK/OwnPtr.h>
 #include <AK/ScopeGuard.h>
 #include <AK/StringBuilder.h>
 #include <AK/Vector.h>
@@ -19,6 +20,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +28,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 namespace Sandbox {
@@ -257,6 +260,8 @@ private:
 
 class FileBrokerServer {
 public:
+    AK_ALLOC_WITH_KMALLOC;
+
     FileBrokerServer(Vector<ResolvedPathRule> rules, pid_t helper_pid, ByteString current_directory, ByteString helper_name)
         : m_rules(move(rules))
         , m_helper_pid(helper_pid)
@@ -267,6 +272,9 @@ public:
     }
 
     void serve(int socket);
+
+    // Waits for one request and answers it. Returns false once there can't be any more.
+    bool serve_one(int socket);
 
 private:
     struct Result {
@@ -413,6 +421,11 @@ FileBrokerServer::Result FileBrokerServer::open_file(StringView path, int flags,
                 return { EEXIST, -1 };
             if (S_ISLNK(walker.stat_result().st_mode) && (flags & O_PATH) == 0)
                 return { ELOOP, -1 };
+#if defined(AK_OS_ANDROID)
+            // Opening a pipe waits for its other end, and the other helpers would wait along.
+            if (S_ISFIFO(walker.stat_result().st_mode) && (flags & O_PATH) == 0)
+                return { EACCES, -1 };
+#endif
             return reopen(walker, flags);
         }
         if (error != ENOENT || (flags & O_CREAT) == 0)
@@ -660,76 +673,80 @@ void FileBrokerServer::handle(FileBrokerRequest const& request, int directory_fd
 
 void FileBrokerServer::serve(int socket)
 {
+    while (serve_one(socket)) { }
+}
+
+bool FileBrokerServer::serve_one(int socket)
+{
     static FileBrokerRequest request;
 
-    for (;;) {
-        iovec io {
-            .iov_base = &request,
-            .iov_len = sizeof(request),
-        };
+    iovec io {
+        .iov_base = &request,
+        .iov_len = sizeof(request),
+    };
 
-        // Room for more than a well-behaved helper sends, so that anything extra can be counted and closed.
-        union {
-            cmsghdr header;
-            char space[CMSG_SPACE(4 * sizeof(int))];
-        } control {};
+    // Room for more than a well-behaved helper sends, so that anything extra can be counted and closed.
+    union {
+        cmsghdr header;
+        char space[CMSG_SPACE(4 * sizeof(int))];
+    } control {};
 
-        msghdr message {};
-        message.msg_iov = &io;
-        message.msg_iovlen = 1;
-        message.msg_control = &control;
-        message.msg_controllen = sizeof(control);
+    msghdr message {};
+    message.msg_iov = &io;
+    message.msg_iovlen = 1;
+    message.msg_control = &control;
+    message.msg_controllen = sizeof(control);
 
-        ssize_t received = 0;
-        do {
-            received = recvmsg(socket, &message, MSG_CMSG_CLOEXEC);
-        } while (received < 0 && errno == EINTR);
-        if (received < 0)
-            return;
+    ssize_t received = 0;
+    do {
+        received = recvmsg(socket, &message, MSG_CMSG_CLOEXEC);
+    } while (received < 0 && errno == EINTR);
+    if (received < 0)
+        return false;
 
-        int fds[8];
-        size_t fd_count = 0;
-        for (auto* header = CMSG_FIRSTHDR(&message); header; header = next_control_message_header(message, header)) {
-            if (header->cmsg_level != SOL_SOCKET || header->cmsg_type != SCM_RIGHTS || header->cmsg_len < CMSG_LEN(0))
-                continue;
-            auto count = (header->cmsg_len - CMSG_LEN(0)) / sizeof(int);
-            for (size_t i = 0; i < count && fd_count < 8; ++i)
-                memcpy(&fds[fd_count++], CMSG_DATA(header) + i * sizeof(int), sizeof(int));
-        }
-        ScopeGuard close_fds = [&] {
-            for (size_t i = 0; i < fd_count; ++i)
-                close(fds[i]);
-        };
-
-        if (received == 0 && fd_count == 0)
-            return;
-
-        size_t expected_fd_count = 1;
-        int directory_fds[2] = { -1, -1 };
-        if (static_cast<size_t>(received) != sizeof(request)
-            || request.magic != file_broker_magic
-            || (message.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) != 0
-            || request.path_length >= sizeof(request.path)
-            || request.second_path_length >= sizeof(request.second_path)
-            || (request.directory_fd_mask & ~3u) != 0) {
+    int fds[8];
+    size_t fd_count = 0;
+    for (auto* header = CMSG_FIRSTHDR(&message); header; header = next_control_message_header(message, header)) {
+        if (header->cmsg_level != SOL_SOCKET || header->cmsg_type != SCM_RIGHTS || header->cmsg_len < CMSG_LEN(0))
             continue;
-        }
-
-        if (request.directory_fd_mask & 1)
-            ++expected_fd_count;
-        if (request.directory_fd_mask & 2)
-            ++expected_fd_count;
-        if (fd_count != expected_fd_count)
-            continue;
-
-        size_t next_fd = 1;
-        if (request.directory_fd_mask & 1)
-            directory_fds[0] = fds[next_fd++];
-        if (request.directory_fd_mask & 2)
-            directory_fds[1] = fds[next_fd++];
-
-        handle(request, directory_fds, fds[0]);
+        auto count = (header->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+        for (size_t i = 0; i < count && fd_count < 8; ++i)
+            memcpy(&fds[fd_count++], CMSG_DATA(header) + i * sizeof(int), sizeof(int));
     }
+    ScopeGuard close_fds = [&] {
+        for (size_t i = 0; i < fd_count; ++i)
+            close(fds[i]);
+    };
+
+    if (received == 0 && fd_count == 0)
+        return false;
+
+    size_t expected_fd_count = 1;
+    int directory_fds[2] = { -1, -1 };
+    if (static_cast<size_t>(received) != sizeof(request)
+        || request.magic != file_broker_magic
+        || (message.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) != 0
+        || request.path_length >= sizeof(request.path)
+        || request.second_path_length >= sizeof(request.second_path)
+        || (request.directory_fd_mask & ~3u) != 0) {
+        return true;
+    }
+
+    if (request.directory_fd_mask & 1)
+        ++expected_fd_count;
+    if (request.directory_fd_mask & 2)
+        ++expected_fd_count;
+    if (fd_count != expected_fd_count)
+        return true;
+
+    size_t next_fd = 1;
+    if (request.directory_fd_mask & 1)
+        directory_fds[0] = fds[next_fd++];
+    if (request.directory_fd_mask & 2)
+        directory_fds[1] = fds[next_fd++];
+
+    handle(request, directory_fds, fds[0]);
+    return true;
 }
 
 static void close_all_descriptors_except(int keep)
@@ -750,7 +767,12 @@ static void close_all_descriptors_except(int keep)
         close(fd);
 }
 
-static ErrorOr<void> confine_broker()
+enum class AcceptsHelpers : u8 {
+    No,
+    Yes,
+};
+
+static ErrorOr<void> confine_broker(AcceptsHelpers accepts_helpers = AcceptsHelpers::No)
 {
     SeccompPolicy policy;
     policy.allow_filesystem_metadata_queries();
@@ -758,6 +780,8 @@ static ErrorOr<void> confine_broker()
     policy.allow_file_descriptor_operations();
     policy.allow_ipc();
     policy.allow_binding_sockets();
+    if (accepts_helpers == AcceptsHelpers::Yes)
+        policy.allow_accepting_connections();
     policy.allow_memory_without_executable_mappings();
     policy.allow_signals();
     policy.allow_clocks();
@@ -770,6 +794,252 @@ static ErrorOr<void> confine_broker()
     policy.allow_exit();
     return policy.install();
 }
+
+#if defined(AK_OS_ANDROID)
+
+static constexpr char const* shared_file_broker_variable = "LADYBIRD_FILE_BROKER";
+
+// What a helper tells the shared broker of itself, in one message: this, its directory and its name, and then each rule
+// with its two paths.
+struct Registration {
+    u32 magic;
+    u32 rule_count;
+    u32 current_directory_length;
+    u32 helper_name_length;
+};
+
+struct RegisteredRule {
+    u32 requested_path_length;
+    u32 resolved_path_length;
+    u32 access;
+    u32 is_directory;
+};
+
+static constexpr size_t maximum_registration_size = 128 * KiB;
+
+static ErrorOr<Vector<u8>> encode_registration(ReadonlySpan<ResolvedPathRule> rules, StringView current_directory, StringView helper_name)
+{
+    Vector<u8> message;
+    auto append = [&](void const* data, size_t size) -> ErrorOr<void> {
+        return message.try_append(static_cast<u8 const*>(data), size);
+    };
+
+    Registration const registration {
+        .magic = file_broker_magic,
+        .rule_count = static_cast<u32>(rules.size()),
+        .current_directory_length = static_cast<u32>(current_directory.length()),
+        .helper_name_length = static_cast<u32>(helper_name.length()),
+    };
+    TRY(append(&registration, sizeof(registration)));
+    TRY(append(current_directory.characters_without_null_termination(), current_directory.length()));
+    TRY(append(helper_name.characters_without_null_termination(), helper_name.length()));
+    for (auto const& rule : rules) {
+        RegisteredRule const registered {
+            .requested_path_length = static_cast<u32>(rule.requested_path.length()),
+            .resolved_path_length = static_cast<u32>(rule.resolved_path.length()),
+            .access = static_cast<u32>(to_underlying(rule.access)),
+            .is_directory = rule.is_directory ? 1u : 0u,
+        };
+        TRY(append(&registered, sizeof(registered)));
+        TRY(append(rule.requested_path.characters(), rule.requested_path.length()));
+        TRY(append(rule.resolved_path.characters(), rule.resolved_path.length()));
+    }
+    if (message.size() > maximum_registration_size)
+        return Error::from_string_literal("There are too many path rules for the file broker");
+    return message;
+}
+
+// Returns nothing if the message is not exactly what encode_registration() makes.
+static OwnPtr<FileBrokerServer> decode_registration(ReadonlyBytes message, pid_t helper_pid)
+{
+    auto take = [&](size_t size) -> Optional<ReadonlyBytes> {
+        if (size > message.size())
+            return {};
+        auto bytes = message.slice(0, size);
+        message = message.slice(size);
+        return bytes;
+    };
+    auto take_text = [&](size_t length) -> Optional<ByteString> {
+        auto bytes = length < PATH_MAX ? take(length) : Optional<ReadonlyBytes> {};
+        if (!bytes.has_value())
+            return {};
+        return ByteString { *bytes };
+    };
+
+    Registration registration;
+    auto header = take(sizeof(registration));
+    if (!header.has_value())
+        return nullptr;
+    memcpy(&registration, header->data(), sizeof(registration));
+    if (registration.magic != file_broker_magic)
+        return nullptr;
+    auto current_directory = take_text(registration.current_directory_length);
+    auto helper_name = take_text(registration.helper_name_length);
+    if (!current_directory.has_value() || !helper_name.has_value())
+        return nullptr;
+
+    Vector<ResolvedPathRule> rules;
+    for (u32 i = 0; i < registration.rule_count; ++i) {
+        RegisteredRule registered;
+        auto bytes = take(sizeof(registered));
+        if (!bytes.has_value())
+            return nullptr;
+        memcpy(&registered, bytes->data(), sizeof(registered));
+        if (registered.access > static_cast<u32>(to_underlying(PathRule::Access::ReadWrite)))
+            return nullptr;
+        auto requested_path = take_text(registered.requested_path_length);
+        auto resolved_path = take_text(registered.resolved_path_length);
+        if (!requested_path.has_value() || !resolved_path.has_value())
+            return nullptr;
+        rules.append({ requested_path.release_value(), resolved_path.release_value(), static_cast<PathRule::Access>(registered.access), registered.is_directory != 0 });
+    }
+    if (!message.is_empty())
+        return nullptr;
+    return make<FileBrokerServer>(move(rules), helper_pid, current_directory.release_value(), helper_name.release_value());
+}
+
+static OwnPtr<FileBrokerServer> receive_registration(int socket, uid_t user)
+{
+    static u8 message[maximum_registration_size];
+    auto received = recv(socket, message, sizeof(message), MSG_TRUNC);
+    if (received <= 0 || static_cast<size_t>(received) > sizeof(message))
+        return nullptr;
+
+    ucred credentials {};
+    socklen_t length = sizeof(credentials);
+    if (getsockopt(socket, SOL_SOCKET, SO_PEERCRED, &credentials, &length) < 0 || credentials.uid != user)
+        return nullptr;
+    auto server = decode_registration({ message, static_cast<size_t>(received) }, credentials.pid);
+    char const ready = 1;
+    if (server && send(socket, &ready, 1, MSG_NOSIGNAL) != 1)
+        return nullptr;
+    return server;
+}
+
+[[noreturn]] static void serve_helpers(int listening_socket, uid_t user)
+{
+    struct Helper {
+        int socket { -1 };
+        // There is none until the helper told its rules, which it only does once.
+        OwnPtr<FileBrokerServer> server;
+    };
+    Vector<Helper> helpers;
+    Vector<pollfd> descriptors;
+
+    for (;;) {
+        descriptors.clear_with_capacity();
+        descriptors.append({ .fd = listening_socket, .events = POLLIN, .revents = 0 });
+        for (auto const& helper : helpers)
+            descriptors.append({ .fd = helper.socket, .events = POLLIN, .revents = 0 });
+        if (poll(descriptors.data(), descriptors.size(), -1) < 0) {
+            if (errno == EINTR)
+                continue;
+            _exit(1);
+        }
+
+        // Each helper gets one answer per round, so that none of them can keep the others waiting.
+        for (size_t i = helpers.size(); i > 0; --i) {
+            if (descriptors[i].revents == 0)
+                continue;
+            auto& helper = helpers[i - 1];
+            bool is_there = true;
+            if (helper.server) {
+                is_there = helper.server->serve_one(helper.socket);
+            } else {
+                helper.server = receive_registration(helper.socket, user);
+                is_there = helper.server;
+            }
+            if (!is_there) {
+                close(helper.socket);
+                helpers.remove(i - 1);
+            }
+        }
+
+        if (descriptors[0].revents != 0) {
+            auto socket = accept4(listening_socket, nullptr, nullptr, SOCK_CLOEXEC);
+            if (socket >= 0)
+                helpers.append(Helper { .socket = socket, .server = nullptr });
+        }
+    }
+}
+
+static ErrorOr<sockaddr_un> socket_address(StringView path)
+{
+    sockaddr_un address {};
+    address.sun_family = AF_UNIX;
+    if (path.length() >= sizeof(address.sun_path))
+        return Error::from_string_literal("The path of the file broker is too long");
+    memcpy(address.sun_path, path.characters_without_null_termination(), path.length());
+    return address;
+}
+
+ErrorOr<void> start_shared_file_broker(StringView runtime_directory)
+{
+    auto path = ByteString::formatted("{}/file-broker", runtime_directory);
+    auto address = TRY(socket_address(path));
+
+    auto listening_socket = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+    if (listening_socket < 0)
+        return Error::from_syscall("socket"sv, errno);
+    ScopeGuard close_listening_socket = [&] { close(listening_socket); };
+    // The one of an earlier run stays behind, as nobody is left to remove it.
+    if (unlink(path.characters()) < 0 && errno != ENOENT)
+        return Error::from_syscall("unlink"sv, errno);
+    if (bind(listening_socket, reinterpret_cast<sockaddr const*>(&address), sizeof(address)) < 0)
+        return Error::from_syscall("bind"sv, errno);
+    if (listen(listening_socket, SOMAXCONN) < 0)
+        return Error::from_syscall("listen"sv, errno);
+
+    auto browser_pid = getpid();
+    auto child = fork();
+    if (child < 0)
+        return Error::from_syscall("fork"sv, errno);
+    if (child == 0) {
+        ak_kmalloc_did_fork();
+        close_all_descriptors_except(listening_socket);
+        (void)prctl(PR_SET_NAME, "FileBroker", 0ul, 0ul, 0ul);
+        if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0ul, 0ul, 0ul) < 0 || getppid() != browser_pid)
+            _exit(1);
+        auto user = geteuid();
+        if (confine_broker(AcceptsHelpers::Yes).is_error())
+            _exit(1);
+        serve_helpers(listening_socket, user);
+    }
+
+    if (setenv(shared_file_broker_variable, path.characters(), 1) < 0)
+        return Error::from_syscall("setenv"sv, errno);
+    return {};
+}
+
+// Returns the socket for the requests of this helper.
+static ErrorOr<int> join_shared_file_broker(StringView path, ReadonlySpan<ResolvedPathRule> rules, StringView current_directory)
+{
+    char helper_name[16] = {};
+    (void)prctl(PR_GET_NAME, helper_name, 0ul, 0ul, 0ul);
+    auto registration = TRY(encode_registration(rules, current_directory, { helper_name, strnlen(helper_name, sizeof(helper_name)) }));
+    auto address = TRY(socket_address(path));
+
+    auto broker_socket = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+    if (broker_socket < 0)
+        return Error::from_syscall("socket"sv, errno);
+    ArmedScopeGuard close_broker_socket = [&] { close(broker_socket); };
+    if (connect(broker_socket, reinterpret_cast<sockaddr const*>(&address), sizeof(address)) < 0)
+        return Error::from_syscall("connect"sv, errno);
+    if (send(broker_socket, registration.data(), registration.size(), MSG_NOSIGNAL) != static_cast<ssize_t>(registration.size()))
+        return Error::from_syscall("send"sv, errno);
+
+    char ready = 0;
+    ssize_t received = 0;
+    do {
+        received = recv(broker_socket, &ready, 1, 0);
+    } while (received < 0 && errno == EINTR);
+    if (received != 1 || ready != 1)
+        return Error::from_string_literal("The shared file broker did not take the rules");
+    close_broker_socket.disarm();
+    return broker_socket;
+}
+
+#endif
 
 ErrorOr<void> start_file_broker(ReadonlySpan<PathRule> rules)
 {
@@ -785,6 +1055,18 @@ ErrorOr<void> start_file_broker(ReadonlySpan<PathRule> rules)
     char current_directory[PATH_MAX];
     if (!getcwd(current_directory, sizeof(current_directory)))
         current_directory[0] = '\0';
+
+#if defined(AK_OS_ANDROID)
+    if (auto const* path = getenv(shared_file_broker_variable)) {
+        auto broker_socket = join_shared_file_broker({ path, strlen(path) }, resolved_rules, { current_directory, strlen(current_directory) });
+        if (!broker_socket.is_error()) {
+            s_file_broker_socket = broker_socket.value();
+            return Detail::install_file_system_filter();
+        }
+        // One of its own does the same for the helper.
+        warnln("Could not use the shared file broker: {}", broker_socket.error());
+    }
+#endif
 
     int fds[2];
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, fds) < 0)
