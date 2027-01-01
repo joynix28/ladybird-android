@@ -957,6 +957,7 @@ bool signals_stay_within_the_process_tree()
     return s_signals_stay_within_the_process_tree;
 }
 
+#if !defined(AK_OS_ANDROID)
 static ErrorOr<void> restrict_filesystem_with_landlock(ReadonlySpan<PathRule> paths, long landlock_abi)
 {
     // Before ABI 3, Landlock does not handle truncation, so a helper can truncate any file that it can open.
@@ -1087,6 +1088,8 @@ static ErrorOr<void> restrict_filesystem_with_landlock(ReadonlySpan<PathRule> pa
     return {};
 }
 
+#endif
+
 ErrorOr<void> restrict_filesystem(ReadonlySpan<PathRule> paths)
 {
     // Landlock confines only the calling thread and the threads that it starts later, and forking the broker is only
@@ -1096,11 +1099,13 @@ ErrorOr<void> restrict_filesystem(ReadonlySpan<PathRule> paths)
         return Error::from_string_literal("The file system must be restricted before the process starts a second thread");
     }
 
+#if !defined(AK_OS_ANDROID)
     // Any failure means we can't have Landlock here: a kernel without it says ENOSYS or EOPNOTSUPP, and a container's
-    // own seccomp filter can say anything.
+    // own seccomp filter can say anything. That of Android kills the process, so we can't even ask there.
     auto landlock_abi = syscall(__NR_landlock_create_ruleset, nullptr, 0, LANDLOCK_CREATE_RULESET_VERSION);
     if (landlock_abi > 0 && !sandbox_debugging_is_enabled())
         return restrict_filesystem_with_landlock(paths, landlock_abi);
+#endif
 
     return start_file_broker(paths);
 }
