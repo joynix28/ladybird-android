@@ -1,7 +1,14 @@
 # Reprendre ce projet
 
 Pour la personne ou l'IA qui continue. À lire en entier avant de toucher au code, puis
-[Status.md](Documentation/Android/Status.md) pour savoir où en est chaque point.
+[Status.md](Documentation/Android/Status.md) pour savoir où en est chaque point et ce qui vient ensuite.
+
+Tout est sur la branche `android` : le code, ce guide et l'état du projet. Rien d'important n'existe ailleurs.
+
+**Pour le propriétaire, si l'IA s'arrête** : ouvrir une autre IA qui a accès à ce dépôt, et lui envoyer ceci.
+
+> Ouvre le dépôt joynix28/ladybird-android sur la branche android. Lis AGENTS.md, puis Documentation/Android/Status.md. Dis-moi
+> en français simple où en est le projet, puis continue avec le premier point de « La suite ».
 
 ## Ce que veut le propriétaire
 
@@ -40,7 +47,8 @@ La branche de travail est `android`. `master` suit le projet Ladybird et n'est j
 4. Les avertissements sont des erreurs, en Kotlin, dans lint et en C++. Les corriger plutôt que les taire.
 5. Le style du C++ et du Rust est celui de Ladybird (`Documentation/CodingStyle.md`), messages de commit compris :
    `Partie: Ce que fait le changement`.
-6. Mettre à jour `Status.md` et `Security.md` dans le même envoi que le code.
+6. Mettre à jour `Status.md` (état, journal, heure) et `Security.md` dans le même envoi que le code. Le propriétaire compte
+   dessus : c'est ce qui permet à quelqu'un d'autre de reprendre à tout moment.
 
 ## Les pièges déjà rencontrés
 
