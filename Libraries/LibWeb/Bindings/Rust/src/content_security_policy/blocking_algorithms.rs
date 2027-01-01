@@ -112,6 +112,42 @@ fn script_source_list<'a>(policy: &'a Policy<'_>) -> Option<&'a Directive<'a>> {
         .or_else(|| policy.directive(DirectiveKind::DefaultSrc))
 }
 
+/// https://w3c.github.io/webappsec-csp/#should-block-rtc-connection
+pub(crate) fn should_rtc_connections_be_blocked_for_global(settings_object: &CppEnvironmentSettingsObject) -> bool {
+    // 1. Let result be "Allowed".
+    let mut blocked = false;
+
+    // 2. For each policy of global’s CSP list:
+    for_each_policy(settings_object, |policy| {
+        // 1. For each directive of policy:
+        // NB: Only the webrtc directive has a pre-connect check.
+        let Some(directive) = policy.directive(DirectiveKind::WebRTC) else {
+            return;
+        };
+
+        // 1. If directive’s webrtc pre-connect check returns "Allowed", continue.
+        // https://w3c.github.io/webappsec-csp/#webrtc-pre-connect
+        // 1. If this directive’s value contains a single item which is an ASCII case-insensitive match for the string
+        //    "'allow'", return "Allowed".
+        // 2. Return "Blocked".
+        if directive.value().len() == 1 && directive.contains_keyword("'allow'") {
+            return;
+        }
+
+        // 2. Otherwise, let violation be the result of executing § 2.4.1 Create a violation object for global, policy,
+        //    and directive on global, policy, and directive’s name.
+        // 3. Set violation’s resource to null.
+        // 4. Execute § 5.5 Report a violation on violation.
+        // FIXME: Report the violation once a violation can have no resource.
+
+        // 5. If policy’s disposition is "enforce", then set result to "Blocked".
+        blocked |= policy.is_enforced();
+    });
+
+    // 3. Return result.
+    blocked
+}
+
 /// Whether steps 3 to 5 of EnsureCSPDoesNotBlockStringCompilation, given the settings object of realm and sourceString,
 /// result in "Blocked". For a compilation type of "TIMER", the earlier steps check nothing.
 /// https://w3c.github.io/webappsec-csp/#can-compile-strings

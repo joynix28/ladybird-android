@@ -47,6 +47,7 @@ use crate::bindings::interface::{Ref, Wrappable, allocate};
 use crate::bindings::promise::{TaskSource, queue_a_task};
 use crate::bindings::world::{BrandedCallContext, Promise, StoredPromise, StoredValue, ToWorldValue, Value};
 use crate::bindings::{Exception, WebIdlResult};
+use crate::content_security_policy::blocking_algorithms::should_rtc_connections_be_blocked_for_global;
 use crate::dom::event::{AnyEvent, Event};
 use crate::media_capture::media_stream::MediaStream;
 use crate::media_capture::media_stream_track::{AnyMediaStreamTrack, MediaStreamTrackKind};
@@ -209,7 +210,24 @@ fn urls_of(server: &RTCIceServer) -> &[Utf16String] {
 }
 
 impl Configuration {
+    /// The configuration for the helper of a connection that may use no candidate at all. Without a server to relay its
+    /// packets, a connection that may only use relayed candidates finds none, and tells no one of the local addresses.
+    /// https://w3c.github.io/webrtc-pc/#dfn-administratively-prohibited
+    fn serialize_with_all_candidates_prohibited(&self) -> Utf8String {
+        let configuration = serde_json::json!({
+            "ice_servers": [],
+            "ice_transport_policy": RTCIceTransportPolicy::Relay.as_str(),
+            "bundle_policy": self.bundle_policy.as_str(),
+            "ice_candidate_pool_size": 0,
+            "host_candidates": "obfuscated",
+        });
+        Utf8String::from(configuration.to_string())
+    }
+
     fn serialize_for_helper(&self, vm: &Vm) -> Utf8String {
+        if should_rtc_connections_be_blocked_for_global(&current_settings_object(vm)) {
+            return self.serialize_with_all_candidates_prohibited();
+        }
         let well_formed = |string: &Utf16String| String::from_utf16_lossy(&string.to_utf16());
         let optional = |string: &Option<Utf16String>| string.as_ref().map(well_formed).unwrap_or_default();
         let ice_servers: Vec<_> = self
