@@ -13,6 +13,8 @@ use crate::typeface::Typeface;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
+#[cfg(all(target_os = "android", not(test)))]
+use super::matcher_android as platform;
 #[cfg(all(feature = "core-text", not(test)))]
 use super::matcher_core_text as platform;
 #[cfg(all(feature = "direct-write", not(test)))]
@@ -23,7 +25,13 @@ use super::matcher_fontconfig as platform;
 use super::test_support::matcher as platform;
 
 /// A platform without a font matcher matches no installed fonts.
-#[cfg(not(any(feature = "fontconfig", feature = "direct-write", feature = "core-text", test)))]
+#[cfg(not(any(
+    feature = "fontconfig",
+    feature = "direct-write",
+    feature = "core-text",
+    target_os = "android",
+    test
+)))]
 mod platform {
     use super::SystemFontMatch;
     use crate::face::FfiFaceStyle;

@@ -11,6 +11,8 @@
 //!     CoreText or DirectWrite. C++ reaches the functions here through that library alone, so the state here exists once
 //!     in a process.
 
+#[cfg(any(target_os = "android", test))]
+mod android_font_list;
 mod catalog;
 mod client;
 #[cfg(any(feature = "core-text", feature = "direct-write", test))]
@@ -28,6 +30,8 @@ mod font_files;
 mod host;
 pub(crate) mod ipc_types;
 mod matcher;
+#[cfg(all(target_os = "android", not(test)))]
+mod matcher_android;
 #[cfg(all(feature = "core-text", not(test)))]
 mod matcher_core_text;
 #[cfg(all(feature = "direct-write", not(test)))]
