@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The modern web</title>
+<link rel="stylesheet" href="style.css">
+<style>
+    @layer base { .layered { color: rgb(1, 2, 3); } }
+    .parent { container-type: inline-size; width: 200px; & .nested { color: rgb(4, 5, 6); } }
+    @container (width < 300px) { .contained { color: rgb(7, 8, 9); } }
+    .has:has(.child) { color: rgb(10, 11, 12); }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; width: 210px; }
+    .logical { margin-inline-start: 13px; width: clamp(10px, 50vw, 14px); aspect-ratio: 1 / 2; }
+    .mixed { color: color-mix(in oklch, red, blue); inset: 0; --size: 15px; width: calc(var(--size) * 2); }
+    @keyframes moved { to { transform: translateX(100px); } }
+</style>
+<h1>The modern web</h1>
+<div id="results"></div>
+<div hidden id="unused"></div>
+<div id="samples">
+    <div class="layered"></div>
+    <div class="parent"><div class="nested"></div><div class="contained"></div></div>
+    <div class="has"><div class="child"></div></div>
+    <div class="grid"><div></div><div></div></div>
+    <div class="logical"></div>
+    <div class="mixed"></div>
+</div>
+<script src="report.js"></script>
+<script type="module">
+    const style = selector => getComputedStyle(document.querySelector(`#samples ${selector}`));
+    const expect = (value, expected) => {
+        if (value !== expected)
+            throw new Error(`${value} instead of ${expected}`);
+    };
+
+    runChecks({
+        "CSS layers": () => expect(style(".layered").color, "rgb(1, 2, 3)"),
+        "CSS nesting": () => expect(style(".nested").color, "rgb(4, 5, 6)"),
+        "CSS container queries": () => expect(style(".contained").color, "rgb(7, 8, 9)"),
+        "CSS :has()": () => expect(style(".has").color, "rgb(10, 11, 12)"),
+        "CSS grid": () => expect(style(".grid").gridTemplateColumns, "100px 100px"),
+        "CSS logical properties and aspect ratio": () => {
+            expect(style(".logical").marginLeft, "13px");
+            expect(style(".logical").height, "28px");
+        },
+        "CSS variables": () => expect(style(".mixed").width, "30px"),
+        "CSS color-mix()": () => CSS.supports("color", "color-mix(in oklch, red, blue)"),
+        "Animations": async () => {
+            const element = document.querySelector("#samples .grid");
+            await element.animate([{ opacity: 0 }, { opacity: 1 }], 200).finished;
+        },
+        "View transitions": () => typeof document.startViewTransition === "function",
+        "Dialog element and popovers": () => {
+            const dialog = document.createElement("dialog");
+            document.body.append(dialog);
+            dialog.showModal();
+            expect(dialog.matches(":modal"), true);
+            dialog.close();
+            dialog.remove();
+            return "popover" in HTMLElement.prototype;
+        },
+        "Custom elements and shadow DOM": () => {
+            customElements.define("test-element", class extends HTMLElement {
+                constructor() { super().attachShadow({ mode: "open" }).innerHTML = "<slot></slot>"; }
+            });
+            return !!document.createElement("test-element").shadowRoot;
+        },
+        "JavaScript classes and private fields": () => expect(new (class { #x = 7; static { this.y = 1; } get x() { return this.#x; } })().x, 7),
+        "JavaScript collections": () => {
+            expect(Object.groupBy([1, 2, 3], x => x % 2 ? "odd" : "even").odd.length, 2);
+            expect(new Set([1, 2]).union(new Set([3])).size, 3);
+            expect([3, 1, 2].toSorted().join(), "1,2,3");
+        },
+        "JavaScript iterators": () => expect([1, 2, 3].values().map(x => x * 2).toArray().join(), "2,4,6"),
+        "JavaScript BigInt": () => expect((2n ** 64n).toString(), "18446744073709551616"),
+        "JavaScript regular expressions": () => expect("2027-01-02".match(/(?<year>\d{4})-(?<month>\d\d)/v).groups.month, "01"),
+        "JavaScript modules": async () => expect((await import("data:text/javascript,export default 42")).default, 42),
+        "Dates and numbers of a language": () => expect(new Intl.NumberFormat("fr-FR").format(1234.5).replace(/\s/g, " "), "1 234,5"),
+        "Temporal": () => typeof Temporal === "object",
+        "WebAssembly": async () => {
+            const code = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 1, 7, 1, 96, 2, 127, 127, 1, 127, 3, 2, 1, 0, 7, 7, 1, 3, 97, 100, 100, 0, 0,
+                10, 9, 1, 7, 0, 32, 0, 32, 1, 106, 11);
+            expect((await WebAssembly.instantiate(code)).instance.exports.add(2, 3), 5);
+        },
+        "Fetch and streams": async () => {
+            const response = await fetch("second.html");
+            const { value } = await response.body.getReader().read();
+            return value.length > 10;
+        },
+        "Workers": async () => {
+            const worker = new Worker(URL.createObjectURL(new Blob(["onmessage = event => postMessage(event.data * 2)"])));
+            worker.postMessage(21);
+            expect((await waitFor(worker, "message")).data, 42);
+            worker.terminate();
+        },
+        "Service workers": async () => {
+            await navigator.serviceWorker.register("service-worker.js");
+            await navigator.serviceWorker.ready;
+        },
+        "Local storage": () => {
+            localStorage.setItem("test", "kept");
+            expect(localStorage.getItem("test"), "kept");
+        },
+        "IndexedDB": async () => {
+            const request = indexedDB.open("test", 1);
+            request.addEventListener("upgradeneeded", () => request.result.createObjectStore("things"));
+            await waitFor(request, "success");
+            const transaction = request.result.transaction("things", "readwrite");
+            transaction.objectStore("things").put("value", "key");
+            await waitFor(transaction, "complete");
+            const read = request.result.transaction("things").objectStore("things").get("key");
+            await waitFor(read, "success");
+            expect(read.result, "value");
+        },
+        "Cookies": () => {
+            document.cookie = "test=kept; path=/";
+            return document.cookie.includes("test=kept");
+        },
+        "Cryptography": async () => {
+            const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("abc"));
+            expect(new Uint8Array(digest)[0], 0xba);
+            return crypto.randomUUID().length === 36;
+        },
+        "Canvas": () => {
+            const context = new OffscreenCanvas(4, 4).getContext("2d");
+            context.fillStyle = "red";
+            context.fillRect(0, 0, 4, 4);
+            expect(context.getImageData(1, 1, 1, 1).data[0], 255);
+        },
+        "WebGL": () => {
+            const gl = document.createElement("canvas").getContext("webgl2");
+            gl.clearColor(0, 1, 0, 1);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            const pixel = new Uint8Array(4);
+            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            expect(pixel[1], 255);
+            return gl.getParameter(gl.VERSION);
+        },
+        "WebGPU": async () => !!(await navigator.gpu?.requestAdapter()),
+        "Images": async () => {
+            const draw = type => new Promise(resolve => {
+                const canvas = document.createElement("canvas");
+                canvas.width = canvas.height = 2;
+                canvas.toBlob(resolve, type);
+            });
+            for (const type of ["image/png", "image/jpeg", "image/webp"])
+                expect((await createImageBitmap(await draw(type))).width, 2);
+        },
+        "AVIF": async () => {
+            const image = new Image();
+            image.src = "media/picture.avif";
+            await image.decode();
+            return `${image.naturalWidth}×${image.naturalHeight}`;
+        },
+        "SVG": async () => {
+            const image = new Image();
+            image.src = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='30' height='20'><circle r='5'/></svg>";
+            await image.decode();
+            expect(image.naturalWidth, 30);
+        },
+        "Observers": async () => {
+            const element = document.querySelector("#samples .grid");
+            await new Promise(resolve => new IntersectionObserver(resolve).observe(element));
+            await new Promise(resolve => new ResizeObserver(resolve).observe(element));
+        },
+        "Notifications": () => "Notification" in window,
+        "Location": () => "geolocation" in navigator,
+        "Sharing": () => "clipboard" in navigator,
+        "Touch": () => {
+            expect(matchMedia("(pointer: coarse)").matches, true);
+            return navigator.maxTouchPoints > 0;
+        },
+        "WebSocket": () => typeof WebSocket === "function",
+        "WebRTC": () => typeof RTCPeerConnection === "function",
+        "User agent": () => navigator.userAgent,
+    });
+</script>

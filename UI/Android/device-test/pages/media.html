@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sound and video</title>
+<link rel="stylesheet" href="style.css">
+<h1>Sound and video</h1>
+<p><button id="start">Play everything</button></p>
+<video id="video" playsinline></video>
+<div id="results"></div>
+<script src="report.js"></script>
+<script>
+    const video = document.getElementById("video");
+
+    // Plays two seconds of a file, and for a video makes sure that its pictures change.
+    async function play(file, hasPictures) {
+        video.src = `media/${file}`;
+        const failed = waitFor(video, "error").then(() => { throw new Error(video.error?.message || `error ${video.error?.code}`); });
+        const pictures = new Set();
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 32;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        const started = performance.now();
+        await Promise.race([video.play(), failed]);
+        while (video.currentTime < 2) {
+            await Promise.race([wait(100), failed]);
+            if (hasPictures) {
+                context.drawImage(video, 0, 0, 32, 32);
+                pictures.add(context.getImageData(0, 0, 32, 32).data.join());
+            }
+            if (performance.now() - started > 12000)
+                throw new Error(`stopped at ${video.currentTime.toFixed(2)} s`);
+        }
+        video.pause();
+        const seconds = ((performance.now() - started) / 1000).toFixed(1);
+        if (!hasPictures)
+            return `2 s in ${seconds} s`;
+        if (pictures.size < 5)
+            throw new Error(`only ${pictures.size} different pictures`);
+        return `${video.videoWidth}×${video.videoHeight}, ${pictures.size} pictures, 2 s in ${seconds} s`;
+    }
+
+    document.getElementById("start").addEventListener("click", () => runChecks({
+        "H.264 and AAC": () => play("h264-aac.mp4", true),
+        "VP8 and Vorbis": () => play("vp8-vorbis.webm", true),
+        "VP9 and Opus": () => play("vp9-opus.webm", true),
+        "AV1 and Opus": () => play("av1-opus.mp4", true),
+        "MP3": () => play("tone.mp3", false),
+        "AAC": () => play("tone.m4a", false),
+        "FLAC": () => play("tone.flac", false),
+        "Ogg Vorbis": () => play("tone.ogg", false),
+        "WAV": () => play("tone.wav", false),
+        "Seeking": async () => {
+            video.src = "media/vp9-opus.webm";
+            await waitFor(video, "loadedmetadata");
+            video.currentTime = 3;
+            await waitFor(video, "seeked");
+            return `at ${video.currentTime} of ${video.duration.toFixed(1)} s`;
+        },
+        "Media Source Extensions": async () => {
+            const source = new MediaSource();
+            video.src = URL.createObjectURL(source);
+            await waitFor(source, "sourceopen");
+            const buffer = source.addSourceBuffer('video/webm; codecs="vp9, opus"');
+            buffer.appendBuffer(await (await fetch("media/vp9-opus.webm")).arrayBuffer());
+            await waitFor(buffer, "updateend");
+            source.endOfStream();
+            await video.play();
+            await wait(1000);
+            video.pause();
+            if (!(video.currentTime > 0.3))
+                throw new Error(`stopped at ${video.currentTime} s`);
+        },
+        "Web Audio": async () => {
+            const context = new AudioContext();
+            await context.resume();
+            const oscillator = new OscillatorNode(context, { frequency: 440 });
+            const analyser = new AnalyserNode(context);
+            oscillator.connect(analyser).connect(context.destination);
+            oscillator.start();
+            await wait(700);
+            const samples = new Float32Array(analyser.fftSize);
+            analyser.getFloatTimeDomainData(samples);
+            oscillator.stop();
+            const isHeard = samples.some(sample => Math.abs(sample) > 0.5);
+            const time = context.currentTime;
+            await context.close();
+            if (!isHeard || time === 0)
+                throw new Error(`nothing is heard after ${time} s`);
+            return `${context.sampleRate} Hz`;
+        },
+    }));
+</script>

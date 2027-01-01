@@ -20,7 +20,7 @@ echo no | "${tools}/avdmanager" create avd --force --name phone --device pixel_7
 "${emulator}" -accel-check || true
 
 nohup "${emulator}" -avd phone -memory 6144 -cores 4 -no-window -no-audio -no-boot-anim -no-snapshot \
-    -gpu swiftshader_indirect -camera-back none -camera-front none > "${log_file}" 2>&1 &
+    -gpu swiftshader_indirect -camera-back emulated -camera-front emulated > "${log_file}" 2>&1 &
 emulator_process=$!
 
 deadline=$((SECONDS + 600))

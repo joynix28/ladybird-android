@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera and microphone</title>
+<link rel="stylesheet" href="style.css">
+<h1>Camera and microphone</h1>
+<p><button id="start">Use the camera and the microphone</button></p>
+<video id="video" playsinline muted></video>
+<video id="other" playsinline muted></video>
+<div id="results"></div>
+<script src="report.js"></script>
+<script>
+    const video = document.getElementById("video");
+    const other = document.getElementById("other");
+    let stream;
+
+    async function showPictures(element, source) {
+        element.srcObject = source;
+        await element.play();
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 32;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        const pictures = new Set();
+        for (let i = 0; i < 30 && pictures.size < 5; ++i) {
+            await wait(200);
+            context.drawImage(element, 0, 0, 32, 32);
+            pictures.add(context.getImageData(0, 0, 32, 32).data.join());
+        }
+        if (pictures.size < 2)
+            throw new Error(`${element.videoWidth}×${element.videoHeight}, only ${pictures.size} different pictures`);
+        return `${element.videoWidth}×${element.videoHeight}, ${pictures.size} different pictures`;
+    }
+
+    document.getElementById("start").addEventListener("click", () => runChecks({
+        "Permission": async () => {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: "user" } });
+            return stream.getTracks().map(track => `${track.kind} from ${track.label}`).join(", ");
+        },
+        "Devices": async () => {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            return devices.map(device => `${device.kind}: ${device.label}`).join(", ");
+        },
+        "Camera": () => showPictures(video, new MediaStream(stream.getVideoTracks())),
+        "Microphone": async () => {
+            const context = new AudioContext();
+            await context.resume();
+            const analyser = new AnalyserNode(context);
+            context.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(analyser);
+            const samples = new Float32Array(analyser.fftSize);
+            let loudest = 0;
+            for (let i = 0; i < 20; ++i) {
+                await wait(150);
+                analyser.getFloatTimeDomainData(samples);
+                loudest = Math.max(loudest, ...samples.map(Math.abs));
+            }
+            await context.close();
+            if (loudest === 0)
+                throw new Error("only silence");
+            return `loudest sample ${loudest.toFixed(4)}`;
+        },
+        "Recording": async () => {
+            const recorder = new MediaRecorder(stream);
+            const pieces = [];
+            recorder.addEventListener("dataavailable", event => pieces.push(event.data));
+            recorder.start();
+            await wait(1500);
+            recorder.stop();
+            await waitFor(recorder, "stop");
+            const size = new Blob(pieces).size;
+            if (size === 0)
+                throw new Error("nothing was recorded");
+            return `${size} bytes of ${recorder.mimeType}`;
+        },
+        "Call": async () => {
+            const [here, there] = [new RTCPeerConnection(), new RTCPeerConnection()];
+            here.addEventListener("icecandidate", event => event.candidate && there.addIceCandidate(event.candidate));
+            there.addEventListener("icecandidate", event => event.candidate && here.addIceCandidate(event.candidate));
+            const received = new MediaStream();
+            there.addEventListener("track", event => received.addTrack(event.track));
+            stream.getTracks().forEach(track => here.addTrack(track, stream));
+            const channel = here.createDataChannel("messages");
+            const message = new Promise(resolve => there.addEventListener("datachannel",
+                event => event.channel.addEventListener("message", event => resolve(event.data))));
+            channel.addEventListener("open", () => channel.send("hello"));
+            await here.setLocalDescription(await here.createOffer());
+            await there.setRemoteDescription(here.localDescription);
+            await there.setLocalDescription(await there.createAnswer());
+            await here.setRemoteDescription(there.localDescription);
+            if (await message !== "hello")
+                throw new Error("the message did not arrive");
+            return `${here.connectionState}, ${await showPictures(other, received)}`;
+        },
+    }, 20));
+</script>

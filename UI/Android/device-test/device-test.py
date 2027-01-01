@@ -80,6 +80,8 @@ class Device:
                 return node
             if by in ("any", "text") and (wanted in node.text or wanted in node.description):
                 return node
+            if by == "label" and wanted in (node.text, node.description):
+                return node
         return None
 
     def wait_for(self, wanted: str, seconds: float = 30, by: str = "any") -> Node:
@@ -191,11 +193,75 @@ class Tests:
         device.key("KEYCODE_BACK")
         device.wait_for("address", 15, by="tag")
 
+    def test_dialogs(self) -> None:
+        """A page shows messages, asks questions and has lists to choose from."""
+        device = self.device
+        device.open(f"http://localhost:{PORT}/dialogs.html")
+        device.tap(device.wait_for("Show a message", 30))
+        device.wait_for("This is a message of the page", 15)
+        device.screenshot("message")
+        device.tap(device.wait_for("OK", by="label"))
+        device.wait_for("The message was read", 15)
+        device.tap(device.wait_for("Ask a question"))
+        device.wait_for("Is this a question of the page?", 15)
+        device.tap(device.wait_for("OK", by="label"))
+        device.wait_for("The question was answered with true", 15)
+        device.tap(device.wait_for("Ask for a text"))
+        device.wait_for("What is the text?", 15)
+        device.screenshot("question")
+        device.tap(device.wait_for("OK", by="label"))
+        device.wait_for("The text is a default", 15)
+        device.tap(device.wait_for("Apples"))
+        device.wait_for("select", 15, by="tag")
+        device.screenshot("list")
+        device.tap(device.wait_for("Plums"))
+        device.wait_for("The list holds Plums", 15)
+
+    def test_modern_web(self) -> None:
+        """What sites expect of a browser of today is there."""
+        self.device.open(f"http://localhost:{PORT}/modern.html")
+        self.read_report("modern", 120)
+
+    def test_media(self) -> None:
+        """Sound and video play."""
+        device = self.device
+        device.open(f"http://localhost:{PORT}/media.html")
+        device.tap(device.wait_for("Play everything", 30))
+        time.sleep(3)
+        device.screenshot("video")
+        self.read_report("media", 180)
+
+    def test_capture(self) -> None:
+        """The camera and the microphone work, and so do calls."""
+        device = self.device
+        device.open(f"http://localhost:{PORT}/capture.html")
+        device.tap(device.wait_for("Use the camera and the microphone", 30))
+        device.wait_for("permission", 20, by="tag")
+        device.screenshot("permission")
+        device.tap(device.wait_for("Allow", by="label"))
+        time.sleep(5)
+        device.screenshot("camera")
+        self.read_report("capture", 150)
+
+    def read_report(self, name: str, seconds: float) -> None:
+        """Waits for the end of a page that checks things by itself, and fails with what failed there."""
+        device = self.device
+        try:
+            device.wait_for("Finished: ", seconds)
+        finally:
+            device.screenshot(name)
+            texts = [node.text or node.description for node in device.nodes()]
+            lines = list(dict.fromkeys(text for text in texts if re.match(r"[✓✗] |Finished: ", text)))
+            (device.output / f"{name}.txt").write_text("\n".join(lines))
+            print("\n".join(f"        {line}" for line in lines), flush=True)
+        failed = [line[2:] for line in lines if line.startswith("✗")]
+        assert not failed, f"{len(failed)} checks failed"
+
     def online_test_sites(self) -> None:
         """Sites of the web are shown."""
         device = self.device
         for name, url, text in (
-            ("example", "https://example.com/", "Example Domain"),
+            ("example", "https://example.com/", "documentation examples"),
             ("wikipedia", "https://fr.m.wikipedia.org/wiki/Navigateur_web", "Navigateur web"),
             ("ladybird", "https://ladybird.org/", "Ladybird"),
             ("github", "https://github.com/joynix28/ladybird-android", "ladybird-android"),

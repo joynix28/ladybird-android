@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dialogs</title>
+<link rel="stylesheet" href="style.css">
+<style>select, input { font-size: 18px; padding: 10px; }</style>
+<h1>Dialogs</h1>
+<p><button id="alert">Show a message</button></p>
+<p><button id="confirm">Ask a question</button></p>
+<p><button id="prompt">Ask for a text</button></p>
+<p><label>A list <select id="select"><option>Apples<option>Pears<option>Plums</select></label></p>
+<p id="answer">No answer yet</p>
+<div id="results"></div>
+<script>
+    const answer = document.getElementById("answer");
+    document.getElementById("alert").addEventListener("click", () => {
+        alert("This is a message of the page");
+        answer.textContent = "The message was read";
+    });
+    document.getElementById("confirm").addEventListener("click", () => {
+        answer.textContent = `The question was answered with ${confirm("Is this a question of the page?")}`;
+    });
+    document.getElementById("prompt").addEventListener("click", () => {
+        answer.textContent = `The text is ${prompt("What is the text?", "a default")}`;
+    });
+    document.getElementById("select").addEventListener("change", event => {
+        answer.textContent = `The list holds ${event.target.value}`;
+    });
+</script>
