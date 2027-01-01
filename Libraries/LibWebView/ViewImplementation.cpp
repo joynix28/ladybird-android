@@ -2631,10 +2631,12 @@ void ViewImplementation::finish_input_event(PendingInputEvent& pending, Web::Eve
     // A view can decide what a mouse event goes on to do by whether the page handled it, such as whether the page
     // claimed the press that starts a drag.
     if (auto const* mouse_event = event.get_pointer<Web::MouseEvent>()) {
-        if (mouse_event->pointer_data.ptr())
-            return;
-        if (on_finish_handling_mouse_event)
+        // A pen is for the page alone, but the UI scrolls and zooms with the touches that the page leaves to it.
+        auto const* pointer = mouse_event->pointer_data.ptr();
+        if (on_finish_handling_mouse_event && (!pointer || pointer->pointer_type == Web::PointerType::Touch))
             on_finish_handling_mouse_event(*mouse_event, event_result);
+        if (pointer)
+            return;
 
         // A zooming wheel step zooms the browser, unless the page cancelled its wheel event.
         if (mouse_event->type == Web::MouseEvent::Type::MouseWheel && pending.endpoint->is_open() && event_result != Web::EventResult::Cancelled

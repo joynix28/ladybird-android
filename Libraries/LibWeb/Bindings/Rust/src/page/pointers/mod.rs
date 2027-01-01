@@ -24,6 +24,7 @@ mod mouse;
 mod mouse_input;
 mod press;
 mod slider_drag;
+mod touch_behavior;
 mod wheel;
 
 pub(crate) use capture::{has_pointer_capture, release_pointer_capture, set_pointer_capture};
@@ -44,6 +45,7 @@ use libweb_rust::html::mouse_selection::MouseSelection;
 
 use self::press::{MousePosition, MousePress, WeakNodeSlot};
 use self::slider_drag::SliderDrag;
+use self::touch_behavior::TouchBehaviors;
 use self::wheel::WheelLatch;
 use crate::bindings::dom_node::DomNode;
 use crate::bindings::interface::Ref;
@@ -250,6 +252,11 @@ pub(crate) struct Pointer {
     kept_presses: KeptPresses,
     /// The latest Touch of a touch, which the touch lists of later touch events include.
     touch: GcRefCell<Option<Ref<Touch>>>,
+    /// What a touch does without the page, and where it went down.
+    #[gc(untraced)]
+    touch_behaviors: Cell<TouchBehaviors>,
+    #[gc(untraced)]
+    touch_start: Cell<FfiCssPixelPoint>,
 }
 
 static POINTER_CLASS: EmbedderClass<Pointer> = EmbedderClass::new("Pointer");
@@ -283,6 +290,8 @@ impl Pointer {
             list_box_with_unreported_choice: NodeSlot::default(),
             kept_presses: KeptPresses::default(),
             touch: GcRefCell::new(None),
+            touch_behaviors: Cell::new(TouchBehaviors::ALL),
+            touch_start: Cell::new(FfiCssPixelPoint::default()),
         }
     }
 

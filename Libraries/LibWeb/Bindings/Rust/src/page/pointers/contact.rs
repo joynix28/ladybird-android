@@ -21,6 +21,7 @@ use libweb_rust::html::pointer_input;
 use super::context_menu::ContextMenu;
 use super::legacy_mouse::{movement_to, shadow_including_inclusive_ancestors};
 use super::slider_drag::{PressIsConsumed, SliderMouseEvent};
+use super::touch_behavior::TouchBehaviors;
 use super::{
     FiredPointerEvent, MouseEventCoordinates, NO_BUTTON, POINTER_CLASS, PRIMARY_BUTTON, Pointer, PointerEventPosition,
     Pointers, PointersRef, add, dispatch, dispatch_to_window, dom_node, is_connected, pointers_of_page,
@@ -915,6 +916,8 @@ impl Pointers {
                 if pointer_input::is_element(cx, target.cell()) {
                     pointer.pending_capture_target.set(Some(target));
                 }
+                pointer.touch_behaviors.set(TouchBehaviors::at(vm, target));
+                pointer.touch_start.set(input.position);
                 // NB: A gesture of several touches suppresses the mouse events and the click of each of them.
                 Self::suppress_mouse_events_of_other_touches(vm, document, pointer_id, pointer);
             }
@@ -1021,6 +1024,7 @@ impl Pointers {
             }
         }
 
+        let mut is_kept_by_page = false;
         if is_touch {
             let touch_event_type = if is_canceled {
                 fly_string_raw!("touchcancel")
@@ -1046,6 +1050,14 @@ impl Pointers {
             if !self.is_active_document(document) {
                 return EventResult::Handled;
             }
+            // NB: The UI process scrolls and zooms with the fingers, unless this answers that they are for the page.
+            let behaviors = pointer.touch_behaviors.get();
+            is_kept_by_page = !is_allowed
+                || if is_press {
+                    behaviors.are_none()
+                } else {
+                    !behaviors.allow_pan(pointer.touch_start.get(), input.position)
+                };
         }
 
         if pointer.is_primary.get() && !is_canceled {
@@ -1083,7 +1095,11 @@ impl Pointers {
                 self.contacts.borrow_mut(vm).remove(&pointer_id);
             }
         }
-        EventResult::Handled
+        if is_kept_by_page {
+            EventResult::Cancelled
+        } else {
+            EventResult::Handled
+        }
     }
 
     fn suppress_mouse_events_of_other_touches(vm: &Vm, document: DomNode, pointer_id: i32, pointer: &Pointer) {
