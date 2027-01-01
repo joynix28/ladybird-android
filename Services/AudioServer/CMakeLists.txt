@@ -54,6 +54,13 @@ elseif (LADYBIRD_AUDIO_BACKEND STREQUAL "AUDIO_UNIT")
     find_library(CORE_AUDIO CoreAudio REQUIRED)
     find_library(CORE_FOUNDATION CoreFoundation REQUIRED)
     target_link_libraries(audioserverservice PRIVATE ${AUDIO_TOOLBOX} ${CORE_AUDIO} ${CORE_FOUNDATION})
+elseif (LADYBIRD_AUDIO_BACKEND STREQUAL "AAUDIO")
+    target_sources(audioserverservice PRIVATE
+        PlaybackStreamAAudio.cpp
+        RecordStreamAAudio.cpp
+    )
+    target_compile_definitions(audioserverservice PRIVATE AUDIOSERVER_PLAYBACK_BACKEND=1 AUDIOSERVER_CAPTURE_BACKEND=1 AUDIOSERVER_DEVICE_WATCH=1)
+    target_link_libraries(audioserverservice PRIVATE aaudio)
 elseif (LADYBIRD_AUDIO_BACKEND STREQUAL "WASAPI")
     target_sources(audioserverservice PRIVATE
         AudioDevicesWasapi.cpp
