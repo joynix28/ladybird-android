@@ -1,7 +1,7 @@
 /*
- * Copyright (c) 2023, Aliaksandr Kalenik <kalenik.aliaksandr@gmail.com>
- * Copyright (c) 2012-2023, Apple Inc. All rights reserved.
  * Copyright (c) 2022, Sam Atkins <atkinssj@serenityos.org>
+ * Copyright (c) 2023, Aliaksandr Kalenik <kalenik.aliaksandr@gmail.com>
+ * Copyright (c) 2027-present, the Ladybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -58,237 +58,148 @@ class CSSPixelFraction;
 
 /// CSSPixels: A position or length in CSS "reference pixels", independent of zoom or screen DPI.
 /// See https://www.w3.org/TR/css-values-3/#reference-pixel
+///
+/// It counts in 64ths of a pixel, so that the sums of a layout are exact where those of floating-point numbers are not.
+/// A length that is out of range becomes the closest one in range, and never wraps around.
 class WEBCOMMON_API CSSPixels {
-    enum class ValueRounding : u8 {
-        Nearest,
-        Floor,
-        Truncate,
-    };
-
 public:
     static constexpr i32 fractional_bits = 6;
     static constexpr i32 fixed_point_denominator = 1 << fractional_bits;
-
+    // The bits of the raw value that are after the point.
     static constexpr i32 radix_mask = fixed_point_denominator - 1;
 
-    static constexpr i32 max_integer_value = NumericLimits<int>::max() >> fractional_bits;
-    static constexpr i32 min_integer_value = NumericLimits<int>::min() >> fractional_bits;
+    static constexpr i32 max_integer_value = NumericLimits<i32>::max() >> fractional_bits;
+    static constexpr i32 min_integer_value = NumericLimits<i32>::min() >> fractional_bits;
 
     constexpr CSSPixels() = default;
+
     template<Signed I>
     constexpr CSSPixels(I value)
     {
-        if (value > max_integer_value) [[unlikely]]
-            m_value = NumericLimits<int>::max();
-        else if (value < min_integer_value) [[unlikely]]
-            m_value = NumericLimits<int>::min();
+        if (value < min_integer_value) [[unlikely]]
+            m_value = NumericLimits<i32>::min();
+        else if (value > max_integer_value) [[unlikely]]
+            m_value = NumericLimits<i32>::max();
         else
-            m_value = static_cast<int>(value) << fractional_bits;
+            m_value = static_cast<i32>(value) * fixed_point_denominator;
+    }
+
+    template<Unsigned U>
+    constexpr CSSPixels(U value)
+        : m_value(value > max_integer_value ? NumericLimits<i32>::max() : static_cast<i32>(value) * fixed_point_denominator)
+    {
     }
 
     template<FloatingPoint F>
     explicit CSSPixels(F value)
+        : CSSPixels(nearest_value_for(value))
     {
-        *this = nearest_value_for(value);
     }
 
     template<FloatingPoint F>
     static CSSPixels nearest_value_for(F value)
     {
-        return value_for<ValueRounding::Nearest>(value);
+        return from_64ths(value, [](F count) { return count; });
     }
 
     template<FloatingPoint F>
     static CSSPixels floored_value_for(F value)
     {
-        return value_for<ValueRounding::Floor>(value);
+        return from_64ths(value, [](F count) { return static_cast<F>(floor(count)); });
     }
 
     template<FloatingPoint F>
     static CSSPixels truncated_value_for(F value)
     {
-        return value_for<ValueRounding::Truncate>(value);
-    }
-
-    template<Unsigned U>
-    constexpr CSSPixels(U value)
-    {
-        if (value > max_integer_value) [[unlikely]]
-            m_value = NumericLimits<int>::max();
-        else
-            m_value = static_cast<int>(value) << fractional_bits;
+        return from_64ths(value, [](F count) { return static_cast<F>(trunc(count)); });
     }
 
     static constexpr CSSPixels from_raw(int value)
     {
-        CSSPixels res;
-        res.set_raw_value(value);
-        return res;
+        CSSPixels pixels;
+        pixels.m_value = value;
+        return pixels;
     }
 
-    static constexpr CSSPixels min()
-    {
-        return from_raw(NumericLimits<int>::min());
-    }
-
-    static constexpr CSSPixels max()
-    {
-        return from_raw(NumericLimits<int>::max());
-    }
-
-    static constexpr CSSPixels smallest_positive_value()
-    {
-        return from_raw(1);
-    }
-
-    constexpr float to_float() const { return static_cast<float>(m_value) / fixed_point_denominator; }
-    constexpr double to_double() const { return static_cast<double>(m_value) / fixed_point_denominator; }
-    constexpr int to_int() const { return m_value / fixed_point_denominator; }
+    static constexpr CSSPixels min() { return from_raw(NumericLimits<i32>::min()); }
+    static constexpr CSSPixels max() { return from_raw(NumericLimits<i32>::max()); }
+    static constexpr CSSPixels smallest_positive_value() { return from_raw(1); }
 
     constexpr int raw_value() const { return m_value; }
     constexpr void set_raw_value(int value) { m_value = value; }
 
-    constexpr bool might_be_saturated() const { return raw_value() == NumericLimits<i32>::max() || raw_value() == NumericLimits<i32>::min(); }
-
-    constexpr bool operator==(CSSPixels const& other) const = default;
+    constexpr double to_double() const { return static_cast<double>(m_value) / fixed_point_denominator; }
+    constexpr float to_float() const { return static_cast<float>(m_value) / fixed_point_denominator; }
+    constexpr int to_int() const { return m_value / fixed_point_denominator; }
 
     explicit operator double() const { return to_double(); }
     explicit operator float() const { return to_float(); }
     explicit operator int() const { return to_int(); }
 
-    constexpr CSSPixels& operator++()
-    {
-        m_value = saturating_add(m_value, fixed_point_denominator);
-        return *this;
-    }
-    constexpr CSSPixels& operator--()
-    {
-        m_value = saturating_sub(m_value, fixed_point_denominator);
-        return *this;
-    }
+    // Whether this may stand for a length that is out of range.
+    constexpr bool might_be_saturated() const { return *this == min() || *this == max(); }
+
+    constexpr bool operator==(CSSPixels const& other) const = default;
 
     constexpr int operator<=>(CSSPixels const& other) const
     {
-        return raw_value() > other.raw_value()
-            ? 1
-            : raw_value() < other.raw_value()
-            ? -1
-            : 0;
+        return (m_value > other.m_value) - (m_value < other.m_value);
     }
 
-    constexpr CSSPixels operator+() const { return from_raw(+raw_value()); }
-    constexpr CSSPixels operator-() const { return from_raw(saturating_sub(0, raw_value())); }
+    constexpr CSSPixels operator+() const { return *this; }
+    constexpr CSSPixels operator-() const { return CSSPixels {} - *this; }
+    constexpr CSSPixels abs() const { return m_value < 0 ? -*this : *this; }
 
-    constexpr CSSPixels operator+(CSSPixels const& other) const
-    {
-        return from_raw(saturating_add(raw_value(), other.raw_value()));
-    }
+    constexpr CSSPixels operator+(CSSPixels const& other) const { return from_raw(saturating_add(m_value, other.m_value)); }
+    constexpr CSSPixels operator-(CSSPixels const& other) const { return from_raw(saturating_sub(m_value, other.m_value)); }
 
-    constexpr CSSPixels operator-(CSSPixels const& other) const
-    {
-        return from_raw(saturating_sub(raw_value(), other.raw_value()));
-    }
-
+    // Rounds to the nearest 64th, and to the even one of two that are as near.
     constexpr CSSPixels operator*(CSSPixels const& other) const
     {
-        i64 value = raw_value();
-        value *= other.raw_value();
+        // This counts in 64ths of a 64th.
+        auto product = static_cast<i64>(m_value) * other.m_value;
+        auto floored = AK::clamp_to<int>(product >> fractional_bits);
+        auto remainder = product & radix_mask;
 
-        int int_value = AK::clamp_to<int>(value >> fractional_bits);
-
-        // Rounding:
-        // If last bit cut off was 1:
-        if (value & (1u << (fractional_bits - 1))) {
-            // If any bit after was 1 as well
-            if (value & (radix_mask >> 1u)) {
-                // We need to round away from 0
-                int_value = saturating_add(int_value, 1);
-            } else {
-                // Otherwise we round to the next even value
-                // Which means we add the least significant bit of the raw integer value
-                int_value = saturating_add(int_value, int_value & 1);
-            }
-        }
-
-        return from_raw(int_value);
+        constexpr auto half = fixed_point_denominator / 2;
+        bool rounds_up = remainder > half || (remainder == half && (floored & 1) != 0);
+        return from_raw(saturating_add(floored, rounds_up ? 1 : 0));
     }
-    constexpr CSSPixels operator*(CSSPixelFraction const& other) const;
 
+    constexpr CSSPixels operator*(CSSPixelFraction const& other) const;
     constexpr CSSPixelFraction operator/(CSSPixels const& other) const;
     constexpr CSSPixels operator/(CSSPixelFraction const& other) const;
 
-    constexpr CSSPixels& operator+=(CSSPixels const& other)
-    {
-        *this = *this + other;
-        return *this;
-    }
-    constexpr CSSPixels& operator-=(CSSPixels const& other)
-    {
-        *this = *this - other;
-        return *this;
-    }
-    constexpr CSSPixels& operator*=(CSSPixels const& other)
-    {
-        *this = *this * other;
-        return *this;
-    }
-    constexpr CSSPixels& operator*=(CSSPixelFraction const& other)
-    {
-        *this = *this * other;
-        return *this;
-    }
+    constexpr CSSPixels& operator++() { return *this += from_raw(fixed_point_denominator); }
+    constexpr CSSPixels& operator--() { return *this -= from_raw(fixed_point_denominator); }
 
-    constexpr CSSPixels abs() const { return raw_value() < 0 ? from_raw(saturating_sub(0, raw_value())) : *this; }
+    constexpr CSSPixels& operator+=(CSSPixels const& other) { return *this = *this + other; }
+    constexpr CSSPixels& operator-=(CSSPixels const& other) { return *this = *this - other; }
+    constexpr CSSPixels& operator*=(CSSPixels const& other) { return *this = *this * other; }
+    constexpr CSSPixels& operator*=(CSSPixelFraction const& other) { return *this = *this * other; }
 
-    CSSPixels& scale_by(float value)
-    {
-        *this = CSSPixels(to_float() * value);
-        return *this;
-    }
+    CSSPixels scaled(float factor) const { return CSSPixels(to_float() * factor); }
+    CSSPixels scaled(double factor) const { return CSSPixels(to_double() * factor); }
 
-    CSSPixels& scale_by(double value)
-    {
-        *this = CSSPixels(to_double() * value);
-        return *this;
-    }
-
-    CSSPixels scaled(float value) const
-    {
-        auto result = *this;
-        result.scale_by(value);
-        return result;
-    }
-
-    CSSPixels scaled(double value) const
-    {
-        auto result = *this;
-        result.scale_by(value);
-        return result;
-    }
+    CSSPixels& scale_by(float factor) { return *this = scaled(factor); }
+    CSSPixels& scale_by(double factor) { return *this = scaled(factor); }
 
 private:
-    template<ValueRounding rounding, FloatingPoint F>
-    static CSSPixels value_for(F value)
+    template<FloatingPoint F>
+    static CSSPixels from_64ths(F value, auto round)
     {
         if (isnan(value))
             return {};
 
-        auto scaled_value = value * fixed_point_denominator;
-        if constexpr (rounding == ValueRounding::Floor)
-            scaled_value = floor(scaled_value);
-        else if constexpr (rounding == ValueRounding::Truncate)
-            scaled_value = trunc(scaled_value);
-        auto raw_value = AK::clamp_to<int>(scaled_value);
+        auto pixels = from_raw(AK::clamp_to<int>(round(value * fixed_point_denominator)));
 
         if constexpr (LIBWEB_CSS_DEBUG) {
-            // Note: The resolution of CSSPixels is 0.015625, so care must be taken when converting floats/doubles to
-            // CSSPixels as small values (such as scale factors) can underflow to zero, or otherwise produce inaccurate
-            // results (when scaled back up).
-            if (raw_value == 0 && value != 0)
-                dbgln("CSSPixels: Conversion from float or double underflowed to zero");
+            // NB: A factor that is smaller than a 64th is lost, and whatever is scaled back up by it is wrong by a lot.
+            if (pixels.m_value == 0 && value != 0)
+                dbgln("CSSPixels: {} is too small to be a length other than zero", value);
         }
 
-        return from_raw(raw_value);
+        return pixels;
     }
 
     i32 m_value { 0 };

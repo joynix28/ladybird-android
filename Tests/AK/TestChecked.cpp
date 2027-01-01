@@ -503,3 +503,35 @@ TEST_CASE(is_within_range_float_to_int)
     static_assert(AK::is_within_range<int>(2147483647.0));      // INT_MAX
     static_assert(AK::is_within_range<unsigned>(4294967295.0)); // UINT_MAX
 }
+
+TEST_CASE(is_within_range)
+{
+    EXPECT(AK::is_within_range<u8>(255));
+    EXPECT(!AK::is_within_range<u8>(256));
+    EXPECT(!AK::is_within_range<u8>(-1));
+    EXPECT(AK::is_within_range<i8>(-128));
+    EXPECT(!AK::is_within_range<i8>(-129));
+    EXPECT(!AK::is_within_range<i8>(128u));
+    EXPECT(AK::is_within_range<u64>(NumericLimits<i64>::max()));
+    EXPECT(!AK::is_within_range<u64>(NumericLimits<i64>::min()));
+    EXPECT(!AK::is_within_range<i64>(NumericLimits<u64>::max()));
+
+    EXPECT(AK::is_within_range<i32>(-2147483648.0));
+    EXPECT(!AK::is_within_range<i32>(2147483648.0));
+    EXPECT(!AK::is_within_range<i32>(2147483648.0f));
+    EXPECT(!AK::is_within_range<i32>(0.5));
+    EXPECT(!AK::is_within_range<u32>(-1.0));
+    EXPECT(!AK::is_within_range<i32>(NAN));
+    EXPECT(!AK::is_within_range<i32>(INFINITY));
+}
+
+TEST_CASE(operations_on_itself)
+{
+    Checked<i32> doubled { 21 };
+    doubled += doubled;
+    EXPECT_EQ(doubled, 42);
+
+    Checked<i32> overflowed { NumericLimits<i32>::max() };
+    overflowed += overflowed;
+    EXPECT(overflowed.has_overflow());
+}

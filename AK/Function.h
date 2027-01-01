@@ -1,29 +1,10 @@
 /*
- * Copyright (C) 2016 Apple Inc. All rights reserved.
- * Copyright (c) 2021, Gunnar Beutner <gbeutner@serenityos.org>
  * Copyright (c) 2018-2023, Andreas Kling <andreas@ladybird.org>
+ * Copyright (c) 2021, Gunnar Beutner <gbeutner@serenityos.org>
  * Copyright (c) 2025, Andrew Kaster <andrew@ladybird.org>
+ * Copyright (c) 2027-present, the Ladybird developers.
  *
- * Redistribution and use in source and binary forms, with or without
- * modification, are permitted provided that the following conditions
- * are met:
- * 1. Redistributions of source code must retain the above copyright
- *    notice, this list of conditions and the following disclaimer.
- * 2. Redistributions in binary form must reproduce the above copyright
- *    notice, this list of conditions and the following disclaimer in the
- *    documentation and/or other materials provided with the distribution.
- *
- * THIS SOFTWARE IS PROVIDED BY APPLE INC. AND ITS CONTRIBUTORS ``AS IS''
- * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
- * THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
- * PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL APPLE INC. OR ITS CONTRIBUTORS
- * BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
- * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
- * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
- * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
- * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
- * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
- * THE POSSIBILITY OF SUCH DAMAGE.
+ * SPDX-License-Identifier: BSD-2-Clause
  */
 
 #pragma once
@@ -38,7 +19,7 @@
 #include <AK/Types.h>
 #include <AK/kmalloc.h>
 
-// BlockRuntime methods for Objective-C block closure support.
+// The runtime of Objective-C blocks.
 extern "C" void* _Block_copy(void const*);
 extern "C" void _Block_release(void const*);
 
@@ -56,11 +37,47 @@ namespace AK {
 
 namespace Detail {
 
-#ifdef AK_HAS_OBJC_ARC
-inline constexpr bool HaveObjcArc = true;
+// An Objective-C block as an object like any other callable. It owns a copy of the block, as the block itself may be on
+// the stack of whoever made it.
+template<typename Block>
+class OwnedBlock {
+    AK_MAKE_NONCOPYABLE(OwnedBlock);
+
+public:
+#if defined(AK_HAS_OBJC_ARC)
+    explicit OwnedBlock(Block block)
+        : m_block(block)
+    {
+    }
+
+    ~OwnedBlock() = default;
 #else
-inline constexpr bool HaveObjcArc = false;
+    explicit OwnedBlock(Block block)
+        : m_block(reinterpret_cast<Block>(_Block_copy(block)))
+    {
+    }
+
+    ~OwnedBlock()
+    {
+        if (m_block)
+            _Block_release(m_block);
+    }
 #endif
+
+    OwnedBlock(OwnedBlock&& other)
+        : m_block(exchange(other.m_block, nullptr))
+    {
+    }
+
+    template<typename... Args>
+    decltype(auto) operator()(Args&&... args)
+    {
+        return m_block(forward<Args>(args)...);
+    }
+
+private:
+    Block m_block;
+};
 
 }
 
@@ -74,6 +91,7 @@ inline constexpr bool IsFunctionPointer = (IsPointer<F> && IsFunction<RemovePoin
 template<typename F>
 inline constexpr bool IsFunctionObject = (!IsFunctionPointer<F> && IsRvalueReference<F&&>);
 
+// Owns something that can be called, and hides its type. Small callables are stored in place, larger ones on the heap.
 template<typename Out, typename... In>
 class Function<Out(In...)> {
     AK_MAKE_NONCOPYABLE(Function);
@@ -84,76 +102,60 @@ public:
     using FunctionType = Out(In...);
     using ReturnType = Out;
 
-    constexpr static auto AccommodateExcessiveAlignmentRequirements = true;
-    constexpr static size_t ExcessiveAlignmentThreshold = 16;
-
     Function() = default;
+
     Function(nullptr_t)
     {
-    }
-
-    ~Function()
-    {
-        clear(false);
     }
 
     template<typename CallableType>
     Function(CallableType&& callable)
     requires((IsFunctionObject<CallableType> && IsCallableWithArguments<CallableType, Out, In...> && !IsSame<RemoveCVReference<CallableType>, Function>))
     {
-        init_with_callable(forward<CallableType>(callable));
+        store(forward<CallableType>(callable));
     }
 
-    template<typename FunctionType>
-    Function(FunctionType f)
-    requires((IsFunctionPointer<FunctionType> && IsCallableWithArguments<RemovePointer<FunctionType>, Out, In...> && !IsSame<RemoveCVReference<FunctionType>, Function>))
+    template<typename PointerType>
+    Function(PointerType pointer)
+    requires((IsFunctionPointer<PointerType> && IsCallableWithArguments<RemovePointer<PointerType>, Out, In...> && !IsSame<RemoveCVReference<PointerType>, Function>))
     {
-        init_with_callable(move(f));
+        store_pointer(pointer);
     }
 
     template<typename BlockType>
-    Function(BlockType b)
+    Function(BlockType block)
     requires((IsBlockClosure<BlockType> && IsCallableWithArguments<BlockType, Out, In...>))
     {
-        init_with_callable(move(b));
+        store(Detail::OwnedBlock<BlockType> { block });
     }
 
     Function(Function&& other)
     {
-        move_from(move(other));
+        take_from(other);
     }
 
-    // Note: Despite this method being const, a mutable lambda _may_ modify its own captures.
-    Out operator()(In... in) const
+    ~Function()
     {
-        auto* wrapper = callable_wrapper();
-        VERIFY(wrapper);
-        ++m_call_nesting_level;
-        ScopeGuard guard([this] {
-            if (--m_call_nesting_level == 0 && m_deferred_clear)
-                const_cast<Function*>(this)->clear(false);
-        });
-        return wrapper->call(forward<In>(in)...);
+        // NB: A callable that destroys the function it is in would go on without what it captured.
+        VERIFY(m_running_call_count == 0);
+        destroy_callable();
     }
-
-    explicit operator bool() const { return !!callable_wrapper(); }
 
     template<typename CallableType>
     Function& operator=(CallableType&& callable)
     requires((IsFunctionObject<CallableType> && IsCallableWithArguments<CallableType, Out, In...>))
     {
         clear();
-        init_with_callable(forward<CallableType>(callable));
+        store(forward<CallableType>(callable));
         return *this;
     }
 
-    template<typename FunctionType>
-    Function& operator=(FunctionType f)
-    requires((IsFunctionPointer<FunctionType> && IsCallableWithArguments<RemovePointer<FunctionType>, Out, In...>))
+    template<typename PointerType>
+    Function& operator=(PointerType pointer)
+    requires((IsFunctionPointer<PointerType> && IsCallableWithArguments<RemovePointer<PointerType>, Out, In...>))
     {
         clear();
-        if (f)
-            init_with_callable(move(f));
+        store_pointer(pointer);
         return *this;
     }
 
@@ -162,7 +164,7 @@ public:
     requires((IsBlockClosure<BlockType> && IsCallableWithArguments<BlockType, Out, In...>))
     {
         clear();
-        init_with_callable(static_cast<RemoveCVReference<BlockType>>(block));
+        store(Detail::OwnedBlock<RemoveCVReference<BlockType>> { block });
         return *this;
     }
 
@@ -176,179 +178,127 @@ public:
     {
         if (this != &other) {
             clear();
-            move_from(move(other));
+            take_from(other);
         }
         return *this;
     }
 
+    explicit operator bool() const { return m_operations != nullptr; }
+
+    // NB: This is const, and a callable may change what it captured nevertheless.
+    Out operator()(In... in) const
+    {
+        VERIFY(m_operations);
+        ++m_running_call_count;
+        ScopeGuard end_call = [this] {
+            if (--m_running_call_count == 0 && m_should_clear_after_calls)
+                const_cast<Function&>(*this).destroy_callable();
+        };
+        return m_operations->call(const_cast<u8*>(m_storage), forward<In>(in)...);
+    }
+
 private:
-    class CallableWrapperBase {
+    // What there is to do with a callable, for whoever does not know its type. All of them take the storage it is in.
+    struct Operations {
+        Out (*call)(void* storage, In...);
+        // Leaves nothing that is to be destroyed in the storage that it moves the callable from.
+        void (*move_to)(void* storage, void* other_storage);
+        void (*destroy)(void* storage);
+    };
+
+    template<typename Callable>
+    struct HeapCallable {
         AK_ALLOC_WITH_KMALLOC_PARTITION(HeapPartition::Callable);
 
     public:
-        virtual ~CallableWrapperBase() = default;
-        // Note: This is not const to allow storing mutable lambdas.
-        virtual Out call(In...) = 0;
-        virtual void init_and_swap(u8*, size_t) = 0;
+        Callable callable;
+    };
+
+    static constexpr size_t storage_alignment = alignof(void*);
+    // This is enough for most of the lambdas that there are.
+    static constexpr size_t storage_size = 3 * sizeof(void*);
+
+    template<typename Callable>
+    static constexpr bool fits_in_storage = sizeof(Callable) <= storage_size && alignof(Callable) <= storage_alignment;
+
+    template<typename Callable>
+    static constexpr Operations operations_in_storage {
+        .call = [](void* storage, In... in) -> Out {
+            return (*static_cast<Callable*>(storage))(forward<In>(in)...);
+        },
+        .move_to = [](void* storage, void* other_storage) {
+            auto& callable = *static_cast<Callable*>(storage);
+            new (other_storage) Callable(move(callable));
+            callable.~Callable();
+        },
+        .destroy = [](void* storage) {
+            static_cast<Callable*>(storage)->~Callable();
+        },
+    };
+
+    template<typename Callable>
+    static constexpr Operations operations_on_heap {
+        .call = [](void* storage, In... in) -> Out {
+            return (*static_cast<HeapCallable<Callable>**>(storage))->callable(forward<In>(in)...);
+        },
+        .move_to = [](void* storage, void* other_storage) {
+            new (other_storage) HeapCallable<Callable>*(*static_cast<HeapCallable<Callable>**>(storage));
+        },
+        .destroy = [](void* storage) {
+            delete *static_cast<HeapCallable<Callable>**>(storage);
+        },
     };
 
     template<typename CallableType>
-    class CallableWrapper final : public CallableWrapperBase {
-        AK_MAKE_NONMOVABLE(CallableWrapper);
-        AK_MAKE_NONCOPYABLE(CallableWrapper);
-
-    public:
-        explicit CallableWrapper(CallableType&& callable)
-            : m_callable(move(callable))
-        {
-        }
-
-        Out call(In... in) final override
-        {
-            return m_callable(forward<In>(in)...);
-        }
-
-        virtual ~CallableWrapper() final override
-        {
-            if constexpr (IsBlockClosure<CallableType>) {
-                if constexpr (Detail::HaveObjcArc)
-                    m_callable = nullptr;
-                else
-                    _Block_release(m_callable);
-            }
-        }
-
-        // NOLINTNEXTLINE(readability-non-const-parameter) False positive; destination is used in a placement new expression
-        void init_and_swap(u8* destination, size_t size) final override
-        {
-            VERIFY(size >= sizeof(CallableWrapper));
-            new (destination) CallableWrapper { move(m_callable) };
-        }
-
-    private:
-        CallableType m_callable;
-    };
-
-    enum class FunctionKind {
-        NullPointer,
-        Inline,
-        Outline,
-        Block,
-    };
-
-    CallableWrapperBase* callable_wrapper() const
+    void store(CallableType&& callable)
     {
-        switch (m_kind) {
-        case FunctionKind::NullPointer:
-            return nullptr;
-        case FunctionKind::Inline:
-        case FunctionKind::Block:
-            return bit_cast<CallableWrapperBase*>(&m_storage);
-        case FunctionKind::Outline:
-            return *bit_cast<CallableWrapperBase**>(&m_storage);
-        default:
-            VERIFY_NOT_REACHED();
-        }
-    }
-
-    void clear(bool may_defer = true)
-    {
-        bool called_from_inside_function = m_call_nesting_level > 0;
-        // NOTE: This VERIFY could fail because a Function is destroyed from within itself.
-        VERIFY(may_defer || !called_from_inside_function);
-        if (called_from_inside_function && may_defer) {
-            m_deferred_clear = true;
-            return;
-        }
-        m_deferred_clear = false;
-        auto* wrapper = callable_wrapper();
-        switch (m_kind) {
-        case FunctionKind::Inline:
-            VERIFY(wrapper);
-            wrapper->~CallableWrapperBase();
-            break;
-        case FunctionKind::Outline:
-            VERIFY(wrapper);
-            delete wrapper;
-            break;
-        case FunctionKind::Block:
-            VERIFY(wrapper);
-            wrapper->~CallableWrapperBase();
-            break;
-        case FunctionKind::NullPointer:
-            break;
-        }
-        m_kind = FunctionKind::NullPointer;
-    }
-
-    template<typename Callable>
-    void init_with_callable(Callable&& callable)
-    {
-        if constexpr (alignof(Callable) > ExcessiveAlignmentThreshold && !AccommodateExcessiveAlignmentRequirements) {
-            static_assert(
-                alignof(Callable) <= ExcessiveAlignmentThreshold,
-                "This callable object has a very large alignment requirement, "
-                "check your capture list if it is a lambda expression, "
-                "and make sure your callable object is not excessively aligned.");
-        }
-        VERIFY(m_call_nesting_level == 0);
-        using WrapperType = CallableWrapper<Callable>;
-        if constexpr (alignof(Callable) > inline_alignment || sizeof(WrapperType) > inline_capacity) {
-            void* storage;
-            if constexpr (alignof(WrapperType) > __STDCPP_DEFAULT_NEW_ALIGNMENT__)
-                storage = WrapperType::operator new(sizeof(WrapperType), std::align_val_t { alignof(WrapperType) });
-            else
-                storage = WrapperType::operator new(sizeof(WrapperType));
-            *bit_cast<CallableWrapperBase**>(&m_storage) = new (storage) WrapperType(forward<Callable>(callable));
-            m_kind = FunctionKind::Outline;
+        // NB: The callable that this replaces would still be in use.
+        VERIFY(m_running_call_count == 0);
+        using Callable = RemoveCVReference<CallableType>;
+        if constexpr (fits_in_storage<Callable>) {
+            new (m_storage) Callable(forward<CallableType>(callable));
+            m_operations = &operations_in_storage<Callable>;
         } else {
-            static_assert(sizeof(WrapperType) <= inline_capacity);
-            if constexpr (IsBlockClosure<Callable>) {
-                if constexpr (Detail::HaveObjcArc) {
-                    new (m_storage) WrapperType(forward<Callable>(callable));
-                } else {
-                    new (m_storage) WrapperType(reinterpret_cast<Callable>(_Block_copy(callable)));
-                }
-                m_kind = FunctionKind::Block;
-            } else {
-                new (m_storage) WrapperType(forward<Callable>(callable));
-                m_kind = FunctionKind::Inline;
-            }
+            new (m_storage) HeapCallable<Callable>*(new HeapCallable<Callable> { forward<CallableType>(callable) });
+            m_operations = &operations_on_heap<Callable>;
         }
     }
 
-    void move_from(Function&& other)
+    template<typename PointerType>
+    void store_pointer(PointerType pointer)
     {
-        VERIFY(m_call_nesting_level == 0 && other.m_call_nesting_level == 0);
-        auto* other_wrapper = other.callable_wrapper();
-        switch (other.m_kind) {
-        case FunctionKind::NullPointer:
-            break;
-        case FunctionKind::Inline:
-        case FunctionKind::Block:
-            other_wrapper->init_and_swap(m_storage, inline_capacity);
-            other_wrapper->~CallableWrapperBase();
-            m_kind = other.m_kind;
-            break;
-        case FunctionKind::Outline:
-            *bit_cast<CallableWrapperBase**>(&m_storage) = other_wrapper;
-            m_kind = FunctionKind::Outline;
-            break;
-        default:
-            VERIFY_NOT_REACHED();
-        }
-        other.m_kind = FunctionKind::NullPointer;
+        if (pointer)
+            store(move(pointer));
     }
 
-    FunctionKind m_kind { FunctionKind::NullPointer };
-    bool m_deferred_clear { false };
-    mutable Atomic<u16> m_call_nesting_level { 0 };
+    void take_from(Function& other)
+    {
+        VERIFY(m_running_call_count == 0 && other.m_running_call_count == 0);
+        m_operations = exchange(other.m_operations, nullptr);
+        if (m_operations)
+            m_operations->move_to(other.m_storage, m_storage);
+    }
 
-    static constexpr size_t inline_alignment = max(alignof(CallableWrapperBase), alignof(CallableWrapperBase*));
-    // Empirically determined to fit most lambdas and functions.
-    static constexpr size_t inline_capacity = 4 * sizeof(void*);
+    // A callable that clears the function it is in stays until it has returned.
+    void clear()
+    {
+        if (m_running_call_count > 0)
+            m_should_clear_after_calls = true;
+        else
+            destroy_callable();
+    }
 
-    alignas(inline_alignment) u8 m_storage[inline_capacity];
+    void destroy_callable()
+    {
+        m_should_clear_after_calls = false;
+        if (auto const* operations = exchange(m_operations, nullptr))
+            operations->destroy(m_storage);
+    }
+
+    Operations const* m_operations { nullptr };
+    alignas(storage_alignment) u8 m_storage[storage_size];
+    mutable Atomic<u16> m_running_call_count { 0 };
+    bool m_should_clear_after_calls { false };
 };
 
 }
