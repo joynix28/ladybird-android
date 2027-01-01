@@ -33,6 +33,10 @@ internal object NativeEngine {
     @JvmStatic
     external fun setSurface(surface: Surface?)
 
+    /** The same for the surface of the small window in which a video goes on. */
+    @JvmStatic
+    external fun setPictureInPictureSurface(surface: Surface?)
+
     @JvmStatic
     external fun touch(
         viewId: Long,

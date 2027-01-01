@@ -17,6 +17,7 @@
 namespace AndroidUI {
 
 class HubConnection;
+class PageSurface;
 
 // The application's side of a tab. Its view lives in the Hub. This holds the frames that the Compositor presents for it,
 // and turns what the application asks for into what the Hub takes.
@@ -27,7 +28,7 @@ class Tab {
 public:
     AK_ALLOC_WITH_KMALLOC;
 
-    Tab(HubConnection&, u64 view_id, Hub::ViewState);
+    Tab(HubConnection&, u64 view_id, Hub::ViewState, PageSurface&);
     ~Tab();
 
     u64 view_id() const { return m_view_id; }
@@ -69,6 +70,7 @@ private:
     void enqueue(Web::MouseEvent);
 
     HubConnection& m_hub;
+    PageSurface& m_surface;
     u64 m_view_id { 0 };
     Hub::ViewState m_state;
     WebView::PageBackingStores m_backing_stores;

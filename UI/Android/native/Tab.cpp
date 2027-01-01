@@ -40,8 +40,9 @@ static StringView name_of(Web::HTML::InputMode mode)
     VERIFY_NOT_REACHED();
 }
 
-Tab::Tab(HubConnection& hub, u64 view_id, Hub::ViewState state)
+Tab::Tab(HubConnection& hub, u64 view_id, Hub::ViewState state, PageSurface& surface)
     : m_hub(hub)
+    , m_surface(surface)
     , m_view_id(view_id)
     , m_state(move(state))
 {
@@ -154,7 +155,7 @@ void Tab::show_current_frame()
     auto bitmap = frame->shared_image_buffer->bitmap_if_present();
     if (!bitmap)
         return;
-    if (PageSurface::the().show(*bitmap, frame->size))
+    if (m_surface.show(*bitmap, frame->size))
         JavaApplication::did_show_frame(m_view_id);
 }
 

@@ -24,6 +24,7 @@ import io.github.joynix28.browser.ui.PULL_DISTANCE
 fun Page(
     browser: Browser,
     tab: Tab?,
+    isOnTop: Boolean,
     onPull: (Float) -> Unit,
     onEdgesRead: (PageEdges) -> Unit,
     modifier: Modifier = Modifier,
@@ -79,6 +80,7 @@ fun Page(
         onDispose { pageView.listener = null }
     }
 
+    LaunchedEffect(view, isOnTop) { if (!isOnTop) view?.putKeyboardAway() }
     val shownFrameOf by browser.engine.shownFrameOf.collectAsStateWithLifecycle()
     LaunchedEffect(view, shownFrameOf, tab?.url) { view?.onPageChanged() }
     LaunchedEffect(view) {

@@ -20,7 +20,7 @@ autre personne ou une autre IA puisse reprendre à tout moment.
 | Voir la sécurité et le certificat d'un site | écrit : cadenas, puis « Certificat » (`ui/CertificateScreen.kt`, `pages/SiteCertificate.kt`) |
 | Aucun DRM | à faire, après le décodage des vidéos par `MediaCodec` |
 | WebGL absent | ANGLE est construit pour Android depuis cet envoi, à voir dans la bêta 12 |
-| Image dans l'image, son et vidéo en arrière-plan, directs | à faire juste après la bêta 12 |
+| Image dans l'image, son et vidéo en arrière-plan, directs | image dans l'image écrite (`media/PictureInPicture*.kt`, `HubConnection::pip_open`), pour la bêta 13 ; le son en arrière-plan passe par `media/PlaybackService.kt` |
 
 - Il veut aussi **tout ce que Chrome, Edge, Firefox et Safari savent faire, refait à notre façon**. La liste est dans
   [Features.md](Features.md) : 1009 fonctions et l'état de chacune. Elle est à tenir à jour à chaque bêta
@@ -77,9 +77,9 @@ autre personne ou une autre IA puisse reprendre à tout moment.
 1. **Bêta 12** : nouvelle apparence, défilement, mode ordinateur, bac à sable, WebGL, studio, centre de protection, didacticiel,
    moteurs de recherche, certificat. L'envoyer au propriétaire en APK, avec le lien prérempli de la pré-version, et lui dire ce
    qui manque encore.
-2. Moteur : servir les fichiers du bac à sable depuis un fil du Hub au lieu d'un programme de plus par page, appels vidéo dans le
-   bac à sable, WebGL dans l'émulateur, mise en veille des onglets avec leur historique (`view_keep_state_for_discarding`),
-   redémarrage du moteur s'il s'arrête.
+2. **Bêta 13** : un seul programme pour ouvrir les fichiers du bac à sable, onglets en veille avec leur historique, bouton pour
+   redémarrer le moteur, image dans l'image. À vérifier dans le journal du téléphone virtuel : plus de « Trimming phantom
+   processes », et au plus une vingtaine de programmes. WebGL reste à voir dans l'émulateur.
 3. Dossiers de favoris et sites épinglés à l'accueil, applications web
    installables, mots de passe et clés d'accès, image dans l'image, son et vidéo en arrière-plan, directs. Le moteur sait déjà
    demander une petite fenêtre (`pip_open`).

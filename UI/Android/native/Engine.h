@@ -9,12 +9,14 @@
 #include <AK/ByteString.h>
 #include <AK/Error.h>
 #include <AK/Function.h>
+#include <AK/HashMap.h>
 #include <AK/JsonObject.h>
 #include <AK/NeverDestroyed.h>
 #include <AK/Noncopyable.h>
 #include <AK/RefPtr.h>
 #include <LibCore/AnonymousBuffer.h>
 #include <LibCore/EventLoop.h>
+#include <LibWebView/SessionHistory.h>
 #include <UI/Android/native/HubConnection.h>
 
 namespace AndroidUI {
@@ -38,6 +40,7 @@ public:
 
     void execute(StringView command_json);
     Tab* find_tab(u64 view_id);
+    Tab* picture_in_picture() { return m_hub ? m_hub->picture_in_picture() : nullptr; }
     Tab* shown_tab() { return m_shown_view_id.has_value() ? find_tab(*m_shown_view_id) : nullptr; }
 
 private:
@@ -45,8 +48,10 @@ private:
 
     Engine() = default;
 
-    ErrorOr<void> run(JsonObject const& configuration);
-    ErrorOr<Hub::InitialState> start_hub(JsonObject const& configuration);
+    ErrorOr<void> run();
+    ErrorOr<Hub::InitialState> start_hub();
+    ErrorOr<void> launch();
+    void restart();
 
     void execute(StringView name, JsonObject const& command);
     bool execute_for_tab(StringView name, Tab&, JsonObject const& command);
@@ -58,7 +63,10 @@ private:
     RefPtr<Core::WeakEventLoopReference> m_event_loop;
     Mutex m_event_loop_mutex;
 
+    JsonObject m_configuration;
     RefPtr<HubConnection> m_hub;
+    // The pages that tabs without a view had, by the IDs that the application knows the tabs by.
+    HashMap<u64, WebView::SessionHistorySnapshot> m_histories_of_sleeping_tabs;
     Hub::UIInfo m_ui_info;
     Core::AnonymousBuffer m_light_theme;
     Core::AnonymousBuffer m_dark_theme;

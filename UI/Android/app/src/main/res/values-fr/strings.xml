@@ -416,6 +416,11 @@
     <string name="updates_all">Toutes les versions</string>
     <string name="updates_all_text">Ce que chacune a apporté</string>
     <string name="updates_signature">Android n’accepte qu’une version signée avec la même clé que celle-ci.</string>
+    <string name="engine_stopped_title">Le moteur s’est arrêté</string>
+    <string name="engine_stopped_text">Le système a peut-être eu besoin de mémoire. Les onglets sont toujours là.</string>
+    <string name="engine_restart">Le redémarrer</string>
+    <string name="menu_picture_in_picture">Petite fenêtre</string>
+    <string name="menu_fullscreen">Plein écran</string>
     <string name="certificate">Certificat</string>
     <string name="certificate_text">Qui garantit ce site, jusqu’à quand, et comment la connexion est chiffrée</string>
     <string name="certificate_valid">Certificat valide</string>

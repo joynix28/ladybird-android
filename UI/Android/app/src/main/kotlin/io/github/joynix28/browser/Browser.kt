@@ -25,6 +25,7 @@ import io.github.joynix28.browser.engine.Question
 import io.github.joynix28.browser.engine.jsonArrayOf
 import io.github.joynix28.browser.location.LocationSource
 import io.github.joynix28.browser.media.MediaPlayback
+import io.github.joynix28.browser.media.PictureInPicture
 import io.github.joynix28.browser.notifications.Notifier
 import io.github.joynix28.browser.notifications.WebNotifications
 import io.github.joynix28.browser.pages.SearchEngineIcons
@@ -86,6 +87,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
     val location = LocationSource(context, engine.commands)
     val clipboard = BrowserClipboard(context, engine.commands)
     val mediaPlayback = MediaPlayback(context, engine.commands)
+    val pictureInPicture = PictureInPicture(context, engine)
     val questions = Questions(::answerWithoutUser)
     private val localFiles = LocalFiles(context, File(context.filesDir, "opened"))
     private val webNotifications = WebNotifications(context, notifier, engine.commands)
@@ -116,6 +118,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
                 location.handle(event)
                 clipboard.handle(event)
                 mediaPlayback.handle(event)
+                pictureInPicture.handle(event)
                 webNotifications.handle(event)
                 record(event)
             }

@@ -1,6 +1,5 @@
 package io.github.joynix28.browser.ui
 
-import android.view.inputmethod.InputMethodManager
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -19,7 +18,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.IntOffset
@@ -281,11 +279,6 @@ private fun PageWithSheets(browser: Browser, settings: BrowserSettings, tab: Tab
         }
     }
 
-    val view = LocalView.current
-    LaunchedEffect(isOnTop) {
-        // The keyboard is for the page, and must not cover what comes over it.
-        if (!isOnTop) view.context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
-    }
     LocalNetworkRequest(browser, tab)
     BrowserScreen(browser, settings, actions.isFinding && isOnTop, isOnTop, onEndFind = { actions.isFinding = false }, actions)
     if (!isOnTop) return

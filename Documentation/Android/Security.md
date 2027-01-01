@@ -9,6 +9,7 @@ Un navigateur exécute du code écrit par des inconnus. Ce document dit ce qui p
 |---|---|
 | Chaque site est affiché par un processus à part ; le réseau, les images et le dessin ont les leurs | moteur, `Services/Hub` |
 | Ces processus sont dans un bac à sable : ils ne voient pas les fichiers du navigateur et n'ont droit qu'à peu d'appels au système | `Libraries/LibSandbox` |
+| Un programme à part, lui aussi limité à peu d'appels, ouvre pour eux les seuls fichiers de leur liste. Chacun donne la sienne avant de s'enfermer, et ne peut plus la changer ensuite | `Libraries/LibSandbox/FileBroker.cpp` |
 | Les pubs, les traqueurs et les sites connus pour être dangereux sont bloqués par le moteur | `settings/FilterLists.kt`, moteur |
 | Le centre de protection coupe au choix le JavaScript, les pages non chiffrées, WebRTC, WebSocket, ce qui vient d'autres sites et les cookies, pour tous les sites ou pour un seul | `settings/Protection.kt`, `settings/FilterLists.kt` |
 | Les cookies des autres sites sont gardés à part pour chaque site visité, ou refusés | `Libraries/LibWebView/CookieJar.cpp` |

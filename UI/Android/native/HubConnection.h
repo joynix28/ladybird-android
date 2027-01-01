@@ -33,6 +33,8 @@ public:
 
     Tab* find_tab(u64 view_id);
     Tab& add_tab(u64 view_id, Hub::ViewState);
+    // The view with the video that goes on in a small window of its own, if there is one.
+    Tab* picture_in_picture();
     void remove_tab(u64 view_id);
 
     // The application answers a question that it was asked. Not every question is still waiting: the page that asked it
@@ -52,6 +54,7 @@ private:
     void send_view_event(StringView event, u64 view_id, JsonObject details = {});
 
     HashMap<u64, NonnullOwnPtr<Tab>> m_tabs;
+    Optional<u64> m_picture_in_picture_view_id;
     HashMap<u64, Function<void(JsonObject const&)>> m_questions;
     u64 m_next_question_id { 1 };
     bool m_did_initialize { false };

@@ -5,6 +5,10 @@
         <item name="android:windowLayoutInDisplayCutoutMode">always</item>
     </style>
 
+    <style name="Theme.Browser.PictureInPicture">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+
     <style name="Theme.Browser.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/window_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>

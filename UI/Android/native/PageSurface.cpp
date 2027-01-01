@@ -17,6 +17,12 @@ PageSurface& PageSurface::the()
     return *surface;
 }
 
+PageSurface& PageSurface::of_picture_in_picture()
+{
+    static NeverDestroyed<PageSurface> surface;
+    return *surface;
+}
+
 void PageSurface::set_window(ANativeWindow* window)
 {
     MutexLocker locker(m_mutex);

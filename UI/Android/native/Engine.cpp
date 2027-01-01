@@ -122,7 +122,8 @@ void Engine::start(ByteString configuration_json)
             report_failure_to_start("The configuration is not valid"sv);
             return 1;
         }
-        if (auto result = run(configuration.value().as_object()); result.is_error()) {
+        m_configuration = configuration.release_value().as_object();
+        if (auto result = run(); result.is_error()) {
             report_failure_to_start(MUST(String::formatted("{}", result.error())));
             return 1;
         }
@@ -159,6 +160,7 @@ void Engine::update_ui_info(JsonObject const& configuration)
     };
     m_ui_info.microphone_authorization = authorization("hasMicrophonePermission"sv);
     m_ui_info.camera_authorization = authorization("hasCameraPermission"sv);
+    m_ui_info.supports_picture_in_picture = true;
     m_ui_info.has_location_source = true;
     m_ui_info.location_authorization = Core::GeolocationAuthorization::Unknown;
     m_ui_info.supports_private_browsing_windows = true;
@@ -166,12 +168,12 @@ void Engine::update_ui_info(JsonObject const& configuration)
     m_ui_info.reports_scroll_momentum = false;
 }
 
-ErrorOr<Hub::InitialState> Engine::start_hub(JsonObject const& configuration)
+ErrorOr<Hub::InitialState> Engine::start_hub()
 {
-    auto library_directory = text(configuration, "libraryDirectory"sv).to_byte_string();
+    auto library_directory = text(m_configuration, "libraryDirectory"sv).to_byte_string();
     auto encoded_ui_info = TRY(IPC::encode_to_bytes(m_ui_info));
 
-    auto arguments = byte_strings(configuration, "arguments"sv);
+    auto arguments = byte_strings(m_configuration, "arguments"sv);
     arguments.append(ByteString::formatted("--ui-info={}", encode_hex(encoded_ui_info)));
     arguments.append(ByteString::formatted("--ui-pid={}", Core::System::getpid()));
 
@@ -197,23 +199,10 @@ ErrorOr<Hub::InitialState> Engine::start_hub(JsonObject const& configuration)
     return state.release_value();
 }
 
-ErrorOr<void> Engine::run(JsonObject const& configuration)
+// Starts the Hub, and tells the application of it.
+ErrorOr<void> Engine::launch()
 {
-    if (auto result = forward_output_to_log(); result.is_error())
-        dbgln("Unable to add the output of the engine to the log: {}", result.error());
-
-    auto& event_loop = Core::EventLoop::initialize_for_current_thread();
-    WebView::platform_init(text(configuration, "libraryDirectory"sv).to_byte_string());
-    update_ui_info(configuration);
-
-    m_light_theme = TRY(Gfx::load_system_theme(LexicalPath::join(WebView::s_ladybird_resource_root, "themes/Default.ini"sv).string()));
-    m_dark_theme = TRY(Gfx::load_system_theme(LexicalPath::join(WebView::s_ladybird_resource_root, "themes/Dark.ini"sv).string()));
-
-    auto state = TRY(start_hub(configuration));
-    {
-        MutexLocker locker(m_event_loop_mutex);
-        m_event_loop = Core::EventLoop::current_weak();
-    }
+    auto state = TRY(start_hub());
     m_hub->async_ui_did_start();
 
     JsonObject event;
@@ -223,6 +212,36 @@ ErrorOr<void> Engine::run(JsonObject const& configuration)
     event.set("isSandboxDisabled"sv, state.sandbox_is_disabled);
     event.set("paintsWithGpu"sv, state.gpu_painting_enabled);
     JavaApplication::send(event);
+    return {};
+}
+
+void Engine::restart()
+{
+    if (m_hub && m_hub->is_open())
+        return;
+    m_shown_view_id.clear();
+    m_hub = nullptr;
+    if (auto result = launch(); result.is_error())
+        report_failure_to_start(MUST(String::formatted("{}", result.error())));
+}
+
+ErrorOr<void> Engine::run()
+{
+    if (auto result = forward_output_to_log(); result.is_error())
+        dbgln("Unable to add the output of the engine to the log: {}", result.error());
+
+    auto& event_loop = Core::EventLoop::initialize_for_current_thread();
+    WebView::platform_init(text(m_configuration, "libraryDirectory"sv).to_byte_string());
+    update_ui_info(m_configuration);
+
+    m_light_theme = TRY(Gfx::load_system_theme(LexicalPath::join(WebView::s_ladybird_resource_root, "themes/Default.ini"sv).string()));
+    m_dark_theme = TRY(Gfx::load_system_theme(LexicalPath::join(WebView::s_ladybird_resource_root, "themes/Dark.ini"sv).string()));
+
+    {
+        MutexLocker locker(m_event_loop_mutex);
+        m_event_loop = Core::EventLoop::current_weak();
+    }
+    TRY(launch());
 
     event_loop.exec();
     return {};
@@ -235,15 +254,17 @@ Tab* Engine::find_tab(u64 view_id)
 
 void Engine::execute(StringView command_json)
 {
-    if (!m_hub || !m_hub->is_open())
-        return;
     auto command = JsonValue::from_string(command_json);
     if (command.is_error() || !command.value().is_object()) {
         warnln("The application sent a command that is not valid");
         return;
     }
     auto const& object = command.value().as_object();
-    execute(text(object, "command"sv), object);
+    auto name = text(object, "command"sv);
+    if (name == "restart"sv)
+        return restart();
+    if (m_hub && m_hub->is_open())
+        execute(name, object);
 }
 
 void Engine::open_tab(JsonObject const& command)
@@ -281,6 +302,10 @@ void Engine::open_tab(JsonObject const& command)
     if (view_id == 0)
         return;
 
+    auto history = m_histories_of_sleeping_tabs.take(command.get_u64("request"sv).value_or(0));
+    auto was_restored = history.has_value() && m_hub->view_restore_session_history_from_snapshot(view_id, history.release_value());
+    if (was_restored && !command.get_bool("isNewAddress"sv).value_or(false))
+        return;
     if (auto navigation = command.get_string("navigation"sv); navigation.has_value())
         m_hub->async_view_load_held_navigation(view_id, Utf16String::from_utf8(*navigation));
     else if (auto url = command.get_string("url"sv); url.has_value())
@@ -320,6 +345,10 @@ void Engine::execute(StringView name, JsonObject const& command)
     if (name == "updateEnvironment"sv) {
         update_ui_info(command);
         m_hub->async_ui_info_changed(m_ui_info);
+        return;
+    }
+    if (name == "forgetTab"sv) {
+        m_histories_of_sleeping_tabs.remove(command.get_u64("tab"sv).value_or(0));
         return;
     }
     if (name == "setUserAgent"sv) {
@@ -418,6 +447,24 @@ bool Engine::execute_for_download(StringView name, JsonObject const& command)
     return true;
 }
 
+// A picture that is only ever shown small takes a quarter of the time to write and to read this way.
+static ErrorOr<NonnullRefPtr<Gfx::Bitmap>> at_half_size(Gfx::Bitmap const& bitmap)
+{
+    auto result = TRY(Gfx::Bitmap::create(bitmap.format(), bitmap.alpha_type(), { bitmap.width() / 2, bitmap.height() / 2 }));
+    for (int y = 0; y < result->height(); ++y) {
+        auto const* above = reinterpret_cast<u8 const*>(bitmap.scanline(2 * y));
+        auto const* below = reinterpret_cast<u8 const*>(bitmap.scanline(2 * y + 1));
+        auto* target = reinterpret_cast<u8*>(result->scanline(y));
+        for (size_t x = 0; x < static_cast<size_t>(result->width()); ++x) {
+            for (size_t channel = 0; channel < 4; ++channel) {
+                auto source = 8 * x + channel;
+                target[4 * x + channel] = static_cast<u8>((above[source] + above[source + 4] + below[source] + below[source + 4] + 2) / 4);
+            }
+        }
+    }
+    return result;
+}
+
 bool Engine::execute_for_tab(StringView name, Tab& tab, JsonObject const& command)
 {
     auto view_id = tab.view_id();
@@ -444,6 +491,26 @@ bool Engine::execute_for_tab(StringView name, Tab& tab, JsonObject const& comman
         hub.async_view_set_system_visibility_state(view_id, Web::HTML::VisibilityState::Hidden);
         if (m_shown_view_id == view_id)
             m_shown_view_id.clear();
+    } else if (name == "pictureInPictureResized"sv) {
+        auto size = viewport_size(command);
+        auto pixel_ratio = device_pixel_ratio(command);
+        hub.async_view_set_viewport(view_id, size, pixel_ratio);
+        hub.async_view_set_display_metadata(view_id, {}, command.get_double_with_precision_loss("framesPerSecond"sv).value_or(60), {});
+        hub.async_view_set_system_visibility_state(view_id, Web::HTML::VisibilityState::Visible);
+        hub.async_pip_did_resize(view_id, { static_cast<int>(size.width().value() / pixel_ratio), static_cast<int>(size.height().value() / pixel_ratio) });
+        tab.set_shown(true);
+    } else if (name == "pictureInPictureClosed"sv) {
+        // The user closed the window, or went back to the page, where the video goes on.
+        tab.set_shown(false);
+        hub.async_pip_did_close(view_id, command.get_bool("keepsPlaying"sv).value_or(false));
+    } else if (name == "putTabToSleep"sv) {
+        // Its history, with how far its pages were scrolled, waits here until the user comes back to it.
+        if (auto history = hub.view_session_history_snapshot(view_id); history.has_value())
+            m_histories_of_sleeping_tabs.set(command.get_u64("tab"sv).value_or(0), history.release_value());
+        if (m_shown_view_id == view_id)
+            m_shown_view_id.clear();
+        hub.async_destroy_view(view_id);
+        m_hub->remove_tab(view_id);
     } else if (name == "closeTab"sv) {
         if (m_shown_view_id == view_id)
             m_shown_view_id.clear();
@@ -556,7 +623,8 @@ bool Engine::execute_for_tab(StringView name, Tab& tab, JsonObject const& comman
             event.set("event"sv, "snapshotTaken"sv);
             event.set("view"sv, view_id);
             if (!reply.is_error() && reply.value().has_value() && reply.value()->is_valid()) {
-                if (auto png = Gfx::PNGWriter::encode(*reply.value()->bitmap()); !png.is_error()) {
+                auto picture = at_half_size(*reply.value()->bitmap());
+                if (auto png = picture.is_error() ? picture.release_error() : Gfx::PNGWriter::encode(*picture.value()); !png.is_error()) {
                     auto file = Core::File::open(path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate);
                     if (!file.is_error() && !file.value()->write_until_depleted(png.value()).is_error())
                         event.set("path"sv, MUST(String::from_byte_string(path)));

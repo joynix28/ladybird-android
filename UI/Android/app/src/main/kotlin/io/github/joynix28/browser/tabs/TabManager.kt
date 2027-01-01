@@ -148,7 +148,7 @@ class TabManager(
 
     /**
      * Takes their pages from the tabs that the user has not been in for the longest time. They load again once the user
-     * comes back.
+     * comes back, with their history.
      *
      * NB: Android ends the oldest programs that an application started once there are more than 32 of them, and that takes
      *     the whole engine down. Each site that a page shows something of has two, as it is in a sandbox.
@@ -157,7 +157,7 @@ class TabManager(
         val awake = _state.value.tabs.filter { it.viewId != null && it.id != _state.value.selectedId && !it.isBusy }
         for (tab in awake.sortedByDescending(Tab::lastUsed).drop(MAXIMUM_PAGES_IN_BACKGROUND)) {
             update(tab.id) { it.copy(viewId = null, page = it.page.copy(isLoading = false), isFullscreen = false) }
-            tab.viewId?.let(commands::closeTab)
+            tab.viewId?.let { commands.putTabToSleep(it, tab.id) }
         }
     }
 
@@ -197,6 +197,7 @@ class TabManager(
             prefersDark = prefersDark,
             url = tab.url,
             navigation = navigation,
+            isNewAddress = tab.pendingUrl != null,
         )
     }
 
@@ -246,7 +247,7 @@ class TabManager(
         val tab = _state.value.find(id) ?: return
         val wasSelected = _state.value.selectedId == id
         _state.update { it.close(id) }
-        tab.viewId?.let(commands::closeTab)
+        if (tab.viewId != null) commands.closeTab(tab.viewId) else commands.forgetTab(id)
         if (tab.isPrivate) {
             tab.snapshot?.delete()
             if (_state.value.private.isEmpty()) commands.endPrivateSession()

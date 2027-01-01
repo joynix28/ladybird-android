@@ -386,6 +386,13 @@ sealed interface EngineEvent {
 
     data class SnapshotTaken(val viewId: Long, val path: String?) : EngineEvent
 
+    /** A page has its video go on in a small window. The video has a view of its own. */
+    data class PictureInPictureOpened(val viewId: Long, val owner: Long, val width: Int, val height: Int) : EngineEvent
+
+    data class PictureInPictureVideoChanged(val viewId: Long, val width: Int, val height: Int) : EngineEvent
+
+    data class PictureInPictureClosed(val viewId: Long) : EngineEvent
+
     data class Failure(val message: String) : EngineEvent
 
     companion object {
@@ -470,6 +477,11 @@ sealed interface EngineEvent {
                 "positionWatchStopped" -> PositionWatchStopped(json.long("watch") ?: return null)
                 "searchSuggestions" -> SearchSuggestions(json.long("request") ?: return null, json.text("body"))
                 "snapshotTaken" -> SnapshotTaken(viewId, json.text("path"))
+                "pictureInPictureOpened" ->
+                    PictureInPictureOpened(viewId, json.long("owner") ?: return null, json.int("width") ?: 0, json.int("height") ?: 0)
+                "pictureInPictureVideoChanged" ->
+                    PictureInPictureVideoChanged(viewId, json.int("width") ?: 0, json.int("height") ?: 0)
+                "pictureInPictureClosed" -> PictureInPictureClosed(viewId)
                 "error" -> Failure(json.text("message").orEmpty())
                 else -> null
             }

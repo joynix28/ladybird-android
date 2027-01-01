@@ -16,7 +16,8 @@ struct ANativeWindow;
 
 namespace AndroidUI {
 
-// The surface in the page area of the application's window, which shows the frames of one tab.
+// A surface of the application, which shows the frames of one view: that in the page area of its window, or that in the
+// small window in which a video goes on.
 //
 // NB: The system takes the surface away on the thread of the window, and may not get it back while the engine draws into
 //     it. So the thread of the window and that of the engine share this, under its lock.
@@ -26,6 +27,7 @@ class PageSurface {
 
 public:
     static PageSurface& the();
+    static PageSurface& of_picture_in_picture();
 
     // Takes over the reference to the window, if there is one. Without one, nothing is shown.
     void set_window(ANativeWindow*);

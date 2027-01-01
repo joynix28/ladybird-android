@@ -357,4 +357,55 @@ class TabManagerTest {
         tabs.select(first)
         assertEquals(listOf("showTab"), sentNames)
     }
+
+    private val JsonObject.name: String
+        get() = getValue("command").jsonPrimitive.content
+
+    /** Opens a tab and has the engine make its view, which gets a number of its own. */
+    private fun TabManager.openPage(number: Int): Long {
+        val id = open("https://example.com/$number")
+        createRequestedViews(firstView = 1000L + number)
+        return id
+    }
+
+    @Test
+    fun `the tabs that were left the longest ago lose their pages`() = runTest {
+        val tabs = runningManager()
+        val ids = (1..5).map { tabs.openPage(it) }
+        assertEquals(ids.takeLast(3), tabs.state.value.tabs.filter { it.viewId != null }.map(Tab::id))
+        val asleep = sent.filter { it.name == "putTabToSleep" }.map { it.getValue("tab").jsonPrimitive.long }
+        assertEquals(ids.take(2), asleep)
+    }
+
+    @Test
+    fun `a tab that plays something keeps its page`() = runTest {
+        val tabs = runningManager()
+        val first = tabs.openPage(1)
+        val state = PageState(url = "https://example.com/1", indicators = setOf(PageState.Indicator.PlayingAudio))
+        tabs.handle(EngineEvent.TabChanged(1001, state))
+        for (number in 2..6) tabs.openPage(number)
+        assertEquals(1001L, tabs.state.value.find(first)?.viewId)
+    }
+
+    @Test
+    fun `a tab that slept comes back with what it showed, unless the user goes elsewhere`() = runTest {
+        val tabs = runningManager()
+        val first = tabs.openPage(1)
+        tabs.handle(EngineEvent.TabChanged(1001, PageState(url = "https://example.com/1", displayedUrl = "https://example.com/1")))
+        for (number in 2..5) tabs.openPage(number)
+        assertNull(tabs.state.value.find(first)?.viewId)
+        sent.clear()
+        tabs.select(first)
+        assertEquals("false", sent.single { it.name == "openTab" }.getValue("isNewAddress").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `the engine forgets a tab that is closed in its sleep`() = runTest {
+        val tabs = runningManager()
+        val first = tabs.openPage(1)
+        for (number in 2..5) tabs.openPage(number)
+        sent.clear()
+        tabs.close(first)
+        assertEquals(first, sent.single { it.name == "forgetTab" }.getValue("tab").jsonPrimitive.long)
+    }
 }

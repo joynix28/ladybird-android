@@ -13,6 +13,7 @@
 #include <LibWebView/CaptureAuthorizer.h>
 #include <UI/Android/native/HubConnection.h>
 #include <UI/Android/native/JavaApplication.h>
+#include <UI/Android/native/PageSurface.h>
 #include <stdlib.h>
 
 namespace AndroidUI {
@@ -41,7 +42,7 @@ Tab* HubConnection::find_tab(u64 view_id)
 
 Tab& HubConnection::add_tab(u64 view_id, Hub::ViewState state)
 {
-    auto tab = make<Tab>(*this, view_id, move(state));
+    auto tab = make<Tab>(*this, view_id, move(state), PageSurface::the());
     auto& result = *tab;
     m_tabs.set(view_id, move(tab));
     return result;
@@ -50,6 +51,11 @@ Tab& HubConnection::add_tab(u64 view_id, Hub::ViewState state)
 void HubConnection::remove_tab(u64 view_id)
 {
     m_tabs.remove(view_id);
+}
+
+Tab* HubConnection::picture_in_picture()
+{
+    return m_picture_in_picture_view_id.has_value() ? find_tab(*m_picture_in_picture_view_id) : nullptr;
 }
 
 template<typename Reply, typename OnAnswer>
@@ -1102,7 +1108,23 @@ void HubConnection::extension_install_prompt(Hub::ExtensionInstallPrompt, IPC::R
 void HubConnection::extension_permission_prompt(Hub::ExtensionPermissionPrompt, IPC::Reply<bool> reply) { reply(false); }
 void HubConnection::extension_popup_open(u64 view_id, u64, String, WebView::ExtensionButton, Gfx::IntSize) { async_extension_popup_dismissed(view_id); }
 void HubConnection::extension_sidebar_open(u64 view_id, u64, String) { async_destroy_view(view_id); }
-void HubConnection::pip_open(u64 view_id, u64, Gfx::IntSize) { async_pip_did_close(view_id, true); }
+// The application opens a window for the view, and tells us of its size once it is there.
+void HubConnection::pip_open(u64 view_id, u64 owner_view_id, Gfx::IntSize video_size)
+{
+    // NB: The Hub must still hear that the window closed, or it would keep the view.
+    if (!find_tab(owner_view_id)) {
+        async_pip_did_close(view_id, false);
+        return;
+    }
+    m_tabs.set(view_id, make<Tab>(*this, view_id, Hub::ViewState {}, PageSurface::of_picture_in_picture()));
+    m_picture_in_picture_view_id = view_id;
+
+    JsonObject details;
+    details.set("owner"sv, owner_view_id);
+    details.set("width"sv, video_size.width());
+    details.set("height"sv, video_size.height());
+    send_view_event("pictureInPictureOpened"sv, view_id, move(details));
+}
 void HubConnection::translator_detect_language(Web::TranslationLanguageSample, IPC::Reply<Optional<String>> reply) { reply({}); }
 void HubConnection::translator_target_languages(String, Vector<String>, IPC::Reply<Vector<WebView::Translator::TargetLanguage>> reply) { reply({}); }
 void HubConnection::translator_translate(u64, Web::TranslationUnit, IPC::Reply<Optional<Vector<Web::TranslationRun>>> reply) { reply({}); }
@@ -1111,9 +1133,29 @@ void HubConnection::spell_checker_guesses(i64, Utf16String, IPC::Reply<Vector<Ut
 void HubConnection::spell_checker_suggest(i64, Utf16String, u32, IPC::Reply<Optional<Web::WritingSuggestion>> reply) { reply({}); }
 void HubConnection::spell_checker_find_text_replacement(i64, Utf16String, IPC::Reply<Optional<Web::TextReplacement>> reply) { reply({}); }
 void HubConnection::crash_reports_changed() { }
-void HubConnection::pip_hide(u64) { }
-void HubConnection::pip_set_video_size(u64, Gfx::IntSize) { }
-void HubConnection::pip_close(u64) { }
+void HubConnection::pip_hide(u64 view_id)
+{
+    if (m_picture_in_picture_view_id == view_id)
+        send_view_event("pictureInPictureClosed"sv, view_id, {});
+}
+
+void HubConnection::pip_set_video_size(u64 view_id, Gfx::IntSize video_size)
+{
+    JsonObject details;
+    details.set("width"sv, video_size.width());
+    details.set("height"sv, video_size.height());
+    send_view_event("pictureInPictureVideoChanged"sv, view_id, move(details));
+}
+
+void HubConnection::pip_close(u64 view_id)
+{
+    async_destroy_view(view_id);
+    remove_tab(view_id);
+    if (m_picture_in_picture_view_id != view_id)
+        return;
+    m_picture_in_picture_view_id.clear();
+    send_view_event("pictureInPictureClosed"sv, view_id, {});
+}
 void HubConnection::new_tab_page_override_changed(Optional<URL::URL>) { }
 void HubConnection::extension_suggestions_changed(u64, u64, u64, Vector<WebView::ExtensionOmnibox::Suggestion>) { }
 void HubConnection::extension_default_suggestion_changed(u64, String) { }

@@ -51,6 +51,17 @@ ENTRY_POINT(setSurface)(JNIEnv* environment, jclass, jobject surface)
     });
 }
 
+ENTRY_POINT(setPictureInPictureSurface)(JNIEnv* environment, jclass, jobject surface)
+{
+    PageSurface::of_picture_in_picture().set_window(surface ? ANativeWindow_fromSurface(environment, surface) : nullptr);
+    if (!surface)
+        return;
+    Engine::the().post([] {
+        if (auto* view = Engine::the().picture_in_picture())
+            view->show_current_frame();
+    });
+}
+
 ENTRY_POINT(touch)(JNIEnv*, jclass, jlong view_id, jint action, jint pointer_id, jfloat x, jfloat y, jfloat pressure, jfloat width, jfloat height)
 {
     if (action < 0 || action > to_underlying(Tab::TouchAction::Cancel))

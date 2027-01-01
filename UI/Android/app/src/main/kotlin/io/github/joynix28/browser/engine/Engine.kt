@@ -40,6 +40,9 @@ class Engine(
 
         data class Running(val userAgent: String, val isSandboxDisabled: Boolean) : Status
 
+        /** The engine ran, and then ended by mistake, or because the system needed the memory. */
+        data object Stopped : Status
+
         data class Failed(val reason: String) : Status
     }
 
@@ -122,11 +125,17 @@ class Engine(
         _status.value = Status.Failed(reason)
     }
 
+    /** Starts the engine again after it stopped. */
+    fun restart() {
+        _status.value = Status.Starting
+        commands.restart()
+    }
+
     private fun follow(event: EngineEvent) {
         when (event) {
             is EngineEvent.Started -> _status.value = Status.Running(event.userAgent, event.isSandboxDisabled)
             is EngineEvent.FailedToStart -> _status.value = Status.Failed(event.reason)
-            EngineEvent.Stopped -> _status.value = Status.Failed("The engine stopped")
+            EngineEvent.Stopped -> _status.value = Status.Stopped
             else -> {}
         }
     }
@@ -165,6 +174,9 @@ class Engine(
         this.surface = surface
         if (NativeEngine.listener != null) NativeEngine.setSurface(surface)
     }
+
+    /** Has the engine show a video on a surface of its own. Returns once the engine no longer uses the one before. */
+    fun setPictureInPictureSurface(surface: Surface?) = NativeEngine.setPictureInPictureSurface(surface)
 
     fun addTouchListener(listener: TouchListener) {
         touchListeners += listener

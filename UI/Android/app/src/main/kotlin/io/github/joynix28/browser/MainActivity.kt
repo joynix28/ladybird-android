@@ -1,5 +1,6 @@
 package io.github.joynix28.browser
 
+import android.app.PictureInPictureParams
 import android.app.SearchManager
 import android.content.ContentResolver
 import android.content.Intent
@@ -18,6 +19,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import io.github.joynix28.browser.engine.EngineEvent
+import io.github.joynix28.browser.engine.PageState
 import io.github.joynix28.browser.pages.AddressInput
 import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.ui.BrowserWindow
@@ -48,6 +50,11 @@ class MainActivity : ComponentActivity() {
             val tab = tabs.selected
 
             LaunchedEffect(tab?.isFullscreen) { setFullscreen(tab?.isFullscreen == true) }
+            LaunchedEffect(tab?.isFullscreen, tab?.page?.indicators) {
+                // A video that fills the screen goes on in a small window once the user leaves.
+                val isPlaying = tab?.isFullscreen == true && PageState.Indicator.PlayingAudio in tab.page.indicators
+                setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(isPlaying).build())
+            }
             LaunchedEffect(tab?.isPrivate, currentSettings.hidesPrivateTabsInRecents) {
                 setSecure(tab?.isPrivate == true && currentSettings.hidesPrivateTabsInRecents)
             }

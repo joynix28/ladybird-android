@@ -12,6 +12,7 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeProvider
 import android.view.inputmethod.EditorInfo
@@ -157,7 +158,12 @@ class PageView(
             MotionEvent.ACTION_UP -> {
                 accessibility.followMovement()
                 edges.settle()
+                // A tap on the field that has the focus already changes nothing for the page. It takes the focus away from
+                // the field soon enough if the tap was anywhere else.
+                val isTap = event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout()
+                if (isTap && !isKeyboardWanted) postDelayed(showKeyboardAgain, TIME_TO_LOSE_FOCUS_IN_MILLISECONDS)
             }
+            MotionEvent.ACTION_DOWN -> removeCallbacks(showKeyboardAgain)
         }
         return gestures.onTouchEvent(event)
     }
@@ -197,11 +203,39 @@ class PageView(
 
     // --- The keyboard of the system
 
-    override fun onCheckIsTextEditor(): Boolean = inputMethodState.isEnabled
+    /** Whether the user wants to type into the field that has the focus, and did not put the keyboard away. */
+    private var isKeyboardWanted = false
+    private var isKeyboardShown = false
+    private val showKeyboardAgain = Runnable { if (inputMethodState.isEnabled) showKeyboard() }
+
+    override fun onCheckIsTextEditor(): Boolean = inputMethodState.isEnabled && isKeyboardWanted
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        val isShown = insets.isVisible(WindowInsets.Type.ime())
+        // NB: The system shows the keyboard for a field again whenever the window gets the focus back, as after a menu.
+        if (isKeyboardShown && !isShown && hasWindowFocus()) isKeyboardWanted = false
+        isKeyboardShown = isShown
+        return super.onApplyWindowInsets(insets)
+    }
+
+    private fun showKeyboard() {
+        val wasWanted = isKeyboardWanted
+        isKeyboardWanted = true
+        requestFocus()
+        val inputMethodManager = context.getSystemService(InputMethodManager::class.java)
+        if (!wasWanted) inputMethodManager.restartInput(this)
+        inputMethodManager.showSoftInput(this, 0)
+    }
+
+    /** Something else covers the page. */
+    fun putKeyboardAway() {
+        isKeyboardWanted = false
+        context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
+    }
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
         val viewId = viewId
-        if (!inputMethodState.isEnabled || viewId == null) return null
+        if (!onCheckIsTextEditor() || viewId == null) return null
         PageInputConnection.describe(inputMethodState, outAttrs)
         return PageInputConnection(this, viewId, engine.commands, inputMethodState).also { inputConnection = it }
     }
@@ -217,10 +251,10 @@ class PageView(
             return
         }
         inputConnection = null
+        isKeyboardWanted = state.isEnabled
         inputMethodManager.restartInput(this)
         if (state.isEnabled && state.mode != InputMethodState.Mode.None) {
-            requestFocus()
-            inputMethodManager.showSoftInput(this, 0)
+            showKeyboard()
         } else if (previous.isEnabled) {
             inputMethodManager.hideSoftInputFromWindow(windowToken, 0)
         }
@@ -243,5 +277,6 @@ class PageView(
     private companion object {
         /** What the gestures wait for, among all that there is to wait for. */
         val GESTURES = Any()
+        const val TIME_TO_LOSE_FOCUS_IN_MILLISECONDS = 250L
     }
 }

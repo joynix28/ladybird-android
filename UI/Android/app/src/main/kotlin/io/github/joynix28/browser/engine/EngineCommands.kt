@@ -33,7 +33,7 @@ data class Position(
 )
 
 /** In the order of `Web::MediaContextMenuAction`. */
-enum class MediaMenuAction { TogglePlay, ToggleMute, ToggleControls, ToggleLoop }
+enum class MediaMenuAction { TogglePlay, ToggleMute, ToggleControls, ToggleLoop, ToggleStatistics, TogglePictureInPicture, ToggleFullscreen }
 
 /** What the application asks of the engine. `Engine.cpp` carries these out. */
 class EngineCommands(private val send: (String) -> Unit) {
@@ -62,7 +62,11 @@ class EngineCommands(private val send: (String) -> Unit) {
 
     // --- Tabs
 
-    /** The engine answers with [EngineEvent.TabCreated], which names the request. */
+    /**
+     * The engine answers with [EngineEvent.TabCreated], which names the request.
+     *
+     * @param isNewAddress whether the user wants to go to the address, rather than to come back to the page that was there.
+     */
     fun openTab(
         request: Long,
         viewport: Viewport,
@@ -70,6 +74,7 @@ class EngineCommands(private val send: (String) -> Unit) {
         prefersDark: Boolean,
         url: String? = null,
         navigation: String? = null,
+        isNewAddress: Boolean = false,
     ) = command("openTab") {
         put("request", request)
         put(viewport)
@@ -77,9 +82,26 @@ class EngineCommands(private val send: (String) -> Unit) {
         put("prefersDark", prefersDark)
         url?.let { put("url", it) }
         navigation?.let { put("navigation", it) }
+        put("isNewAddress", isNewAddress)
     }
 
     fun closeTab(viewId: Long) = command("closeTab", viewId)
+
+    /** Closes the page of a tab, whose history the engine keeps until [openTab] asks for the same tab again. */
+    fun putTabToSleep(viewId: Long, tabId: Long) = command("putTabToSleep", viewId) { put("tab", tabId) }
+
+    /** The user closed a tab that had no page at the time. */
+    fun forgetTab(tabId: Long) = command("forgetTab") { put("tab", tabId) }
+
+    /** The window for the video of a page has a size now. */
+    fun resizePictureInPicture(viewId: Long, viewport: Viewport) = command("pictureInPictureResized", viewId) { put(viewport) }
+
+    /** The user closed the window, or went back to the page, in which the video then goes on. */
+    fun closePictureInPicture(viewId: Long, keepsPlaying: Boolean) =
+        command("pictureInPictureClosed", viewId) { put("keepsPlaying", keepsPlaying) }
+
+    /** Starts the processes of the engine again once they are gone. */
+    fun restart() = command("restart")
 
     fun showTab(viewId: Long) = command("showTab", viewId)
 

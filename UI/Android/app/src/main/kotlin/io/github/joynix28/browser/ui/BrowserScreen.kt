@@ -40,6 +40,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -138,7 +139,7 @@ fun BrowserScreen(
                 },
             ),
         ) {
-            PageArea(browser, settings, tab, actions, onEdgesRead = { edges = it })
+            PageArea(browser, settings, tab, isOnTop, actions, onEdgesRead = { edges = it })
         }
         if (isAtTop) {
             Box(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom)))
@@ -220,6 +221,7 @@ private fun PageArea(
     browser: Browser,
     settings: BrowserSettings,
     tab: Tab?,
+    isOnTop: Boolean,
     actions: BrowserActions,
     onEdgesRead: (PageEdges) -> Unit,
 ) {
@@ -232,6 +234,7 @@ private fun PageArea(
     Page(
         browser = browser,
         tab = tab,
+        isOnTop = isOnTop,
         onPull = { pulledDistance = it },
         onEdgesRead = onEdgesRead,
         modifier = Modifier.fillMaxSize(),
@@ -239,6 +242,7 @@ private fun PageArea(
     val failure = status as? Engine.Status.Failed
     when {
         failure != null -> EngineFailure(failure)
+        status == Engine.Status.Stopped -> EngineStopped(browser.engine::restart)
         tab == null || tab.isNewTab -> NewTabPage(browser, tab, actions)
         tab.page.hasCrashed -> PageCrash(tab) { browser.tabs.load(tab.id, tab.url) }
         isRefused(tab, settings.protection) -> RefusedPage(
@@ -325,6 +329,29 @@ private fun PageCrash(tab: Tab, onReload: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Button(onClick = onReload) { Text(stringResource(R.string.action_reload)) }
+    }
+}
+
+@Composable
+private fun EngineStopped(onRestart: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    ) {
+        BrowserIcon(R.drawable.ic_reset, null, Modifier.size(48.dp), MaterialTheme.colorScheme.primary)
+        Text(
+            stringResource(R.string.engine_stopped_title),
+            style = MaterialTheme.typography.headlineSmallEmphasized,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            stringResource(R.string.engine_stopped_text),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Button(onClick = onRestart, Modifier.testTag("engine_restart")) { Text(stringResource(R.string.engine_restart)) }
     }
 }
 

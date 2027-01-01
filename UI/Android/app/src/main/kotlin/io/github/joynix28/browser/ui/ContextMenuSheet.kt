@@ -95,6 +95,10 @@ fun ContextMenuSheet(browser: Browser, settings: BrowserSettings, tab: Tab, menu
                         if (media.isMuted) R.string.action_unmute else R.string.action_mute,
                         control(MediaMenuAction.ToggleMute),
                     )
+                    if (media.isVideo) {
+                        MenuRow(R.drawable.ic_picture, R.string.menu_picture_in_picture, control(MediaMenuAction.TogglePictureInPicture))
+                        MenuRow(R.drawable.ic_fullscreen, R.string.menu_fullscreen, control(MediaMenuAction.ToggleFullscreen))
+                    }
                 }
             }
             BlockRows(menu, tab) { rule ->

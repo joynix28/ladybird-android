@@ -47,7 +47,8 @@ class PageAccessibility(private val view: PageView, private val commands: Engine
 
     /** Asks where everything is until the page rests, as the engine tells neither that it moves nor that it stopped. */
     fun followMovement() {
-        if (!manager.isEnabled) return
+        // A service that starts later must not read where everything was before.
+        if (!manager.isEnabled) return setNodes(emptyList())
         checksLeft = CHECKS_AT_REST
         view.removeCallbacks(request)
         view.postDelayed(request, CHECK_INTERVAL_IN_MILLISECONDS)

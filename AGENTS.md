@@ -61,9 +61,9 @@ La branche de travail est `android`. `master` suit le projet Ladybird et n'est j
 - Le système tue (`SIGSYS`) un processus d'application qui utilise un appel système hors de sa liste. Landlock et `execveat`
   en font partie.
 - **Android arrête les plus vieux programmes d'une application dès qu'il y en a plus de 32** (« Trimming phantom processes » dans le
-  journal), et le moteur entier avec eux. Chaque site affiché en compte deux dans le bac à sable : le programme, et celui qui
-  ouvre les fichiers pour lui (`FileBroker.cpp`). `TabManager.putTabsToSleep` limite donc les onglets éveillés. Ne pas lancer de
-  programme de plus sans y penser.
+  journal), et le moteur entier avec eux. Chaque site affiché en est un. Un seul programme ouvre les fichiers pour tous ceux du
+  bac à sable (`start_shared_file_broker`, lancé par le Hub avant son premier fil), et `TabManager.putTabsToSleep` limite les
+  onglets éveillés. Ne pas lancer de programme de plus sans y penser.
 - Dans l'émulateur, `-gpu swiftshader_indirect` s'arrête avec tout le téléphone sur les ombres de la nouvelle apparence :
   `start-emulator.sh` utilise `swangle_indirect`.
 - Le moteur copie les images des pages par la mémoire (`view_set_presents_from_cpu_memory`), car la voie rapide de Linux
