@@ -2669,6 +2669,19 @@ void SeccompPolicy::allow_datagram_network()
     static constexpr Array<u32, 1> ipv4_options { IP_ADD_MEMBERSHIP };
     append_allow_socket_options(__NR_setsockopt, IPPROTO_IP, ipv4_options);
 #endif
+
+#ifdef AK_OS_ANDROID
+    // An application may not list the links over netlink, so getifaddrs() of bionic asks for their names and flags
+    // one by one.
+    for (u32 request : { SIOCGIFNAME, SIOCGIFFLAGS }) {
+        append(BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_ioctl, 0, 5));
+        append(SECCOMP_LOAD_ARGUMENT(1));
+        append(BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, request, 0, 1));
+        append(SECCOMP_ALLOW);
+        append(SECCOMP_LOAD_SYSCALL_NR);
+        append(BPF_STMT(BPF_ALU | BPF_ADD | BPF_K, 0));
+    }
+#endif
 }
 
 void SeccompPolicy::allow_memory_without_executable_mappings()
