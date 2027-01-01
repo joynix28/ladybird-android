@@ -180,3 +180,158 @@ jobs:
           name: engine-logs-${{ matrix.abi }}
           path: Build/android/logs
           retention-days: 7
+
+  apk:
+    name: APK
+    needs: engine
+    if: "!inputs.configure_only"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: |
+            UI/Android
+            Meta/Android
+
+      - name: Take the engines
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for abi in arm64-v8a x86_64; do
+            gh run download "${GITHUB_RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name "engine-${abi}" --dir "UI/Android/engine/${abi}"
+          done
+          du -sh UI/Android/engine/*
+
+      - name: Use Java 21
+        run: echo "JAVA_HOME=${JAVA_HOME_21_X64}" >> "$GITHUB_ENV"
+
+      - name: Restore the libraries
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: android-gradle-${{ hashFiles('UI/Android/gradle/**', 'UI/Android/**/*.gradle.kts') }}
+          restore-keys: android-gradle-
+
+      # Documentation/Android/Releasing.md describes the secrets, without which the public test key signs the application.
+      - name: Prepare the signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [[ -n "${KEYSTORE}" ]]; then
+            base64 --decode <<< "${KEYSTORE}" > "${RUNNER_TEMP}/release.keystore"
+            echo "ANDROID_KEYSTORE_FILE=${RUNNER_TEMP}/release.keystore" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build
+        working-directory: UI/Android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/android-v* ]]; then
+            export ANDROID_VERSION_NAME="${GITHUB_REF_NAME#android-v}"
+          else
+            export ANDROID_VERSION_NAME="0.1.0-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          ./gradlew :app:assembleRelease :app:assembleDebug
+          mkdir -p "${RUNNER_TEMP}/apk"
+          cp app/build/outputs/apk/release/app-release.apk "${RUNNER_TEMP}/apk/browser-${ANDROID_VERSION_NAME}-universal.apk"
+          cd "${RUNNER_TEMP}/apk"
+          sha256sum ./*.apk | tee SHA256SUMS
+          build_tools=$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -1)
+          "${build_tools}/apksigner" verify --print-certs ./*.apk
+          "${build_tools}/aapt2" dump badging ./*.apk | grep -E "^(package|sdkVersion|targetSdkVersion|native-code)"
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/release.keystore"
+
+      - name: Keep the APK
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: apk
+          path: ${{ runner.temp }}/apk
+          retention-days: 30
+          compression-level: 0
+
+      - name: Keep the APK for testing
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: apk-debug
+          path: UI/Android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+          compression-level: 0
+
+      - name: Keep the map of the names that R8 changed
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: r8-mapping
+          path: UI/Android/app/build/outputs/mapping/release
+          retention-days: 30
+
+  device-test:
+    name: Test on Android ${{ matrix.api }}
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [36]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: UI/Android/device-test
+
+      - name: Take the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "${GITHUB_RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name apk --dir apk
+
+      - name: Start a phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools="${ANDROID_HOME}/cmdline-tools/latest/bin"
+          echo "${ANDROID_HOME}/platform-tools" >> "$GITHUB_PATH"
+          echo "${ANDROID_HOME}/emulator" >> "$GITHUB_PATH"
+          "${tools}/sdkmanager" --install emulator platform-tools "system-images;android-${{ matrix.api }};google_apis;x86_64" > /dev/null
+          echo no | "${tools}/avdmanager" create avd --name phone --device pixel_7 --package "system-images;android-${{ matrix.api }};google_apis;x86_64"
+          nohup "${ANDROID_HOME}/emulator/emulator" -avd phone -memory 6144 -cores 4 -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -camera-back none > emulator.log 2>&1 &
+          "${ANDROID_HOME}/platform-tools/adb" wait-for-device shell 'while [[ "$(getprop sys.boot_completed)" != 1 ]]; do sleep 2; done'
+          "${ANDROID_HOME}/platform-tools/adb" shell settings put global window_animation_scale 0
+          "${ANDROID_HOME}/platform-tools/adb" shell settings put global transition_animation_scale 0
+
+      - name: Use the browser
+        run: python3 UI/Android/device-test/device-test.py apk/*.apk device-test --online
+
+      - name: Keep the traces of crashes
+        if: failure()
+        run: |
+          adb root || true
+          adb wait-for-device
+          adb pull /data/tombstones device-test/tombstones || true
+          adb pull /data/anr device-test/anr || true
+
+      - name: Keep the screenshots and the logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: device-test-${{ matrix.api }}
+          path: |
+            device-test
+            emulator.log
+          retention-days: 14

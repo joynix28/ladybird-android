@@ -1,0 +1,76 @@
+# Checks the Android application without the engine, which takes a few minutes instead of an hour.
+# Documentation/Android/Building.md describes how to run the same checks on a machine of your own.
+name: Android application
+
+on:
+  push:
+    branches: [android, 'android-*', 'app-*']
+    paths: ['UI/Android/**', '.github/workflows/android-app.yml', '!UI/Android/native/**']
+  pull_request:
+    branches: [android]
+    paths: ['UI/Android/**', '.github/workflows/android-app.yml', '!UI/Android/native/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Kotlin, lint and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: UI/Android
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: |
+            UI/Android
+            Base/res
+            Meta/Android
+
+      - name: Use Java 21
+        run: echo "JAVA_HOME=${JAVA_HOME_21_X64}" >> "$GITHUB_ENV"
+
+      - name: Restore the libraries
+        id: gradle
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: android-gradle-${{ hashFiles('UI/Android/gradle/**', 'UI/Android/**/*.gradle.kts') }}
+          restore-keys: android-gradle-
+
+      - name: Compile
+        run: ./gradlew :app:compileDebugKotlin
+
+      - name: Package, and look for mistakes
+        run: ./gradlew --continue :app:assembleDebug :app:assembleRelease :app:lintDebug
+
+      - name: Test
+        if: success() || failure()
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: android-app-reports
+          path: |
+            UI/Android/app/build/reports
+            UI/Android/app/build/test-results
+          retention-days: 7
+
+      - name: Keep the libraries
+        if: always() && steps.gradle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle.outputs.cache-primary-key }}
