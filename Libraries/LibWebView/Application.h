@@ -62,6 +62,7 @@
 #include <LibWebView/BrowserProcess.h>
 #include <LibWebView/BrowsingSession.h>
 #include <LibWebView/CompositorContextNesting.h>
+#include <LibWebView/CookieJar.h>
 #include <LibWebView/DownloadStore.h>
 #include <LibWebView/ExtensionButton.h>
 #include <LibWebView/ExternalURLHandler.h>
@@ -201,6 +202,9 @@ public:
     void set_installed_extension_enabled(StringView id, bool enabled);
     void set_user_scripts_allowed(Badge<ExtensionsUI>, StringView id, bool from_folder, bool allowed);
     void allow_unsigned_extensions_setting_changed(Badge<ApplicationSettingsObserver>);
+
+    static CookiePolicy cookie_policy();
+    void cookie_policy_setting_changed(Badge<ApplicationSettingsObserver>);
     // Lets the extension run in private windows or not, which takes effect as it loads again. The user is shown why it
     // could not be changed, which this returns too.
     ErrorOr<void, String> set_extension_private_browsing_allowed(StringView id, bool allowed);
@@ -581,6 +585,7 @@ public:
         Delete delete_site_data { Delete::No };
     };
     NonnullRefPtr<Core::Promise<Empty>> clear_browsing_data(ClearBrowsingDataOptions const&);
+    void clear_data_of_hosts(HashTable<String> const& hosts);
 
     // Options every page runs with, which the user can change while browsing.
     Web::CSS::PreferredColorScheme website_color_scheme() const { return m_color_scheme; }
@@ -1078,6 +1083,8 @@ private:
     RefPtr<BrowsingSession> m_default_session;
     WeakPtr<BrowsingSession> m_private_session;
     Vector<WeakPtr<BrowsingSession>> m_replaced_private_sessions;
+    // Calls the function with the default session, and with each private one that is still in use.
+    void for_each_session(Function<void(BrowsingSession&)> const&);
     HashMap<int, WeakPtr<BrowsingSession>> m_request_server_client_sessions;
 
     // The RequestServer clients of the UI process itself, which may use the cookies of any site.

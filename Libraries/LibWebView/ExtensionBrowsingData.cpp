@@ -77,6 +77,14 @@ static ErrorOr<void> clear_site_data(BrowsingSession& session, JsonObject const&
     return {};
 }
 
+ErrorOr<void> remove_site_data(BrowsingSession& session, HashTable<String> const& hosts)
+{
+    JsonObject options;
+    for (auto store : { "indexedDB"sv, "localStorage"sv, "serviceWorkers"sv, "cacheStorage"sv, "cookies"sv })
+        options.set(store, true);
+    return clear_site_data(session, options, UnixDateTime::earliest(), hosts);
+}
+
 static ErrorOr<void> clear_site_data(JsonObject const& options, UnixDateTime since, BrowsingDataScope scope)
 {
     Optional<HashTable<String>> domains;

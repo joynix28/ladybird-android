@@ -214,12 +214,29 @@ CookieJar::~CookieJar()
     m_persisted_storage->synchronization_timer->on_timeout();
 }
 
+bool CookieJar::may_use_cookies_of_partition(Utf16String const& partition_key) const
+{
+    switch (m_policy) {
+    case CookiePolicy::All:
+        return true;
+    case CookiePolicy::FirstParty:
+        return partition_key.is_empty();
+    case CookiePolicy::None:
+        return false;
+    }
+    VERIFY_NOT_REACHED();
+}
+
 // https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis-22#section-5.8.3
 String CookieJar::get_cookie(URL::URL const& url, HTTP::Cookie::Source source, Optional<HTTP::Cookie::PartitionContext> const& context, HTTP::Cookie::SameSiteContext same_site_context)
 {
+    auto partition_key = partition_key_for(url, context);
+    if (!may_use_cookies_of_partition(partition_key))
+        return {};
+
     m_transient_storage.purge_expired_cookies();
 
-    auto cookie_list = get_matching_cookies(url, source, partition_key_for(url, context), same_site_context);
+    auto cookie_list = get_matching_cookies(url, source, partition_key, same_site_context);
 
     // 6. Serialize the cookie-list into a cookie-string by processing each cookie in the cookie-list in order:
     StringBuilder builder;
@@ -251,6 +268,9 @@ void CookieJar::set_cookie(URL::URL const& url, HTTP::Cookie::ParsedCookie const
 Optional<HTTP::Cookie::Cookie> CookieJar::set_cookie_and_return_it(URL::URL const& url, HTTP::Cookie::ParsedCookie const& parsed_cookie, HTTP::Cookie::Source source, Optional<HTTP::Cookie::PartitionContext> const& context, HTTP::Cookie::SameSiteContext same_site_context)
 {
     // 1. A user agent MAY ignore a received cookie in its entirety. See Section 5.3.
+    auto partition_key = partition_key_for(url, context);
+    if (!may_use_cookies_of_partition(partition_key))
+        return {};
 
     // 2. If cookie-name is empty and cookie-value is empty, abort this algorithm and ignore the cookie entirely.
     if (parsed_cookie.name.is_empty() && parsed_cookie.value.is_empty())
@@ -273,7 +293,7 @@ Optional<HTTP::Cookie::Cookie> CookieJar::set_cookie_and_return_it(URL::URL cons
     HTTP::Cookie::Cookie cookie { parsed_cookie.name, parsed_cookie.value };
     cookie.creation_time = UnixDateTime::now();
     cookie.last_access_time = cookie.creation_time;
-    cookie.partition_key = partition_key_for(url, context);
+    cookie.partition_key = move(partition_key);
 
     // 6. If the cookie-attribute-list contains an attribute with an attribute-name of "Max-Age":
     if (parsed_cookie.expiry_time_from_max_age_attribute.has_value()) {
@@ -655,7 +675,10 @@ Vector<HTTP::Cookie::Cookie> CookieJar::get_all_cookies_webdriver(URL::URL const
 
 Vector<HTTP::Cookie::Cookie> CookieJar::get_all_cookies_cookiestore(URL::URL const& url, Optional<HTTP::Cookie::PartitionContext> const& context, HTTP::Cookie::SameSiteContext same_site_context)
 {
-    return get_matching_cookies(url, HTTP::Cookie::Source::NonHttp, partition_key_for(url, context), same_site_context);
+    auto partition_key = partition_key_for(url, context);
+    if (!may_use_cookies_of_partition(partition_key))
+        return {};
+    return get_matching_cookies(url, HTTP::Cookie::Source::NonHttp, partition_key, same_site_context);
 }
 
 Optional<HTTP::Cookie::Cookie> CookieJar::get_named_cookie(URL::URL const& url, StringView name)

@@ -184,6 +184,7 @@ enum class ConfigVariableID : u8 {
     AllowUnsignedExtensions,
     OfferToTrustSelfSignedCertificates,
     OfferToTrustInvalidCertificates,
+    CookiePolicy,
     // Only has an effect on macOS.
     IgnorePointerInBackgroundWindows,
     // Only has an effect in builds that check for updates.

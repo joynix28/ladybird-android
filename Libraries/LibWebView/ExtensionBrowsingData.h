@@ -6,11 +6,17 @@
 
 #pragma once
 
+#include <AK/Error.h>
+#include <AK/HashTable.h>
+#include <AK/String.h>
 #include <AK/StringView.h>
 #include <LibWebView/Forward.h>
 
 namespace WebView::ExtensionBrowsingData {
 
 void remove(Extension const&, StringView options_json, ExtensionAPIReply);
+
+// Removes everything that the sites with these hosts left in the session.
+ErrorOr<void> remove_site_data(BrowsingSession&, HashTable<String> const& hosts);
 
 }

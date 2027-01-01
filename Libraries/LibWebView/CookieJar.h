@@ -52,6 +52,14 @@ struct CookieChange {
 
 using OnCookieChange = Function<void(HTTP::Cookie::Cookie const&, CookieChange)>;
 
+// The cookies that the user lets sites use. The order is that of the values of ConfigVariableID::CookiePolicy.
+enum class CookiePolicy : u8 {
+    // All of them. Those of the sites that a page embeds are kept apart for each top-level site, as always.
+    All,
+    FirstParty,
+    None,
+};
+
 class WEBVIEW_API CookieJar {
 public:
     AK_ALLOC_WITH_KMALLOC;
@@ -91,6 +99,9 @@ public:
     Requests::CacheSizes estimate_storage_size_accessed_since(UnixDateTime since) const;
 
     void set_lax_allowing_unsafe(HTTP::Cookie::LaxAllowingUnsafe lax_allowing_unsafe) { m_lax_allowing_unsafe = lax_allowing_unsafe; }
+
+    // The jar keeps the cookies that it has, but lets no one use those that the policy does not allow.
+    void set_policy(CookiePolicy policy) { m_policy = policy; }
 
     // Calls the function with each cookie that the jar takes or removes.
     void set_on_cookie_change(OnCookieChange on_change) { m_transient_storage.set_on_cookie_change(move(on_change)); }
@@ -178,11 +189,13 @@ private:
         WebDriver,
     };
 
+    bool may_use_cookies_of_partition(Utf16String const& partition_key) const;
     Vector<HTTP::Cookie::Cookie> get_matching_cookies(URL::URL const& url, HTTP::Cookie::Source source, Utf16String const& partition_key, HTTP::Cookie::SameSiteContext, MatchingCookiesSpecMode mode = MatchingCookiesSpecMode::RFC6265);
 
     Optional<PersistedStorage> m_persisted_storage;
     TransientStorage m_transient_storage;
     HTTP::Cookie::LaxAllowingUnsafe m_lax_allowing_unsafe { HTTP::Cookie::LaxAllowingUnsafe::Yes };
+    CookiePolicy m_policy { CookiePolicy::All };
 };
 
 }

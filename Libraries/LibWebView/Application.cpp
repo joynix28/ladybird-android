@@ -68,6 +68,7 @@
 #include <LibWebView/CrashReportOutbox.h>
 #include <LibWebView/CrashReportStore.h>
 #include <LibWebView/ExtensionBackgroundPage.h>
+#include <LibWebView/ExtensionBrowsingData.h>
 #include <LibWebView/ExtensionContentScripts.h>
 #include <LibWebView/ExtensionCookies.h>
 #include <LibWebView/ExtensionDownloads.h>
@@ -235,6 +236,8 @@ struct ApplicationSettingsObserver final : public SettingsObserver {
             Application::the().allow_unsigned_extensions_setting_changed({});
         else if (id == ConfigVariableID::DisableHighDynamicRangeSurfaces)
             Application::the().update_compositor_high_dynamic_range_surfaces();
+        else if (id == ConfigVariableID::CookiePolicy)
+            Application::the().cookie_policy_setting_changed({});
 #if defined(LADYBIRD_HAS_UPDATE_CHECK)
         else if (id == ConfigVariableID::UpdateCheckInterval && Application::the().update_checker())
             Application::the().update_checker()->settings_changed();
@@ -3224,6 +3227,7 @@ ErrorOr<void> Application::launch_services()
     }
 
     m_default_session->cookie_jar->set_lax_allowing_unsafe(m_browser_options.lax_allowing_unsafe_cookies);
+    m_default_session->cookie_jar->set_policy(cookie_policy());
     m_default_session->cookie_jar->set_on_cookie_change([](HTTP::Cookie::Cookie const& cookie, CookieChange change) {
         ExtensionCookies::cookie_did_change(cookie, change, IsPrivate::No);
     });
@@ -4587,6 +4591,37 @@ static void clear_http_memory_caches()
     });
 }
 
+CookiePolicy Application::cookie_policy()
+{
+    return static_cast<CookiePolicy>(settings().config_variable_as_integer<u8>(ConfigVariableID::CookiePolicy));
+}
+
+void Application::cookie_policy_setting_changed(Badge<ApplicationSettingsObserver>)
+{
+    for_each_session([policy = cookie_policy()](BrowsingSession& session) {
+        session.cookie_jar->set_policy(policy);
+    });
+}
+
+void Application::for_each_session(Function<void(BrowsingSession&)> const& callback)
+{
+    callback(*m_default_session);
+    auto private_sessions = m_replaced_private_sessions;
+    private_sessions.append(m_private_session);
+    for (auto const& weak_session : private_sessions) {
+        if (auto session = weak_session.strong_ref())
+            callback(*session);
+    }
+}
+
+void Application::clear_data_of_hosts(HashTable<String> const& hosts)
+{
+    for_each_session([&](BrowsingSession& session) {
+        if (auto result = ExtensionBrowsingData::remove_site_data(session, hosts); result.is_error())
+            warnln("Unable to clear the data of a site: {}", result.error());
+    });
+}
+
 NonnullRefPtr<Core::Promise<Empty>> Application::clear_browsing_data(ClearBrowsingDataOptions const& options)
 {
     RefPtr<Core::Promise<Empty>> cache_clear;
@@ -4610,7 +4645,7 @@ NonnullRefPtr<Core::Promise<Empty>> Application::clear_browsing_data(ClearBrowsi
 
     if (options.delete_site_data == ClearBrowsingDataOptions::Delete::Yes) {
         // A failure in one store shouldn't prevent clearing the others.
-        auto clear_site_data = [&](BrowsingSession& session) {
+        Function<void(BrowsingSession&)> clear_site_data = [&](BrowsingSession& session) {
             if (auto result = session.cookie_jar->expire_cookies_accessed_since(options.since); result.is_error()) {
                 dbgln("Unable to clear cookies: {}", result.error());
                 failed = true;
@@ -4629,13 +4664,7 @@ NonnullRefPtr<Core::Promise<Empty>> Application::clear_browsing_data(ClearBrowsi
             if (!session.service_worker_registry->clear_site_data_since(options.since))
                 failed = true;
         };
-        clear_site_data(*m_default_session);
-        auto private_sessions = m_replaced_private_sessions;
-        private_sessions.append(m_private_session);
-        for (auto const& weak_session : private_sessions) {
-            if (auto session = weak_session.strong_ref())
-                clear_site_data(*session);
-        }
+        for_each_session(clear_site_data);
     }
 
     // The UI owns history and closed sessions. Wait for it and any pending cache clear

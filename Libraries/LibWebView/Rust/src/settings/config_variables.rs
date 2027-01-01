@@ -30,13 +30,15 @@ pub enum ConfigVariableId {
     AllowUnsignedExtensions,
     OfferToTrustSelfSignedCertificates,
     OfferToTrustInvalidCertificates,
+    /// As in WebView::CookiePolicy.
+    CookiePolicy,
     /// Only on macOS.
     IgnorePointerInBackgroundWindows,
     /// Only in builds that check for updates.
     UpdateCheckInterval,
 }
 
-pub const CONFIG_VARIABLE_COUNT: usize = 18;
+pub const CONFIG_VARIABLE_COUNT: usize = 19;
 
 pub enum ConfigVariableDefault {
     Bool(bool),
@@ -189,6 +191,14 @@ pub const CONFIG_VARIABLES: [ConfigVariable; CONFIG_VARIABLE_COUNT] = [
         description: "Also ask for certificates that fail verification for any other reason, such as one that has expired, was issued for another site, or comes from an issuer Ladybird doesn't trust. Any of these may mean someone is intercepting the connection.",
         default: Bool(false),
         depends_on: Some(ConfigVariableId::OfferToTrustSelfSignedCertificates),
+    },
+    ConfigVariable {
+        id: ConfigVariableId::CookiePolicy,
+        name: "privacy.cookies.policy",
+        title: "Cookies that sites may use",
+        description: "0: all, with those of embedded sites kept apart for each site that embeds them. 1: only those of the site that is open. 2: none, which keeps most sites from signing you in.",
+        default: Integer(0, 0..=2),
+        depends_on: None,
     },
     ConfigVariable {
         id: ConfigVariableId::IgnorePointerInBackgroundWindows,

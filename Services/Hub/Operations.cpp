@@ -773,6 +773,25 @@ void hub_window_did_report(Arguments::WindowDidReport& arguments)
     (void)WebView::ExtensionTabs::window_did_report(report);
 }
 
+void hub_clear_browsing_data(bool cached_files, bool site_data, bool download_history, i64 since_in_milliseconds)
+{
+    using Delete = Application::ClearBrowsingDataOptions::Delete;
+    (void)Application::the().clear_browsing_data({
+        .since = UnixDateTime::from_milliseconds_since_epoch(since_in_milliseconds),
+        .delete_cached_files = cached_files ? Delete::Yes : Delete::No,
+        .delete_download_history = download_history ? Delete::Yes : Delete::No,
+        .delete_site_data = site_data ? Delete::Yes : Delete::No,
+    });
+}
+
+void hub_clear_data_of_hosts(Arguments::ClearDataOfHosts& arguments)
+{
+    HashTable<String> hosts;
+    for (auto const& host : arguments.hosts)
+        hosts.set(host);
+    Application::the().clear_data_of_hosts(hosts);
+}
+
 void hub_update_settings(u64 change_id, Arguments::UpdateSettings& arguments)
 {
     // NB: This process owns the settings, so what the UI did not change stays as it is here, however old its copy is.
