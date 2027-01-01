@@ -3,17 +3,27 @@
 À lire juste après [AGENTS.md](../../AGENTS.md). Ce fichier est mis à jour dans le même envoi que chaque changement, pour qu'une
 autre personne ou une autre IA puisse reprendre à tout moment.
 
-**Dernière mise à jour : 1er janvier 2027, 21 h 15 (heure de Paris).**
+**Dernière mise à jour : 1er janvier 2027, 23 h 25 (heure de Paris).**
 
 ## En ce moment
 
-- Wikipédia, GitHub, ladybird.org et les pages d'essai s'affichent dans le téléphone virtuel (Android 16).
-- Le premier APK envoyé au propriétaire (`0.1.0-dev.6`) reste sur la roue de chargement : la fenêtre du moteur arrivait avant lui.
-  C'est corrigé depuis `ede4ec91a`. Le défilement était mort (le moteur ne disait rien des touchers) : corrigé dans `bacb728ef`.
-  Le prochain APK est à envoyer au propriétaire **sous forme de lien** vers GitHub Actions, une fois vu défiler dans `device-test`.
-- Les APK sont signés avec la clé du propriétaire (secret `ANDROID_SIGNING_KEY`, voir [Releasing.md](Releasing.md)) : il doit
-  désinstaller une seule fois la version d'avant.
-- En cours d'écriture, sur la branche temporaire `app-checks` : studio de personnalisation, widgets, moteurs de recherche.
+- La **bêta 11** (`0.1.0-dev.11`) est publiée en pré-version et a été essayée par le propriétaire sur son Xiaomi 15. Ce qu'il en
+  dit, et qui passe avant tout le reste :
+
+| Son retour | Où ça en est |
+|---|---|
+| Le défilement fait bizarre | cause trouvée : la page allait trois fois plus vite que le doigt, et s'arrêtait trop tôt. Corrigé dans `PageGestures.kt` et `scroll_fling.rs`, à voir dans la bêta 12 |
+| Le mode ordinateur ne fait rien | corrigé : il est propre à chaque onglet et donne à la page la largeur d'un écran d'ordinateur (`Viewport.forDesktopSite`) |
+| L'apparence est trop basique, peu de choix | studio écrit (`ui/Studio*.kt`, `settings/Look.kt`) : 8 styles, couleurs, barre, onglets, accueil, menu |
+| Choisir ce qui est bloqué : pubs, cookies, vie privée, protocoles | en cours : centre de protection |
+| Le moteur de recherche n'est pas dans le didacticiel | en cours : nouveau didacticiel |
+| Aucun DRM | à faire, après le décodage des vidéos par `MediaCodec` |
+| WebGL absent | ANGLE est construit pour Android depuis cet envoi, à voir dans la bêta 12 |
+| Image dans l'image, son et vidéo en arrière-plan, directs | à faire juste après la bêta 12 |
+
+- Les APK sont signés avec la clé du propriétaire (secret `ANDROID_SIGNING_KEY`, voir [Releasing.md](Releasing.md)).
+- Les bêtas vont en **pré-version** GitHub (`beta-12`, `beta-13`…), les versions finies en version normale (`android-v…`). L'APK
+  lui est aussi envoyé directement : les artefacts de GitHub Actions se téléchargent trop lentement chez lui.
 
 ## Comment savoir si tout marche
 
@@ -34,18 +44,24 @@ autre personne ou une autre IA puisse reprendre à tout moment.
 | Tests de l'application | environ 975 passent | GitHub Actions |
 | Afficher une page, sites en HTTPS | marche | téléphone virtuel |
 | VP8, VP9, AV1, Opus, Vorbis, MP3, FLAC, WAV, Web Audio, lecture en flux (MSE) | marche | téléphone virtuel, `media.html` |
-| H.264, H.265 et AAC | décodeurs ajoutés, à vérifier | `media.html` |
+| H.264, H.265 et AAC | marche | téléphone virtuel, `media.html` (12 essais sur 12) |
 | Accents, arabe, japonais, emoji | marche | téléphone virtuel |
 | Onglets, menu, didacticiel, nouvel onglet | marche | téléphone virtuel |
-| Bac à sable des pages et du réseau | marche, **pas encore activé** dans l'APK | téléphone virtuel |
-| Toucher, défiler, écrire, suivre un lien | à vérifier (positions corrigées dans `f1d774d83`) | `device-test` |
-| Messages, questions et listes des pages | écrit | `device-test` |
-| Web moderne (JavaScript, CSS, WebAssembly, WebGL…) | 39 essais sur 42 réussis | `device-test`, page `modern.html` |
-| Caméra, micro et appels (WebRTC) | écrit | `device-test`, page `capture.html` |
+| Bac à sable des pages et du réseau | marche, activé depuis la bêta 12 | téléphone virtuel, mode `sandbox` |
+| Pages piégées (cookies, cadres, CSP, adresses du système…) | 22 essais sur 23 réussis, le dernier tenait à l'essai lui-même | `device-test`, page `attacks.html` |
+| Mauvais certificats | 10 sur 11 refusés : un certificat **révoqué** est encore accepté | `device-test`, badssl.com |
+| Toucher, écrire, suivre un lien | marche | `device-test` |
+| Défilement fidèle au doigt, élan, arrêt d'un doigt | réécrit, à vérifier sur un vrai téléphone | `PageGesturesTest`, `scroll_fling.rs` |
+| Mode ordinateur par onglet | réécrit, à vérifier | `TabManagerTest` |
+| Messages, questions et listes des pages | marche | `device-test` |
+| Web moderne (JavaScript, CSS, WebAssembly…) | 39 essais sur 42 réussis ; manquaient le tactile et WebGL (ajoutés, à vérifier) et WebGPU | `device-test`, page `modern.html` |
+| Caméra, appel vidéo (WebRTC) entre deux pages | marche sans bac à sable ; un blocage corrigé dans `Seccomp.cpp`, à vérifier avec | `device-test`, page `capture.html` |
+| Micro | écrit | `device-test`, page `capture.html` |
 | Navigation privée, zoom, version pour ordinateur | écrit | tests |
 | Téléchargements, envoi de fichiers, documents de l'appareil | écrit | |
 | Autorisations, notifications, position | écrit | |
-| Bloqueur de publicités, de traqueurs et de sites dangereux (listes de uBlock Origin et EasyList) | écrit | tests |
+| Bloqueur de publicités, de traqueurs et de sites dangereux (listes de uBlock Origin et EasyList) | marche | `device-test`, page `advertising.html` |
+| Studio de personnalisation | écrit | tests |
 | Adresses du réseau local (Android 17) | écrit | tests |
 | Widgets, raccourcis, partage, mode lecture, lecteurs d'écran | écrit | tests |
 | Affichage par la carte graphique | **absent** : les images passent par la mémoire, ce qui coûte en fluidité et en batterie | |
@@ -53,23 +69,26 @@ autre personne ou une autre IA puisse reprendre à tout moment.
 
 ## La suite, dans l'ordre
 
-1. Activer le bac à sable pour tous (retirer `--disable-sandbox` de `Browser.kt`) dès que les sites en ligne s'ouvrent avec lui, puis
-   écrire ceux du son, de la caméra et de la carte graphique ([Security.md](Security.md)).
-2. Essais de sécurité : pages piégées, mauvais certificats, autorisations, sortie du bac à sable.
-3. Regarder les résultats de `device-test` et corriger ce qu'ils montrent.
-4. Ce que le propriétaire a demandé le 1er janvier au soir : studio de personnalisation complet (barre, couleurs, tailles, onglets,
-   menus), au moins 30 widgets, 20 à 30 moteurs de recherche avec logo et détails, applications web installables, didacticiel avec
-   les autorisations, mises à jour du navigateur depuis l'application, deux comptes à la fois, page à écouter.
-5. DRM (Widevine par `MediaDrm`) : après le décodage matériel des vidéos, dont il dépend.
+1. **Bêta 12** : défilement, mode ordinateur, bac à sable, WebGL, studio, centre de protection (catégories, listes à cocher, listes
+   et règles à soi, réglages par site, élément à masquer du doigt), protocoles au choix, didacticiel avec le choix du moteur de
+   recherche. L'envoyer au propriétaire en APK, avec le lien prérempli de la pré-version, et lui dire ce qui manque encore.
+2. Image dans l'image, son et vidéo en arrière-plan, directs, micro. Le moteur sait déjà demander une petite fenêtre (`pip_open`).
+3. Au moins 30 widgets, environ 25 moteurs de recherche avec logo et détails, applications web installables, mises à jour du
+   navigateur depuis l'application.
+4. uBlock Origin lui-même : le moteur accepte de vraies extensions (`install_extension_from_file`), l'application doit encore
+   montrer leurs questions et leurs fenêtres.
+5. Décoder les vidéos avec `MediaCodec`, puis DRM (Widevine par `MediaDrm`), qui en dépend.
 6. Dessiner avec la carte graphique dans des `AHardwareBuffer`, montrés sans copie par un `SurfaceControl`.
-7. Décoder les vidéos avec `MediaCodec`.
-8. Isoler les pages dans des services `isolatedProcess`.
+7. Certificats révoqués, pages dans des services `isolatedProcess`, bac à sable du son, de la caméra et de la carte graphique.
+8. Deux comptes à la fois, page à écouter, et les idées proposées au propriétaire : autorisation à durée, position au choix, onglet à
+   plus tard, pages gardées hors ligne, bouton panique.
 9. Réduire la taille de l'APK : un APK par architecture, et un `ladybird-hub` sans le moteur de rendu dedans.
 
 ## Journal
 
 | Date | Changement |
 |---|---|
+| 1er janvier 2027, 23 h 25 | Retours de la bêta 11 : défilement, mode ordinateur, studio, WebGL, bac à sable activé, essais de sécurité |
 | 1er janvier 2027, 21 h 15 | Noms des sites trouvés hors du bac à sable, H.264 et AAC, derniers fichiers venus de WebKit réécrits |
 | 1er janvier 2027, 21 h 10 | Listes du bloqueur, pages accessibles remises à jour, signature avec la clé du propriétaire |
 | 1er janvier 2027, 20 h 55 | Défilement et zoom : le moteur répond aux touchers ; page d'erreur en français |

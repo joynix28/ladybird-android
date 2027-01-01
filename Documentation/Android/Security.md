@@ -8,6 +8,8 @@ Un navigateur exécute du code écrit par des inconnus. Ce document dit ce qui p
 | Protection | Où |
 |---|---|
 | Chaque site est affiché par un processus à part ; le réseau, les images et le dessin ont les leurs | moteur, `Services/Hub` |
+| Ces processus sont dans un bac à sable : ils ne voient pas les fichiers du navigateur et n'ont droit qu'à peu d'appels au système | `Libraries/LibSandbox` |
+| Les pubs, les traqueurs et les sites connus pour être dangereux sont bloqués par le moteur | `settings/FilterLists.kt`, moteur |
 | Les certificats du système sont vérifiés, ceux ajoutés par l'utilisateur sont ignorés | `EngineFiles.kt` |
 | HTTPS est essayé d'abord, et une connexion non sécurisée est signalée devant l'adresse | `AddressInput.kt`, `BrowserScreen.kt` |
 | L'adresse affichée est celle du site seul, en ASCII, pour qu'aucune lettre ne passe pour une autre | `PageAddress.kt` |
@@ -22,15 +24,22 @@ Un navigateur exécute du code écrit par des inconnus. Ce document dit ce qui p
 
 ## Ce qui manque
 
-1. **Le bac à sable des processus n'est pas actif** (`--disable-sandbox` dans `Browser.kt`). Les processus sont séparés, mais
-   tous ont les droits de l'application : un site qui exploiterait une faille du moteur pourrait lire les données des autres.
-   Le moteur sait s'enfermer lui-même (`Libraries/LibSandbox`) ; il reste à l'adapter à ce qu'Android interdit déjà.
-   **Tant que ce point est ouvert, pas de banque ni de mot de passe important dans ce navigateur.**
+1. Le processus du son, celui de la caméra et le processus central (`ladybird-hub`) ne sont pas dans un bac à sable. Ceux des
+   pages, du réseau, des images et du dessin le sont, avec les limites décrites dans `Libraries/LibSandbox/Seccomp.cpp`.
 2. Les pages ne sont pas affichées dans des processus isolés au sens d'Android (`android:isolatedProcess`), qui les
    priverait de tout accès aux fichiers de l'application même sans bac à sable.
 3. Le moteur est jeune et n'a pas été audité. Ladybird est lui-même en version alpha.
 4. Les sites dangereux viennent de listes publiques (`FilterLists.kt`), mises à jour chaque jour : un site tout neuf n'y est pas.
-5. Le blocage des sites dangereux et les essais de pages piégées n'ont pas encore tourné sur un téléphone.
+5. Un certificat révoqué par son autorité est encore accepté (essai `revoked` de badssl.com). Les dix autres mauvais certificats
+   essayés sont refusés.
+
+**Tant que le moteur est aussi jeune, mieux vaut ne pas s'en servir pour la banque.**
+
+## Ce qui est essayé à chaque construction
+
+Dans un téléphone virtuel, `UI/Android/device-test` ouvre des pages piégées (`attacks.html` : vol de cookies, cadres, scripts
+refusés par la page, types de fichiers trompeurs, adresses du système, autorisations…), une page pleine de publicités et de
+traqueurs connus, et les mauvais certificats de badssl.com. Le même essai tourne avec le bac à sable.
 
 ## Signaler une faille
 
