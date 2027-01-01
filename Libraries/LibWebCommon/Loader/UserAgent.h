@@ -67,7 +67,13 @@ namespace Web {
 // NB: Some web servers treat us very badly unless we pretend to be one of the major browsers.
 //     This token is appended to the User-Agent string to improve compatibility.
 //     We will need to update this periodically to match a somewhat recent version.
-#define SAD_COMPATIBILITY_HACK "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+#if defined(AK_OS_ANDROID)
+// NB: Servers only send their pages for phones to an Android browser that says "Mobile", and take it for that of a tablet
+//     otherwise.
+#    define SAD_COMPATIBILITY_HACK "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36"
+#else
+#    define SAD_COMPATIBILITY_HACK "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+#endif
 
 // NB: Servers sniff the parenthesized platform token of the User-Agent string and only recognize
 //     the frozen tokens sent by major browsers. Reporting the actual OS and CPU here gets us
