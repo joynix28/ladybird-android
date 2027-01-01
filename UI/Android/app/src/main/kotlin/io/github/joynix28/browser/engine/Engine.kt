@@ -61,6 +61,7 @@ class Engine(
     private val touchListeners = mutableSetOf<TouchListener>()
     private val rawEvents = Channel<String>(Channel.UNLIMITED)
     private var hasStarted = false
+    private var surface: Surface? = null
 
     private val listener = object : NativeEngine.Listener {
         override fun onEvent(event: String) {
@@ -102,6 +103,8 @@ class Engine(
                     NativeEngine.load()
                 }
                 NativeEngine.listener = listener
+                // The window is there long before the engine.
+                surface?.let(NativeEngine::setSurface)
                 NativeEngine.start(configuration(environment(), arguments()).toString())
             } catch (error: IOException) {
                 fail("The files of the engine could not be unpacked", error)
@@ -156,7 +159,9 @@ class Engine(
         variables.forEach { (name, value) -> Os.setenv(name, value, true) }
     }
 
+    /** Has the engine show its pages on a surface from now on. Returns once the engine no longer uses the one before. */
     fun setSurface(surface: Surface?) {
+        this.surface = surface
         if (NativeEngine.listener != null) NativeEngine.setSurface(surface)
     }
 

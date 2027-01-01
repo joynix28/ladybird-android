@@ -40,6 +40,10 @@ class TabManagerTest {
     private val sentNames: List<String>
         get() = sent.map { it.getValue("command").jsonPrimitive.content }
 
+    /** The pages that are open, without the tabs that have none yet. */
+    private val TabManager.urls: List<String>
+        get() = state.value.tabs.filterNot(Tab::isNewTab).map(Tab::url)
+
     private fun TestScope.manager(): TabManager = TabManager(
         commands = EngineCommands { sent += Json.parseToJsonElement(it).jsonObject },
         session = SessionStore(File(folder.root, "session.json"), StandardTestDispatcher(testScheduler)),
@@ -125,7 +129,7 @@ class TabManagerTest {
         tabs.close(id)
         tabs.handle(EngineEvent.TabCreated(id, 100, PageState()))
         assertEquals("closeTab", sentNames.last())
-        assertTrue(tabs.state.value.tabs.isEmpty())
+        assertEquals(emptyList<String>(), tabs.urls)
     }
 
     @Test
@@ -146,7 +150,7 @@ class TabManagerTest {
 
         sent.clear()
         val tabs = runningManager()
-        assertEquals(listOf("https://a.example/", "https://b.example/"), tabs.state.value.tabs.map(Tab::url))
+        assertEquals(listOf("https://a.example/", "https://b.example/"), tabs.urls)
         assertEquals(second, tabs.state.value.selectedId)
         assertEquals(1, sentNames.count { it == "openTab" })
     }
@@ -158,7 +162,7 @@ class TabManagerTest {
         first.open("https://a.example/")
         waitForSession()
         assertFalse(File(folder.root, "session.json").readText().contains("secret"))
-        assertEquals(listOf("https://a.example/"), runningManager().state.value.tabs.map(Tab::url))
+        assertEquals(listOf("https://a.example/"), runningManager().urls)
     }
 
     @Test
@@ -185,7 +189,7 @@ class TabManagerTest {
         runningManager().open("https://old.example/")
         waitForSession()
         val tabs = manager().apply { restore(restoresTabs = false) }
-        assertTrue(tabs.state.value.tabs.isEmpty())
+        assertEquals(listOf(""), tabs.state.value.tabs.map(Tab::url))
         assertTrue(tabs.state.value.isRestored)
     }
 
@@ -219,7 +223,7 @@ class TabManagerTest {
         tabs.open("https://b.example/", isPrivate = true)
         tabs.open("https://c.example/", isPrivate = true)
         tabs.closeAll(isPrivate = true)
-        assertEquals(listOf("https://a.example/"), tabs.state.value.tabs.map(Tab::url))
+        assertEquals(listOf("https://a.example/"), tabs.urls)
     }
 
     @Test
@@ -231,7 +235,7 @@ class TabManagerTest {
         tabs.handle(EngineEvent.TabOpened(200, 100, activate = true, isPrivate = null, state = PageState(url = "https://b.example/")))
         assertEquals(
             listOf("https://a.example/", "https://b.example/", "https://z.example/"),
-            tabs.state.value.tabs.map(Tab::url),
+            tabs.urls,
         )
         assertEquals(200L, tabs.state.value.selected?.viewId)
     }

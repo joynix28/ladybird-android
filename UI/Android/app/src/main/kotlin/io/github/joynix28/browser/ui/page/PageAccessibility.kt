@@ -105,16 +105,27 @@ class PageAccessibility(private val view: View, private val commands: EngineComm
         )
     }
 
-    /** The engine gives positions in CSS pixels, from the top left of the page area. */
     private fun boundsOnScreen(node: PageNode): Rect {
         val density = view.resources.displayMetrics.density
         val origin = IntArray(2).also(view::getLocationOnScreen)
+        val box = boxOf(node)
         return Rect(
-            origin[0] + (node.x * density).toInt(),
-            origin[1] + (node.y * density).toInt(),
-            origin[0] + ((node.x + node.width) * density).toInt(),
-            origin[1] + ((node.y + node.height) * density).toInt(),
+            origin[0] + (box.left * density).toInt(),
+            origin[1] + (box.top * density).toInt(),
+            origin[0] + (box.right * density).toInt(),
+            origin[1] + (box.bottom * density).toInt(),
         )
+    }
+
+    /** Where a node is in the page area, in CSS pixels. */
+    private fun boxOf(node: PageNode): Rect {
+        val box = Rect(node.x, node.y, node.x + node.width, node.y + node.height)
+        if (node.role != TEXT) return box
+        // FIXME: The engine counts some lines of text from the corner of their paragraph rather than from that of the page,
+        //        so the element around them stands in for these.
+        val parent = idsOfVirtualViews[node.parentId]?.let(nodes::getOrNull) ?: return box
+        val parentBox = Rect(parent.x, parent.y, parent.x + parent.width, parent.y + parent.height)
+        return if (parentBox.contains(box)) box else parentBox
     }
 
     override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
@@ -188,8 +199,7 @@ class PageAccessibility(private val view: View, private val commands: EngineComm
         val pageY = (y / density).toInt()
         return nodes.withIndex()
             .filter { (_, node) ->
-                node.width > 0 && node.height > 0 && pageX in node.x until node.x + node.width &&
-                    pageY in node.y until node.y + node.height && (node.name.isNotEmpty() || node.role in clickableRoles)
+                (node.name.isNotEmpty() || node.role in clickableRoles) && boxOf(node).contains(pageX, pageY)
             }
             .minByOrNull { (_, node) -> node.width.toLong() * node.height }
             ?.index ?: HOST_VIEW_ID

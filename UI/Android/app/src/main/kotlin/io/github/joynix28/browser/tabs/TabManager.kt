@@ -64,7 +64,7 @@ class TabManager(
             val tab = file.nameWithoutExtension.toLongOrNull()?.let { _state.value.find(it) }
             if (tab == null) file.delete() else update(tab.id) { it.copy(snapshot = file) }
         }
-        openPageOfSelectedTab()
+        if (_state.value.tabs.isEmpty()) open(url = null) else openPageOfSelectedTab()
         keepSessionSaved(restoresTabs)
     }
 
