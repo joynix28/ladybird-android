@@ -304,16 +304,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          tools="${ANDROID_HOME}/cmdline-tools/latest/bin"
           echo "${ANDROID_HOME}/platform-tools" >> "$GITHUB_PATH"
-          echo "${ANDROID_HOME}/emulator" >> "$GITHUB_PATH"
-          "${tools}/sdkmanager" --install emulator platform-tools "system-images;android-${{ matrix.api }};google_apis;x86_64" > /dev/null
-          echo no | "${tools}/avdmanager" create avd --name phone --device pixel_7 --package "system-images;android-${{ matrix.api }};google_apis;x86_64"
-          nohup "${ANDROID_HOME}/emulator/emulator" -avd phone -memory 6144 -cores 4 -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect -camera-back none > emulator.log 2>&1 &
-          "${ANDROID_HOME}/platform-tools/adb" wait-for-device shell 'while [[ "$(getprop sys.boot_completed)" != 1 ]]; do sleep 2; done'
-          "${ANDROID_HOME}/platform-tools/adb" shell settings put global window_animation_scale 0
-          "${ANDROID_HOME}/platform-tools/adb" shell settings put global transition_animation_scale 0
+          UI/Android/device-test/start-emulator.sh ${{ matrix.api }} emulator.log
 
       - name: Use the browser
         run: python3 UI/Android/device-test/device-test.py apk/*.apk device-test --online
@@ -321,10 +313,10 @@ jobs:
       - name: Keep the traces of crashes
         if: failure()
         run: |
-          adb root || true
-          adb wait-for-device
-          adb pull /data/tombstones device-test/tombstones || true
-          adb pull /data/anr device-test/anr || true
+          timeout 30 adb root || true
+          timeout 30 adb wait-for-device || true
+          timeout 120 adb pull /data/tombstones device-test/tombstones || true
+          timeout 60 adb pull /data/anr device-test/anr || true
 
       - name: Keep the screenshots and the logs
         if: always()
