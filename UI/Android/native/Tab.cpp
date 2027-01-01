@@ -57,6 +57,27 @@ void Tab::set_state(Hub::ViewState state)
     m_state = move(state);
 }
 
+// What was kept from loading, by the host that it is from, so that a page with hundreds of them stays cheap to describe.
+JsonArray Tab::describe_blocked_hosts() const
+{
+    constexpr size_t maximum_host_count = 100;
+
+    OrderedHashMap<String, size_t> counts;
+    for (auto const& resource : m_state.content_blocking_snapshot.blocked_resources) {
+        if (counts.contains(resource.host) || counts.size() < maximum_host_count)
+            ++counts.ensure(resource.host);
+    }
+
+    JsonArray hosts;
+    for (auto const& [name, count] : counts) {
+        JsonObject host;
+        host.set("host"sv, name);
+        host.set("count"sv, static_cast<u64>(count));
+        hosts.must_append(move(host));
+    }
+    return hosts;
+}
+
 JsonObject Tab::describe() const
 {
     JsonObject object;
@@ -72,6 +93,8 @@ JsonObject Tab::describe() const
     object.set("ranOutOfMemory"sv, m_state.crash_overlay_is_for_memory_limit);
     object.set("backgroundColor"sv, static_cast<i64>(static_cast<i32>(m_state.page_background_color.value())));
     object.set("blockedCount"sv, static_cast<u64>(m_state.content_blocking_snapshot.blocked_resources.size()));
+    object.set("blocking"sv, static_cast<u64>(to_underlying(m_state.content_blocking_snapshot.state)));
+    object.set("blockedHosts"sv, describe_blocked_hosts());
     if (m_state.content_blocking_snapshot.site.has_value())
         object.set("site"sv, *m_state.content_blocking_snapshot.site);
     if (m_state.permission_origin.has_value())

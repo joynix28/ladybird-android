@@ -36,6 +36,7 @@ public:
 
     // What the application shows of the tab, such as its title.
     JsonObject describe() const;
+    JsonArray describe_blocked_hosts() const;
     JsonObject describe_input_method_state() const;
 
     // Only the tab that the surface is for shows its frames.

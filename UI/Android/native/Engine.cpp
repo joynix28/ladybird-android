@@ -326,6 +326,33 @@ void Engine::execute(StringView name, JsonObject const& command)
         m_hub->async_set_user_agent_string(MUST(String::from_utf8(text(command, "userAgent"sv))));
         return;
     }
+    if (name == "setScriptingEnabled"sv) {
+        m_hub->async_set_scripting_enabled(command.get_bool("isEnabled"sv).value_or(true));
+        return;
+    }
+    if (name == "setBlocksPopUps"sv) {
+        m_hub->async_set_blocks_pop_ups(command.get_bool("blocks"sv).value_or(true));
+        return;
+    }
+    if (name == "clearBrowsingData"sv) {
+        m_hub->async_clear_browsing_data(
+            command.get_bool("cachedFiles"sv).value_or(false),
+            command.get_bool("siteData"sv).value_or(false),
+            command.get_bool("downloadHistory"sv).value_or(false),
+            command.get_i64("since"sv).value_or(0));
+        return;
+    }
+    if (name == "clearDataOfHosts"sv) {
+        Vector<String> hosts;
+        if (auto values = command.get_array("hosts"sv); values.has_value()) {
+            values->for_each([&](JsonValue const& host) {
+                if (host.is_string())
+                    hosts.append(host.as_string());
+            });
+        }
+        m_hub->async_clear_data_of_hosts(move(hosts));
+        return;
+    }
     if (name == "captureAuthorizationChanged"sv) {
         auto device = text(command, "device"sv) == "camera"sv ? WebView::CaptureDevice::Camera : WebView::CaptureDevice::Microphone;
         auto authorization = command.get_bool("granted"sv).value_or(false) ? WebView::CaptureAuthorization::Authorized : WebView::CaptureAuthorization::Denied;
