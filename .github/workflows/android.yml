@@ -145,6 +145,14 @@ jobs:
             .sccache
           key: android-compilers-${{ matrix.abi }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+      # Whoever works on the code for Android checks it against these without building the engine first.
+      - name: Keep the headers that the build generated
+        if: always() && steps.package.outputs.cache-hit != 'true' && !inputs.configure_only
+        run: |
+          cd Build/android/${{ matrix.abi }}
+          { find . -name '*.h' -not -path './vcpkg_installed/vcpkg/*'; find vcpkg_installed/*/include -type f; echo compile_commands.json; } \
+            | sort -u | tar --zstd -cf ../logs/headers.tar.zst -T - || true
+
       - name: Package
         if: steps.package.outputs.cache-hit != 'true' && !inputs.configure_only
         run: Meta/Android/build-engine.sh package ${{ matrix.abi }}

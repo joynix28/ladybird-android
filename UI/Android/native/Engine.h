@@ -1,0 +1,69 @@
+/*
+ * Copyright (c) 2027-present, the Ladybird developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#pragma once
+
+#include <AK/ByteString.h>
+#include <AK/Error.h>
+#include <AK/Function.h>
+#include <AK/JsonObject.h>
+#include <AK/NeverDestroyed.h>
+#include <AK/Noncopyable.h>
+#include <AK/RefPtr.h>
+#include <LibCore/AnonymousBuffer.h>
+#include <LibCore/EventLoop.h>
+#include <UI/Android/native/HubConnection.h>
+
+namespace AndroidUI {
+
+// Runs the Hub and carries out what the application asks of it, on a thread of its own. The application's own threads
+// only ever add to what that thread has to do.
+class Engine {
+    AK_MAKE_NONCOPYABLE(Engine);
+    AK_MAKE_NONMOVABLE(Engine);
+
+public:
+    static Engine& the();
+
+    // Starts the engine, once in the life of the process. The application hears of how it went in an event.
+    void start(ByteString configuration_json);
+
+    // Runs the function on the thread of the engine, or drops it if the engine has not started.
+    void post(Function<void()>);
+
+    // --- Only for the thread of the engine
+
+    void execute(StringView command_json);
+    Tab* find_tab(u64 view_id);
+    Tab* shown_tab() { return m_shown_view_id.has_value() ? find_tab(*m_shown_view_id) : nullptr; }
+
+private:
+    friend class AK::NeverDestroyed<Engine>;
+
+    Engine() = default;
+
+    ErrorOr<void> run(JsonObject const& configuration);
+    ErrorOr<Hub::InitialState> start_hub(JsonObject const& configuration);
+
+    void execute(StringView name, JsonObject const& command);
+    bool execute_for_tab(StringView name, Tab&, JsonObject const& command);
+    bool execute_for_download(StringView name, JsonObject const& command);
+    void open_tab(JsonObject const& command);
+    void update_ui_info(JsonObject const& configuration);
+    void fetch_search_suggestions(JsonObject const& command);
+
+    RefPtr<Core::WeakEventLoopReference> m_event_loop;
+    Mutex m_event_loop_mutex;
+
+    RefPtr<HubConnection> m_hub;
+    Hub::UIInfo m_ui_info;
+    Core::AnonymousBuffer m_light_theme;
+    Core::AnonymousBuffer m_dark_theme;
+    Optional<u64> m_shown_view_id;
+    u64 m_last_settings_change_id { 0 };
+};
+
+}

@@ -48,9 +48,10 @@ package_directory="${source_directory}/UI/Android/engine/${abi}"
 # The oldest Android that the application runs on. The triplets in Meta/CMake/vcpkg/android-triplets name it too.
 minimum_api_level=31
 
-# The programs of the browser besides the application itself. Android installs only files that are named like libraries,
-# so each of them goes into the package as lib<name>.so.
-helpers=(
+# The library that the application loads, and the programs of the browser besides the application itself. Android installs
+# only files that are named like libraries, so each of the programs goes into the package as lib<name>.so.
+targets=(
+    androidui
     AudioServer
     CameraServer
     Compositor
@@ -112,7 +113,7 @@ configure() {
 
 build() {
     # Every error is worth knowing when a build takes hours, so the build goes on with what does not depend on a failure.
-    cmake --build "${build_directory}" --target "${helpers[@]}" -- -k 0
+    cmake --build "${build_directory}" --target "${targets[@]}" -- -k 0
 }
 
 package() {
@@ -120,16 +121,18 @@ package() {
     local libraries="${package_directory}/jniLibs/${abi}"
 
     rm -rf "${package_directory}"
-    mkdir -p "${libraries}" "${package_directory}/assets"
+    mkdir -p "${libraries}"
 
+    "${strip}" --strip-unneeded -o "${libraries}/libandroidui.so" "${build_directory}/bin/libandroidui.so"
     local executable
     for executable in "${build_directory}"/bin/ladybird-*; do
         [[ -f "${executable}" && -x "${executable}" ]] || continue
         "${strip}" --strip-unneeded -o "${libraries}/lib$(basename "${executable}").so" "${executable}"
     done
 
-    python3 "${script_directory}/package-resources.py" "${build_directory}" "${package_directory}/assets/ladybird.zip"
-    du -sh "${libraries}" "${package_directory}/assets"
+    cmake --install "${build_directory}" --component ladybird_AndroidResources --prefix "${build_directory}/resources"
+    python3 "${script_directory}/package-resources.py" "${build_directory}/resources" "${package_directory}/assets/engine-resources.zip"
+    ls -l "${libraries}" "${package_directory}/assets"
 }
 
 # Options for CMake that a developer adds, separated by spaces.

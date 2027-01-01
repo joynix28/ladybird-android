@@ -138,11 +138,10 @@ endif()
 
 if (ENABLE_GUI_TARGETS)
     add_subdirectory(Services)
-    # Android port: the desktop Qt UI does not apply; the Android UI is
-    # the Kotlin app under UI/Android. The Skia confinement check also
-    # names desktop process targets (ladybird, WebDriver) that an
-    # Android build does not produce.
-    if (NOT ANDROID)
+    if (ANDROID)
+        # Gradle builds the application in UI/Android around this library and the helper processes.
+        add_subdirectory(UI/Android/native)
+    else()
         add_subdirectory(UI)
 
         include(check_skia_confinement)
