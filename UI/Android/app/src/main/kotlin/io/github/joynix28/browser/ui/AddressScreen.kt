@@ -109,7 +109,7 @@ fun AddressScreen(
         )
     }
     val list: @Composable (Modifier) -> Unit = { modifier ->
-        val isReversed = settings.toolbarPosition == ToolbarPosition.Bottom
+        val isReversed = settings.look.toolbar.position == ToolbarPosition.Bottom
         LazyColumn(modifier.fillMaxWidth(), reverseLayout = isReversed, contentPadding = PaddingValues(vertical = 8.dp)) {
             items(local + searches, key = ::keyOf) { suggestion ->
                 SuggestionRow(
@@ -132,7 +132,7 @@ fun AddressScreen(
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.safeDrawingPadding()) {
-            if (settings.toolbarPosition == ToolbarPosition.Top) {
+            if (settings.look.toolbar.position == ToolbarPosition.Top) {
                 field()
                 list(Modifier.weight(1f))
             } else {

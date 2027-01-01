@@ -168,7 +168,7 @@ class Tests:
     def test_link(self) -> None:
         """A link opens its page, and the back gesture goes back."""
         device = self.device
-        device.tap(device.wait_for("Open the second page"))
+        device.tap(device.wait_for("Open the second page", 10))
         device.wait_for("This is the second page", 20)
         device.screenshot("second-page")
         device.key("KEYCODE_BACK")
@@ -238,10 +238,18 @@ class Tests:
         device.tap(device.wait_for("Use the camera and the microphone", 30))
         device.wait_for("permission", 20, by="tag")
         device.screenshot("permission")
-        device.tap(device.wait_for("Allow", by="label"))
-        time.sleep(5)
+        # There is a question for each device.
+        for _ in range(2):
+            device.tap(device.wait_for("Allow", by="label"))
+            time.sleep(3)
         device.screenshot("camera")
         self.read_report("capture", 150)
+
+    def test_attacks(self) -> None:
+        """A hostile page gets nothing."""
+        # The tests of the camera gave permissions to the other name of this machine.
+        self.device.open(f"http://127.0.0.1:{PORT}/attacks.html")
+        self.read_report("attacks", 150)
 
     def read_report(self, name: str, seconds: float) -> None:
         """Waits for the end of a page that checks things by itself, and fails with what failed there."""
@@ -256,6 +264,48 @@ class Tests:
             print("\n".join(f"        {line}" for line in lines), flush=True)
         failed = [line[2:] for line in lines if line.startswith("✗")]
         assert not failed, f"{len(failed)} checks failed"
+
+    def online_test_certificates(self) -> None:
+        """Nothing of a site is shown if its certificate is wrong, or its encryption is broken."""
+        device = self.device
+        failed = []
+        for name in (
+            "expired",
+            "wrong.host",
+            "self-signed",
+            "untrusted-root",
+            "revoked",
+            "no-common-name",
+            "sha1-intermediate",
+            "dh480",
+            "rc4",
+            "null",
+            "tls-v1-0:1010",
+        ):
+            device.open(f"https://{name}.badssl.com/" if ":" not in name else f"https://{name.replace(':', '.badssl.com:')}/")
+            refusal = None
+            deadline = time.monotonic() + 25
+            while refusal is None and time.monotonic() < deadline:
+                refusal = device.find("Can’t connect securely to", "text") or device.find("Can’t reach", "text")
+            if refusal is None:
+                failed.append(name)
+                device.screenshot(f"certificate-{name.split(':')[0]}")
+            elif name == "expired":
+                device.screenshot("certificate-expired")
+            print(f"        {'✗' if refusal is None else '✓'} {name}", flush=True)
+        assert not failed, f"these were shown: {', '.join(failed)}"
+
+    def online_test_blocker(self) -> None:
+        """The lists are there, and block advertising."""
+        device = self.device
+        for _ in range(30):
+            sizes = shell("run-as", APPLICATION, "find", ".", "-path", "*ContentBlocking/Lists/*", "-type", "f", check=False)
+            if "malware" in sizes and "easyList" in sizes:
+                break
+            time.sleep(4)
+        print("        " + " ".join(line.rsplit("/", 1)[-1] for line in sizes.splitlines()), flush=True)
+        device.open(f"http://localhost:{PORT}/advertising.html")
+        self.read_report("blocker", 60)
 
     def online_test_sites(self) -> None:
         """Sites of the web are shown."""
@@ -274,8 +324,33 @@ class Tests:
                 device.screenshot(name)
 
 
+class PageHandler(http.server.SimpleHTTPRequestHandler):
+    """Serves the pages, some of them with the headers that what they test needs."""
+
+    HEADERS = {
+        "/csp.html": [("Content-Security-Policy", "default-src 'none'; script-src 'self'")],
+        "/nosniff.txt": [("X-Content-Type-Options", "nosniff")],
+        "/cookies": [("Set-Cookie", "visible=1; Path=/"), ("Set-Cookie", "hidden=1; Path=/; HttpOnly")],
+    }
+
+    def do_GET(self) -> None:
+        if self.path == "/cookies":
+            self.send_response(204)
+            self.end_headers()
+        else:
+            super().do_GET()
+
+    def end_headers(self) -> None:
+        for name, value in self.HEADERS.get(self.path, []):
+            self.send_header(name, value)
+        super().end_headers()
+
+    def log_message(self, *arguments) -> None:
+        pass
+
+
 def serve_pages() -> None:
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=PAGES)
+    handler = functools.partial(PageHandler, directory=PAGES)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")

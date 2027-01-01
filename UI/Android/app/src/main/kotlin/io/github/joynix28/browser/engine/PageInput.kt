@@ -5,6 +5,18 @@ interface PageInput {
     /** In the order of `AndroidUI::Tab::TouchAction`, and the same as those of `MotionEvent`. */
     enum class Touch { Down, Up, Move, Cancel }
 
+    /** What a page answers to a touch, in the order of `AndroidUI::JavaApplication::TouchAnswer`. */
+    enum class TouchAnswer {
+        /** The page took note of it, and has a say in those that follow. */
+        Handled,
+
+        /** The page keeps what the finger does to itself. */
+        Canceled,
+
+        /** Nothing on the page has a say in what the finger does from then on. */
+        LeftToBrowser,
+    }
+
     /** In the order of `Web::ScrollGesturePhase`. */
     enum class ScrollPhase { None, Ongoing, Momentum, Ended }
 
@@ -12,6 +24,7 @@ interface PageInput {
 
     fun touch(viewId: Long, touch: Touch, contact: Contact)
 
+    /** @param deltaX how far the page goes, in the pixels that it is measured in rather than in those of the screen. */
     fun scroll(viewId: Long, x: Float, y: Float, deltaX: Float, deltaY: Float, phase: ScrollPhase)
 
     fun pinch(viewId: Long, x: Float, y: Float, scaleDelta: Double, continuesGesture: Boolean)

@@ -26,7 +26,16 @@ public:
     static void attach_current_thread(char const* name);
 
     static void send(JsonObject const& event);
-    static void did_finish_handling_touch(u64 view_id, int action, bool canceled_by_page);
+    // What the page answers to a touch.
+    enum class TouchAnswer {
+        // The page took note of it, and has a say in those that follow.
+        Handled = 0,
+        // The page keeps what the finger does for itself.
+        Canceled = 1,
+        // Nothing on the page has a say in what the finger does from then on.
+        LeftToApplication = 2,
+    };
+    static void did_finish_handling_touch(u64 view_id, int action, TouchAnswer);
     static void did_show_frame(u64 view_id);
 };
 

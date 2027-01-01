@@ -36,15 +36,17 @@ data class PageAddress(val url: String) {
     /** Whether the site is a device in the same network, such as a router, a printer or a NAS. */
     val isOnLocalNetwork: Boolean = (scheme == "http" || scheme == "https") && host != null && isLocalNetworkHost(host)
 
-    val isNewTab: Boolean = url.isEmpty() || url == "about:blank" || url == "about:newtab"
+    val isNewTab: Boolean = url.isEmpty() || url == "about:blank" || url == NEW_TAB
 
-    private companion object {
+    companion object {
+        const val NEW_TAB = "about:newtab"
+
         private val ipv4Pattern = Regex("""^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$""")
 
         /** IPv6 addresses that are only used within a network: fc00::/7 and fe80::/10. */
         private val localIpv6Pattern = Regex("""^\[(f[cd]|fe[89ab])[0-9a-f]{0,2}:.*]$""")
 
-        fun isLocalNetworkHost(host: String): Boolean {
+        private fun isLocalNetworkHost(host: String): Boolean {
             ipv4Pattern.matchEntire(host)?.let { match ->
                 val (first, second) = match.destructured.toList().map(String::toInt)
                 return first == 10 || (first == 192 && second == 168) || (first == 172 && second in 16..31) ||
@@ -55,7 +57,7 @@ data class PageAddress(val url: String) {
         }
 
         /** The host of an address that [URI] does not take, such as one with an underscore in its host. */
-        fun authority(url: String): String? {
+        private fun authority(url: String): String? {
             val rest = url.substringAfter("://", "").takeIf(String::isNotEmpty) ?: return null
             val authority = rest.substringBefore('/').substringBefore('?').substringBefore('#').substringAfterLast('@')
             val host = if (authority.startsWith("[")) authority.substringBefore(']') + "]" else authority.substringBefore(':')

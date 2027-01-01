@@ -28,9 +28,17 @@ sealed interface Screen : NavKey {
     @Serializable
     data object Settings : Screen
 
+    /** Where the user decides how the browser looks. */
+    @Serializable
+    data class Studio(val part: StudioPart = StudioPart.Themes) : Screen
+
     @Serializable
     data object Reader : Screen
 
     @Serializable
     data object Welcome : Screen
 }
+
+/** What the user can change in the studio. */
+@Serializable
+enum class StudioPart { Themes, Colors, Shapes, Toolbar, Tabs, NewTab, Menu }

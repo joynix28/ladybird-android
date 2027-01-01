@@ -4,6 +4,7 @@ import io.github.joynix28.browser.engine.EngineCommands
 import io.github.joynix28.browser.engine.EngineEvent
 import io.github.joynix28.browser.engine.PageState
 import io.github.joynix28.browser.engine.Viewport
+import io.github.joynix28.browser.settings.desktopUserAgent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +38,13 @@ class TabManager(
     val closed: StateFlow<List<Tab>> = _closed.asStateFlow()
 
     private var viewport: Viewport? = null
+
+    /** What the engine says to sites that it is, as long as the tab does not ask for the pages for computers. */
+    private var userAgent: String? = null
+    private var sentUserAgent: String? = null
+
+    /** Whether new tabs ask for the pages for computers. */
+    var opensDesktopSites = false
     private var prefersDark = false
     private var isEngineRunning = false
     private var isInForeground = false
@@ -148,7 +156,7 @@ class TabManager(
             lastUsed = now(),
             openedFrom = source?.id,
         )
-        viewport?.let { commands.setViewport(event.viewId, it) }
+        _state.value.findByView(event.viewId)?.let(::viewportOf)?.let { commands.setViewport(event.viewId, it) }
         _state.update { it.add(tab, select = false) }
         if (event.activate) select(tab.id)
     }
@@ -161,9 +169,10 @@ class TabManager(
     }
 
     private fun openPage(tab: Tab, navigation: String? = null) {
-        val viewport = viewport ?: return
+        val viewport = viewportOf(tab) ?: return
         if (!isEngineRunning || tab.viewId != null || tab.id in requested || tab.isNewTab) return
         requested[tab.id] = RequestedPage(tab.url, navigation)
+        if (tab.id == _state.value.selectedId) sendUserAgent()
         commands.openTab(
             request = tab.id,
             viewport = viewport,
@@ -196,6 +205,7 @@ class TabManager(
             lastUsed = now(),
             openedFrom = openedFrom,
             pendingUrl = url,
+            isDesktop = _state.value.find(openedFrom ?: 0)?.isDesktop ?: opensDesktopSites,
         )
         if (select) takeSnapshotOfSelectedTab()
         _state.update { it.add(tab, select = false) }
@@ -211,6 +221,7 @@ class TabManager(
         val previous = _state.value.selected
         _state.update { it.copy(selectedId = id).update(id) { selected -> selected.copy(lastUsed = now()) } }
         if (tab.viewId == null) previous?.viewId?.let(commands::hideTab)
+        sendUserAgent()
         openPageOfSelectedTab()
     }
 
@@ -252,6 +263,36 @@ class TabManager(
         }
     }
 
+    // --- Pages for computers
+
+    /** The area that the page of a tab gets, once there is a window. */
+    fun viewportOf(tab: Tab): Viewport? = if (tab.isDesktop) viewport?.forDesktopSite() else viewport
+
+    fun setDesktop(id: Long, isDesktop: Boolean) {
+        val tab = _state.value.find(id) ?: return
+        if (tab.isDesktop == isDesktop) return
+        val changed = tab.copy(isDesktop = isDesktop)
+        update(id) { it.copy(isDesktop = isDesktop) }
+        sendUserAgent()
+        if (tab.viewId == null) return
+        viewportOf(changed)?.let { commands.setViewport(tab.viewId, it) }
+        commands.reload(tab.viewId, bypassCache = true)
+    }
+
+    fun setUserAgent(userAgent: String) {
+        this.userAgent = userAgent
+        sendUserAgent()
+    }
+
+    /** The engine is the same to every site, so it changes along with the tab that the user is in. */
+    private fun sendUserAgent() {
+        val mobile = userAgent ?: return
+        val wanted = if (_state.value.selected?.isDesktop == true) desktopUserAgent(mobile) else mobile
+        if (wanted == sentUserAgent) return
+        sentUserAgent = wanted
+        commands.setUserAgent(wanted)
+    }
+
     // --- The window
 
     fun setViewport(viewport: Viewport) {
@@ -259,7 +300,10 @@ class TabManager(
         val hadViewport = this.viewport != null
         this.viewport = viewport
         // NB: The views of the tabs in the background get the size too, so that they need no other layout once shown.
-        _state.value.tabs.mapNotNull(Tab::viewId).forEach { commands.setViewport(it, viewport) }
+        _state.value.tabs.forEach { tab ->
+            val area = viewportOf(tab)
+            if (tab.viewId != null && area != null) commands.setViewport(tab.viewId, area)
+        }
         if (!hadViewport) openPageOfSelectedTab()
     }
 

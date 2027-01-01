@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Advertising</title>
+<link rel="stylesheet" href="style.css">
+<h1>Advertising</h1>
+<div id="results"></div>
+<script src="report.js"></script>
+<script>
+    function loads(url) {
+        return new Promise(resolve => {
+            const script = document.createElement("script");
+            script.src = url;
+            script.addEventListener("load", () => resolve(true));
+            script.addEventListener("error", () => resolve(false));
+            document.body.append(script);
+        });
+    }
+
+    runChecks({
+        "A script of this site": () => loads("service-worker.js"),
+        "Advertising of Google": async () => !await loads("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"),
+        "Statistics of Google": async () => !await loads("https://www.google-analytics.com/analytics.js"),
+        "Pixel of Facebook": async () => !await loads("https://connect.facebook.net/en_US/fbevents.js"),
+        "Advertising of Criteo": async () => !await loads("https://static.criteo.net/js/ld/ld.js"),
+    });
+</script>

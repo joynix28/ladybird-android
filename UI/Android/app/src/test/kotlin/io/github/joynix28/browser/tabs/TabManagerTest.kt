@@ -85,6 +85,50 @@ class TabManagerTest {
         assertEquals(listOf("showTab"), sentNames)
     }
 
+    private fun JsonObject.ratio() = getValue("devicePixelRatio").jsonPrimitive.content.toDouble()
+
+    @Test
+    fun `a page for computers is as wide as there, and says so to the site`() = runTest {
+        val tabs = runningManager()
+        tabs.setUserAgent("Mozilla/5.0 (Linux; Android 10; K) Ladybird/1.0 Mobile Safari/537.36")
+        val id = tabs.open("https://example.com/")
+        tabs.createRequestedViews()
+        sent.clear()
+        tabs.setDesktop(id, true)
+        assertEquals(listOf("setUserAgent", "setViewport", "reload"), sentNames)
+        assertEquals(
+            "Mozilla/5.0 (X11; Linux x86_64) Ladybird/1.0 Safari/537.36",
+            sent.first().getValue("userAgent").jsonPrimitive.content,
+        )
+        assertEquals(1100.0, 1080 / sent[1].ratio(), 0.5)
+        sent.clear()
+        tabs.setDesktop(id, false)
+        assertEquals(3.0, sent[1].ratio(), 0.0)
+    }
+
+    @Test
+    fun `each tab has its own kind of pages`() = runTest {
+        val tabs = runningManager()
+        tabs.setUserAgent("(Linux; Android 10; K) Mobile Safari")
+        val first = tabs.open("https://example.com/1")
+        tabs.open("https://example.com/2")
+        tabs.createRequestedViews()
+        tabs.setDesktop(first, true)
+        sent.clear()
+        tabs.select(first)
+        assertEquals("(X11; Linux x86_64) Safari", sent.first().getValue("userAgent").jsonPrimitive.content)
+        assertTrue(tabs.state.value.find(tabs.open("https://example.com/3", openedFrom = first))!!.isDesktop)
+        assertFalse(tabs.state.value.find(tabs.open("https://example.com/4"))!!.isDesktop)
+    }
+
+    @Test
+    fun `new tabs can ask for the pages for computers`() = runTest {
+        val tabs = runningManager()
+        tabs.opensDesktopSites = true
+        tabs.open("https://example.com/")
+        assertEquals(1100.0, 1080 / sent.single { it.getValue("command").jsonPrimitive.content == "openTab" }.ratio(), 0.5)
+    }
+
     @Test
     fun `a new tab needs no view`() = runTest {
         val tabs = runningManager()

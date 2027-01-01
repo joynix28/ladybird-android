@@ -3,11 +3,15 @@ package io.github.joynix28.browser.ui
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -16,6 +20,7 @@ import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,12 +33,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.engine.PageState
 import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.settings.MenuLayout
+import io.github.joynix28.browser.ui.theme.LocalLook
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
@@ -99,17 +108,21 @@ fun MenuSheet(
                     )
                 }
             }
-            RowGroup {
-                MenuRow(R.drawable.ic_add, R.string.action_new_tab, choose { browser.tabs.open(url = null) })
-                MenuRow(R.drawable.ic_private, R.string.action_new_private_tab, choose {
-                    browser.tabs.open(url = null, isPrivate = true)
-                })
-            }
-            RowGroup {
-                MenuRow(R.drawable.ic_bookmarks, R.string.bookmarks, choose { actions.open(Screen.Bookmarks) })
-                MenuRow(R.drawable.ic_history, R.string.history, choose { actions.open(Screen.History) })
-                MenuRow(R.drawable.ic_download, R.string.downloads, choose { actions.open(Screen.Downloads) })
-            }
+            MenuGroups(
+                listOf(
+                    listOf(
+                        MenuEntry(R.drawable.ic_add, R.string.action_new_tab, choose { browser.tabs.open(url = null) }),
+                        MenuEntry(R.drawable.ic_private, R.string.action_new_private_tab, choose {
+                            browser.tabs.open(url = null, isPrivate = true)
+                        }),
+                    ),
+                    listOf(
+                        MenuEntry(R.drawable.ic_bookmarks, R.string.bookmarks, choose { actions.open(Screen.Bookmarks) }),
+                        MenuEntry(R.drawable.ic_history, R.string.history, choose { actions.open(Screen.History) }),
+                        MenuEntry(R.drawable.ic_download, R.string.downloads, choose { actions.open(Screen.Downloads) }),
+                    ),
+                ),
+            )
             if (hasPage && viewId != null) {
                 RowGroup {
                     ZoomRow(
@@ -121,12 +134,9 @@ fun MenuSheet(
                     SwitchRow(
                         R.drawable.ic_desktop,
                         stringResource(R.string.action_desktop_site),
-                        isChecked = settings.requestsDesktopSites,
+                        isChecked = tab.isDesktop,
                     ) { isChecked ->
-                        scope.launch {
-                            browser.settingsRepository.update { it.copy(requestsDesktopSites = isChecked) }
-                            commands.reload(viewId, bypassCache = true)
-                        }
+                        browser.tabs.setDesktop(tab.id, isChecked)
                         onDismiss()
                     }
                     if (PageState.Indicator.PlayingAudio in tab.page.indicators || tab.page.isMuted) {
@@ -138,10 +148,64 @@ fun MenuSheet(
                     }
                 }
             }
-            RowGroup {
-                MenuRow(R.drawable.ic_settings, R.string.settings, choose { actions.open(Screen.Settings) })
-            }
+            MenuGroups(
+                listOf(
+                    listOf(
+                        MenuEntry(R.drawable.ic_brush, R.string.studio, choose { actions.open(Screen.Studio()) }),
+                        MenuEntry(R.drawable.ic_settings, R.string.settings, choose { actions.open(Screen.Settings) }),
+                    ),
+                ),
+            )
         }
+    }
+}
+
+/** Something that the menu leads to. */
+data class MenuEntry(@param:DrawableRes val icon: Int, @param:StringRes val label: Int, val onClick: () -> Unit)
+
+/** What the menu leads to, as the lines or the tiles that the user prefers. */
+@Composable
+fun MenuGroups(groups: List<List<MenuEntry>>) {
+    when (LocalLook.current.menu) {
+        MenuLayout.List -> groups.forEach { entries ->
+            RowGroup { entries.forEach { MenuRow(it.icon, it.label, it.onClick) } }
+        }
+        MenuLayout.Grid -> FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = TILES_IN_ROW,
+        ) {
+            val entries = groups.flatten()
+            entries.forEach { MenuTile(it, Modifier.weight(1f)) }
+            // The tiles of the last line are as wide as the others.
+            repeat((TILES_IN_ROW - entries.size % TILES_IN_ROW) % TILES_IN_ROW) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+private const val TILES_IN_ROW = 3
+
+@Composable
+private fun MenuTile(entry: MenuEntry, modifier: Modifier) = Surface(
+    onClick = entry.onClick,
+    modifier = modifier.height(88.dp),
+    shape = MaterialTheme.shapes.largeIncreased,
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+) {
+    Column(
+        Modifier.padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+    ) {
+        BrowserIcon(entry.icon, null)
+        Text(
+            stringResource(entry.label),
+            style = MaterialTheme.typography.labelMedium,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

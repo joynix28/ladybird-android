@@ -8,8 +8,6 @@ import kotlinx.serialization.json.putJsonObject
 
 enum class Theme { System, Light, Dark }
 
-enum class ToolbarPosition { Bottom, Top }
-
 /** Who looks up the addresses of sites. All but the system do so over an encrypted connection. */
 enum class DnsProvider(val title: String?, val host: String?, val path: String = "/dns-query") {
     System(null, null),
@@ -22,8 +20,7 @@ enum class DnsProvider(val title: String?, val host: String?, val path: String =
 /** The choices of the user. */
 data class BrowserSettings(
     val theme: Theme = Theme.System,
-    val usesDynamicColor: Boolean = true,
-    val toolbarPosition: ToolbarPosition = ToolbarPosition.Bottom,
+    val look: Look = Look(),
     val searchEngine: SearchEngine = SearchEngine.DuckDuckGo,
     val showsSearchSuggestions: Boolean = false,
     val blocksTrackers: Boolean = true,

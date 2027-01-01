@@ -32,8 +32,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     private object Keys {
         val theme = stringPreferencesKey("theme")
-        val dynamicColor = booleanPreferencesKey("dynamic_color")
-        val toolbarPosition = stringPreferencesKey("toolbar_position")
+        val look = stringPreferencesKey("look")
         val searchEngine = stringPreferencesKey("search_engine")
         val searchSuggestions = booleanPreferencesKey("search_suggestions")
         val blockTrackers = booleanPreferencesKey("block_trackers")
@@ -56,8 +55,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val default = BrowserSettings()
         return BrowserSettings(
             theme = preferences.choice(Keys.theme, default.theme),
-            usesDynamicColor = preferences[Keys.dynamicColor] ?: default.usesDynamicColor,
-            toolbarPosition = preferences.choice(Keys.toolbarPosition, default.toolbarPosition),
+            look = preferences[Keys.look]?.let(Look::fromJson) ?: default.look,
             searchEngine = preferences.choice(Keys.searchEngine, default.searchEngine),
             showsSearchSuggestions = preferences[Keys.searchSuggestions] ?: default.showsSearchSuggestions,
             blocksTrackers = preferences[Keys.blockTrackers] ?: default.blocksTrackers,
@@ -79,8 +77,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     private fun write(preferences: MutablePreferences, settings: BrowserSettings) {
         preferences[Keys.theme] = settings.theme.name
-        preferences[Keys.dynamicColor] = settings.usesDynamicColor
-        preferences[Keys.toolbarPosition] = settings.toolbarPosition.name
+        preferences[Keys.look] = settings.look.toJson()
         preferences[Keys.searchEngine] = settings.searchEngine.name
         preferences[Keys.searchSuggestions] = settings.showsSearchSuggestions
         preferences[Keys.blockTrackers] = settings.blocksTrackers

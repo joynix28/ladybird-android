@@ -1,20 +1,14 @@
 package io.github.joynix28.browser.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
@@ -24,11 +18,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,13 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -54,11 +40,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.engine.Engine
-import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.settings.ToolbarButton
 import io.github.joynix28.browser.settings.ToolbarPosition
 import io.github.joynix28.browser.tabs.Tab
+import io.github.joynix28.browser.tabs.TabsState
 import io.github.joynix28.browser.ui.page.Page
+import io.github.joynix28.browser.ui.theme.LocalLook
+import io.github.joynix28.browser.ui.theme.pill
+import kotlinx.coroutines.flow.flowOf
 import kotlin.math.roundToInt
 
 /** Where the user can go from the page. */
@@ -72,6 +62,9 @@ interface BrowserActions {
     fun showSite()
 
     fun open(screen: Screen)
+
+    /** Does what a button of the toolbar is for. */
+    fun choose(button: ToolbarButton)
 }
 
 /** The page of the selected tab, with the toolbar. */
@@ -100,12 +93,12 @@ fun BrowserScreen(
             if (isFinding && tab?.viewId != null) {
                 FindBar(browser, tab.viewId, onEndFind)
             } else {
-                Toolbar(tab, tabCount = if (tab?.isPrivate == true) tabs.private.size else tabs.regular.size, browser, actions)
+                PageToolbar(browser, tabs, actions)
             }
         }
     }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        val isAtTop = settings.toolbarPosition == ToolbarPosition.Top
+        val isAtTop = settings.look.toolbar.position == ToolbarPosition.Top
         if (isAtTop) {
             ToolbarArea(WindowInsetsSides.Top + WindowInsetsSides.Horizontal, WindowInsets.safeDrawing, toolbar)
         }
@@ -134,10 +127,69 @@ fun BrowserScreen(
 }
 
 @Composable
-private fun ToolbarArea(sides: WindowInsetsSides, insets: WindowInsets, content: @Composable () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Box(Modifier.fillMaxWidth().windowInsetsPadding(insets.only(sides))) { content() }
+private fun ToolbarArea(sides: WindowInsetsSides, insets: WindowInsets, content: @Composable () -> Unit) =
+    ToolbarBackground(Modifier.windowInsetsPadding(insets.only(sides)), content)
+
+/** What the toolbar is on: the edge of the screen, or a shape of its own. */
+@Composable
+fun ToolbarBackground(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val look = LocalLook.current
+    if (!look.toolbar.isFloating) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer) { Box(Modifier.fillMaxWidth().then(modifier)) { content() } }
+        return
     }
+    Box(Modifier.fillMaxWidth().then(modifier).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Surface(
+            shape = look.corners.pill,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shadowElevation = 4.dp,
+        ) { content() }
+    }
+}
+
+/** The toolbar for the page of the selected tab. */
+@Composable
+private fun PageToolbar(browser: Browser, tabs: TabsState, actions: BrowserActions) {
+    val tab = tabs.selected
+    val hasPage = tab != null && !tab.isNewTab
+    val isBookmarked by remember(tab?.url) {
+        if (hasPage) browser.database.bookmarks().contains(tab.url) else flowOf(false)
+    }.collectAsStateWithLifecycle(false)
+    val siblings = if (tab?.isPrivate == true) tabs.private else tabs.regular
+    val commands = browser.engine.commands
+    Toolbar(
+        state = ToolbarState(
+            address = tab?.address?.takeIf { hasPage },
+            isLoading = tab?.page?.isLoading == true,
+            canGoBack = tab?.page?.canGoBack == true,
+            canGoForward = tab?.page?.canGoForward == true,
+            isBookmarked = isBookmarked,
+            tabCount = siblings.size,
+        ),
+        addressActions = object : AddressActions {
+            override fun edit() = actions.editAddress()
+
+            override fun showSite() = actions.showSite()
+
+            override fun reload() {
+                tab?.viewId?.let { commands.reload(it) }
+            }
+
+            override fun stop() {
+                tab?.viewId?.let(commands::stop)
+            }
+
+            override fun goToNeighbor(offset: Int) {
+                siblings.getOrNull(siblings.indexOf(tab) + offset)?.let { browser.tabs.select(it.id) }
+            }
+        },
+        onButton = { button ->
+            when (button) {
+                ToolbarButton.Bookmark -> if (tab != null) browser.toggleBookmark(tab.url, tab.title, isBookmarked)
+                else -> actions.choose(button)
+            }
+        },
+    )
 }
 
 @Composable
@@ -251,113 +303,3 @@ private fun PullToRefreshIndicator(distance: Float) {
 }
 
 val PULL_DISTANCE = 120.dp
-
-@Composable
-private fun Toolbar(tab: Tab?, tabCount: Int, browser: Browser, actions: BrowserActions) {
-    Column {
-        // NB: The engine does not tell how much of a page is there, so this only shows that it loads.
-        AnimatedVisibility(tab?.page?.isLoading == true, enter = expandVertically(), exit = shrinkVertically()) {
-            LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-        }
-        Row(
-            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (tab != null && !tab.isNewTab) {
-                IconButton(
-                    onClick = { tab.viewId?.let(browser.engine.commands::goBack) },
-                    enabled = tab.page.canGoBack,
-                ) {
-                    BrowserIcon(R.drawable.ic_arrow_back, stringResource(R.string.action_back))
-                }
-            }
-            AddressField(tab, browser, actions, Modifier.weight(1f))
-            TabsButton(tabCount, actions::showTabs)
-            IconButton(onClick = actions::showMenu, Modifier.testTag("menu")) {
-                BrowserIcon(R.drawable.ic_more, stringResource(R.string.action_menu))
-            }
-        }
-    }
-}
-
-@Composable
-private fun AddressField(tab: Tab?, browser: Browser, actions: BrowserActions, modifier: Modifier) {
-    val isEmpty = tab == null || tab.isNewTab
-    val editLabel = stringResource(R.string.address_edit)
-    Surface(
-        modifier = modifier.height(48.dp).padding(horizontal = 4.dp),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (isEmpty) {
-                BrowserIcon(
-                    R.drawable.ic_search,
-                    null,
-                    Modifier.padding(start = 16.dp).size(20.dp),
-                    MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                ConnectionButton(tab.address, actions::showSite)
-            }
-            Text(
-                text = if (isEmpty) stringResource(R.string.address_hint) else tab.address.site,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(CircleShape)
-                    .clickable(onClickLabel = editLabel, onClick = actions::editAddress)
-                    .padding(start = if (isEmpty) 12.dp else 0.dp, top = 12.dp, bottom = 12.dp)
-                    .testTag("address"),
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (isEmpty) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                // The end of a host says whose it is, so what does not fit is left out at its start.
-                overflow = TextOverflow.StartEllipsis,
-            )
-            if (!isEmpty && tab.viewId != null) {
-                val viewId = tab.viewId
-                if (tab.page.isLoading) {
-                    IconButton(onClick = { browser.engine.commands.stop(viewId) }) {
-                        BrowserIcon(R.drawable.ic_close, stringResource(R.string.action_stop), Modifier.size(20.dp))
-                    }
-                } else {
-                    IconButton(onClick = { browser.engine.commands.reload(viewId) }) {
-                        BrowserIcon(R.drawable.ic_refresh, stringResource(R.string.action_reload), Modifier.size(20.dp))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ConnectionButton(address: PageAddress, onClick: () -> Unit) {
-    val (icon, description) = when (address.connection) {
-        PageAddress.Connection.Secure -> R.drawable.ic_lock to R.string.connection_secure
-        PageAddress.Connection.Insecure -> R.drawable.ic_lock_open to R.string.connection_insecure
-        PageAddress.Connection.Local, PageAddress.Connection.Browser -> R.drawable.ic_info to R.string.connection_browser
-    }
-    val isInsecure = address.connection == PageAddress.Connection.Insecure
-    IconButton(onClick) {
-        BrowserIcon(
-            icon,
-            stringResource(description),
-            Modifier.size(18.dp),
-            if (isInsecure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun TabsButton(count: Int, onClick: () -> Unit) {
-    val description = pluralStringResource(R.plurals.tabs_count, count, count)
-    IconButton(onClick, Modifier.testTag("tabs").semantics { contentDescription = description }) {
-        Box(contentAlignment = Alignment.Center) {
-            BrowserIcon(R.drawable.ic_stop, null, Modifier.size(28.dp))
-            Text(
-                if (count > 99) "99+" else count.toString(),
-                style = MaterialTheme.typography.labelSmallEmphasized,
-            )
-        }
-    }
-}

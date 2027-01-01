@@ -35,7 +35,6 @@ import io.github.joynix28.browser.pages.Questions
 import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.settings.SettingsRepository
 import io.github.joynix28.browser.settings.Theme
-import io.github.joynix28.browser.settings.desktopUserAgent
 import io.github.joynix28.browser.tabs.SessionStore
 import io.github.joynix28.browser.tabs.TabManager
 import io.github.joynix28.browser.widget.WidgetUpdater
@@ -150,9 +149,8 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
             val locales = LocaleList.getAdjustedDefault()
             val languages = (0 until locales.size()).map { locales[it].language }.toSet()
             engine.commands.updateSettings(settings.toEngineSettings(languages))
-            engine.commands.setUserAgent(
-                if (settings.requestsDesktopSites) desktopUserAgent(status.userAgent) else status.userAgent,
-            )
+            tabs.opensDesktopSites = settings.requestsDesktopSites
+            tabs.setUserAgent(status.userAgent)
             tabs.setPrefersDark(prefersDark(settings))
         }
     }
@@ -233,6 +231,11 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
 
     private fun isWorthKeeping(url: String) = PageAddress(url).scheme in setOf("http", "https")
 
+    /** Changes the settings, even if what asked for it is gone before that is done. */
+    fun changeSettings(change: (BrowserSettings) -> BrowserSettings) {
+        scope.launch { settingsRepository.update(change) }
+    }
+
     fun toggleBookmark(url: String, title: String, isBookmarked: Boolean) {
         scope.launch {
             if (isBookmarked) {
@@ -259,8 +262,6 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
         val ENGINE_ARGUMENTS = listOf(
             // A program that an application starts is not allowed what the zygote needs.
             "--disable-zygote",
-            // FIXME: Turn the sandbox on once it takes what the system already forbids into account.
-            "--disable-sandbox",
         )
     }
 }

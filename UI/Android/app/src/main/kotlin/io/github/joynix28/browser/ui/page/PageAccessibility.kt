@@ -17,7 +17,7 @@ import io.github.joynix28.browser.engine.PageNode
  *
  * The engine only makes its tree of the page once someone asks for it, so this asks while such a service runs.
  */
-class PageAccessibility(private val view: View, private val commands: EngineCommands) : AccessibilityNodeProvider() {
+class PageAccessibility(private val view: PageView, private val commands: EngineCommands) : AccessibilityNodeProvider() {
     private val manager = view.context.getSystemService(AccessibilityManager::class.java)
     private var nodes: List<PageNode> = emptyList()
     private var idsOfVirtualViews = mapOf<Long, Int>()
@@ -38,6 +38,14 @@ class PageAccessibility(private val view: View, private val commands: EngineComm
             // A service that starts later must not read what the page was before, so it makes this ask again.
             setNodes(emptyList())
         }
+    }
+
+    private val request = Runnable(::requestNodes)
+
+    /** Asks again where everything is once the page moved, and once it came to rest. The engine does not tell either. */
+    fun followMovement() {
+        view.removeCallbacks(request)
+        if (manager.isEnabled) TIMES_OF_REST.forEach { view.postDelayed(request, it) }
     }
 
     fun setNodes(nodes: List<PageNode>) {
@@ -111,7 +119,7 @@ class PageAccessibility(private val view: View, private val commands: EngineComm
     }
 
     private fun boundsOnScreen(node: PageNode): Rect {
-        val density = view.resources.displayMetrics.density
+        val density = view.pixelRatio
         val origin = IntArray(2).also(view::getLocationOnScreen)
         val box = node.box
         return Rect(
@@ -135,6 +143,7 @@ class PageAccessibility(private val view: View, private val commands: EngineComm
                 clearFocus()
                 focusedVirtualView = virtualViewId
                 commands.performAccessibilityAction(viewId, node.id, "scroll_into_view")
+                followMovement()
                 view.invalidate()
                 sendEvent(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
             }
@@ -149,8 +158,10 @@ class PageAccessibility(private val view: View, private val commands: EngineComm
             AccessibilityNodeInfo.ACTION_FOCUS -> commands.performAccessibilityAction(viewId, node.id, "focus")
             AccessibilityNodeInfo.ACTION_EXPAND, AccessibilityNodeInfo.ACTION_COLLAPSE ->
                 commands.performAccessibilityAction(viewId, node.id, "press")
-            AccessibilityAction.ACTION_SHOW_ON_SCREEN.id ->
+            AccessibilityAction.ACTION_SHOW_ON_SCREEN.id -> {
                 commands.performAccessibilityAction(viewId, node.id, "scroll_into_view")
+                followMovement()
+            }
             else -> return false
         }
         return true
@@ -191,7 +202,7 @@ class PageAccessibility(private val view: View, private val commands: EngineComm
 
     /** The smallest node at a position that has something to say. */
     private fun findVirtualView(x: Float, y: Float): Int {
-        val density = view.resources.displayMetrics.density
+        val density = view.pixelRatio
         val pageX = (x / density).toInt()
         val pageY = (y / density).toInt()
         return nodes.withIndex()
@@ -214,6 +225,9 @@ class PageAccessibility(private val view: View, private val commands: EngineComm
     }
 
     private companion object {
+        /** In milliseconds. A page that is thrown rests after two seconds at most. */
+        val TIMES_OF_REST = listOf(250L, 900L, 2200L)
+
         const val TEXT = "text leaf"
         val editableRoles = setOf("textbox", "searchbox", "spinbutton")
         val clickableRoles = setOf(

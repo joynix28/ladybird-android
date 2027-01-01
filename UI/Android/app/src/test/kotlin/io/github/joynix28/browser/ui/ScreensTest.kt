@@ -11,7 +11,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.joynix28.browser.engine.Permission
 import io.github.joynix28.browser.engine.PermissionOutcome
 import io.github.joynix28.browser.engine.Question
+import io.github.joynix28.browser.settings.Accent
 import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.settings.Look
 import io.github.joynix28.browser.ui.theme.BrowserTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -26,7 +28,7 @@ class ScreensTest {
     val compose = createComposeRule()
 
     private fun show(content: @Composable () -> Unit) =
-        compose.setContent { BrowserTheme(BrowserSettings(usesDynamicColor = false), content = content) }
+        compose.setContent { BrowserTheme(BrowserSettings(look = Look(accent = Accent.Teal)), content = content) }
 
     @Test
     fun `the introduction can be read to its end`() {

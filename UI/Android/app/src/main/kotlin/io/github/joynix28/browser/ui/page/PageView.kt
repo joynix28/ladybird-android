@@ -2,6 +2,8 @@ package io.github.joynix28.browser.ui.page
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -20,6 +22,7 @@ import io.github.joynix28.browser.engine.InputMethodState
 import io.github.joynix28.browser.engine.PageInput
 import io.github.joynix28.browser.engine.PageInput.ScrollPhase
 import io.github.joynix28.browser.engine.PageInput.Touch
+import io.github.joynix28.browser.engine.PageInput.TouchAnswer
 import io.github.joynix28.browser.engine.PageNode
 import io.github.joynix28.browser.engine.Viewport
 
@@ -42,6 +45,7 @@ class PageView(
 
     var listener: Listener? = null
 
+    private val handler = Handler(Looper.getMainLooper())
     private val longPressTimeout: Runnable = Runnable { gestures.onLongPressTimeout() }
 
     private val gestures: PageGestures = PageGestures(
@@ -72,12 +76,25 @@ class PageView(
             override fun stopLongPressTimer() {
                 removeCallbacks(longPressTimeout)
             }
+
+            override fun delay(milliseconds: Long, action: () -> Unit) {
+                handler.postDelayed(action, GESTURES, milliseconds)
+            }
+
+            override fun cancelDelayed() = handler.removeCallbacksAndMessages(GESTURES)
         },
     )
 
     private val accessibility = PageAccessibility(this, engine.commands)
     private var inputMethodState = InputMethodState()
     private var inputConnection: PageInputConnection? = null
+
+    /** How many pixels of the screen there are for one that the page is measured in. */
+    var pixelRatio: Float
+        get() = gestures.pixelRatio
+        set(value) {
+            gestures.pixelRatio = value
+        }
 
     /** The view of the engine that the page is in. */
     var viewId: Long? = null
@@ -126,11 +143,12 @@ class PageView(
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) requestFocus()
+        if (event.actionMasked == MotionEvent.ACTION_UP) accessibility.followMovement()
         return gestures.onTouchEvent(event)
     }
 
-    override fun onTouchHandled(viewId: Long, action: Int, canceledByPage: Boolean) =
-        gestures.onTouchHandled(viewId, action, canceledByPage)
+    override fun onTouchHandled(viewId: Long, action: Int, answer: TouchAnswer) =
+        gestures.onTouchHandled(viewId, action, answer)
 
     /** The wheel of a mouse, or a touchpad. */
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
@@ -145,10 +163,11 @@ class PageView(
             viewId,
             event.x,
             event.y,
-            event.getAxisValue(MotionEvent.AXIS_HSCROLL) * configuration.scaledHorizontalScrollFactor,
-            -event.getAxisValue(MotionEvent.AXIS_VSCROLL) * configuration.scaledVerticalScrollFactor,
+            event.getAxisValue(MotionEvent.AXIS_HSCROLL) * configuration.scaledHorizontalScrollFactor / pixelRatio,
+            -event.getAxisValue(MotionEvent.AXIS_VSCROLL) * configuration.scaledVerticalScrollFactor / pixelRatio,
             ScrollPhase.None,
         )
+        accessibility.followMovement()
         return true
     }
 
@@ -205,4 +224,9 @@ class PageView(
     fun onAccessibilityTree(nodes: List<PageNode>) = accessibility.setNodes(nodes)
 
     fun onAccessibilityTreeChanged() = accessibility.requestNodes()
+
+    private companion object {
+        /** What the gestures wait for, among all that there is to wait for. */
+        val GESTURES = Any()
+    }
 }

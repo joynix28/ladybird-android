@@ -13,7 +13,7 @@ internal object NativeEngine {
     interface Listener {
         fun onEvent(event: String)
 
-        fun onTouchHandled(viewId: Long, action: Int, canceledByPage: Boolean)
+        fun onTouchHandled(viewId: Long, action: Int, answer: Int)
 
         fun onFrameShown(viewId: Long)
     }
@@ -61,8 +61,8 @@ internal object NativeEngine {
 
     @Keep
     @JvmStatic
-    fun onTouchHandled(viewId: Long, action: Int, canceledByPage: Boolean) {
-        listener?.onTouchHandled(viewId, action, canceledByPage)
+    fun onTouchHandled(viewId: Long, action: Int, answer: Int) {
+        listener?.onTouchHandled(viewId, action, answer)
     }
 
     @Keep

@@ -46,12 +46,17 @@ import io.github.joynix28.browser.settings.DnsProvider
 import io.github.joynix28.browser.settings.SearchEngine
 import io.github.joynix28.browser.settings.SettingsRepository
 import io.github.joynix28.browser.settings.Theme
-import io.github.joynix28.browser.settings.ToolbarPosition
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
-fun SettingsScreen(browser: Browser, settings: BrowserSettings, onShowWelcome: () -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(
+    browser: Browser,
+    settings: BrowserSettings,
+    onCustomize: () -> Unit,
+    onShowWelcome: () -> Unit,
+    onBack: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
 
     fun update(change: (BrowserSettings) -> BrowserSettings) {
@@ -72,19 +77,12 @@ fun SettingsScreen(browser: Browser, settings: BrowserSettings, onShowWelcome: (
                     settings.theme,
                     { stringResource(it.label) },
                 ) { update { settings -> settings.copy(theme = it) } }
-                SwitchRow(
-                    R.drawable.ic_palette,
-                    stringResource(R.string.settings_dynamic_color),
-                    settings.usesDynamicColor,
-                    stringResource(R.string.settings_dynamic_color_text),
-                ) { isChecked -> update { it.copy(usesDynamicColor = isChecked) } }
-                ChoiceRow(
-                    R.drawable.ic_toolbar,
-                    stringResource(R.string.settings_toolbar),
-                    ToolbarPosition.entries,
-                    settings.toolbarPosition,
-                    { stringResource(it.label) },
-                ) { update { settings -> settings.copy(toolbarPosition = it) } }
+                ActionRow(
+                    R.drawable.ic_brush,
+                    stringResource(R.string.studio),
+                    stringResource(R.string.studio_text),
+                    onCustomize,
+                )
             }
 
             SectionTitle(stringResource(R.string.settings_search))
@@ -321,15 +319,9 @@ private fun ZoomSetting(percent: Int, onChange: (Int) -> Unit) {
 
 private const val ZOOM_STEP = 10
 
-private val Theme.label: Int
+val Theme.label: Int
     get() = when (this) {
         Theme.System -> R.string.theme_system
         Theme.Light -> R.string.theme_light
         Theme.Dark -> R.string.theme_dark
-    }
-
-private val ToolbarPosition.label: Int
-    get() = when (this) {
-        ToolbarPosition.Bottom -> R.string.toolbar_bottom
-        ToolbarPosition.Top -> R.string.toolbar_top
     }

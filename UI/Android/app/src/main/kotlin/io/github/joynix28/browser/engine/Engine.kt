@@ -1,5 +1,6 @@
 package io.github.joynix28.browser.engine
 
+import io.github.joynix28.browser.engine.PageInput.TouchAnswer
 import android.system.Os
 import android.util.Log
 import android.view.Surface
@@ -43,7 +44,7 @@ class Engine(
     }
 
     fun interface TouchListener {
-        fun onTouchHandled(viewId: Long, action: Int, canceledByPage: Boolean)
+        fun onTouchHandled(viewId: Long, action: Int, answer: TouchAnswer)
     }
 
     private val _status = MutableStateFlow<Status>(Status.Starting)
@@ -68,9 +69,9 @@ class Engine(
             rawEvents.trySend(event)
         }
 
-        override fun onTouchHandled(viewId: Long, action: Int, canceledByPage: Boolean) {
+        override fun onTouchHandled(viewId: Long, action: Int, answer: Int) {
             scope.launch {
-                touchListeners.toList().forEach { it.onTouchHandled(viewId, action, canceledByPage) }
+                touchListeners.toList().forEach { it.onTouchHandled(viewId, action, TouchAnswer.entries[answer]) }
             }
         }
 

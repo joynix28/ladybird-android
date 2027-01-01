@@ -1,0 +1,7 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A page with a content security policy</title>
+<p>Its policy only allows the scripts of its own server.</p>
+<div id="injected"></div>
+<script>window.ran = ["a script in the page"];</script>
+<script src="csp.js"></script>

@@ -241,7 +241,7 @@ void Tab::did_finish_handling_mouse_event(u64, Web::MouseEvent const& event, Web
     // The page cannot scroll in the direction of the gesture, so the application may use the gesture for itself.
     if (event.type == Web::MouseEvent::Type::MouseWheel) {
         if (result == Web::EventResult::NothingToScroll)
-            JavaApplication::did_finish_handling_touch(m_view_id, to_underlying(TouchAction::ScrollLeftToApplication), false);
+            JavaApplication::did_finish_handling_touch(m_view_id, to_underlying(TouchAction::ScrollLeftToApplication), JavaApplication::TouchAnswer::Handled);
         return;
     }
 
@@ -255,7 +255,12 @@ void Tab::did_finish_handling_mouse_event(u64, Web::MouseEvent const& event, Web
         action = TouchAction::Up;
     else if (event.type == Web::MouseEvent::Type::MouseCancel)
         action = TouchAction::Cancel;
-    JavaApplication::did_finish_handling_touch(m_view_id, to_underlying(action), result == Web::EventResult::Cancelled);
+    auto answer = JavaApplication::TouchAnswer::Handled;
+    if (result == Web::EventResult::Cancelled)
+        answer = JavaApplication::TouchAnswer::Canceled;
+    else if (result == Web::EventResult::Accepted)
+        answer = JavaApplication::TouchAnswer::LeftToApplication;
+    JavaApplication::did_finish_handling_touch(m_view_id, to_underlying(action), answer);
 }
 
 void Tab::scroll(Gfx::FloatPoint position, Gfx::FloatPoint delta, Web::ScrollGesturePhase phase)

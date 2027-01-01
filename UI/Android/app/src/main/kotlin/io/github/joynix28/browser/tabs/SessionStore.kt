@@ -18,13 +18,19 @@ class SessionStore(file: File, private val dispatcher: CoroutineDispatcher = Dis
     private val json = Json { ignoreUnknownKeys = true }
 
     @Serializable
-    private data class SavedTab(val id: Long, val url: String, val title: String, val lastUsed: Long = 0)
+    private data class SavedTab(
+        val id: Long,
+        val url: String,
+        val title: String,
+        val lastUsed: Long = 0,
+        val isDesktop: Boolean = false,
+    )
 
     @Serializable
     private data class SavedSession(val tabs: List<SavedTab>, val selectedId: Long? = null)
 
     suspend fun save(state: TabsState) = withContext(dispatcher) {
-        val tabs = state.regular.filterNot(Tab::isNewTab).map { SavedTab(it.id, it.url, it.title, it.lastUsed) }
+        val tabs = state.regular.filterNot(Tab::isNewTab).map { SavedTab(it.id, it.url, it.title, it.lastUsed, it.isDesktop) }
         val session = SavedSession(tabs, state.selectedId?.takeIf { id -> tabs.any { it.id == id } })
         val stream = try {
             file.startWrite()
@@ -57,6 +63,7 @@ class SessionStore(file: File, private val dispatcher: CoroutineDispatcher = Dis
                     isPrivate = false,
                     page = PageState(url = saved.url, displayedUrl = saved.url, title = saved.title),
                     lastUsed = saved.lastUsed,
+                    isDesktop = saved.isDesktop,
                 )
             },
             selectedId = session.selectedId,

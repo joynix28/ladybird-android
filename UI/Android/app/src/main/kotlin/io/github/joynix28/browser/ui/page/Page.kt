@@ -31,6 +31,8 @@ fun Page(browser: Browser, tab: Tab?, onPull: (Float) -> Unit, modifier: Modifie
         update = { pageView ->
             val isShown = tab != null && !tab.isNewTab
             pageView.viewId = if (isShown) tab.viewId else null
+            pageView.pixelRatio = tab?.let(browser.tabs::viewportOf)?.devicePixelRatio?.toFloat()
+                ?: pageView.resources.displayMetrics.density
             // A screen reader must not read a page that something else covers.
             pageView.importantForAccessibility =
                 if (isShown) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS

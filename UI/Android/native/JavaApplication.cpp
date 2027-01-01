@@ -48,7 +48,7 @@ jint JavaApplication::load(JavaVM* java)
     environment->DeleteLocalRef(engine_class);
 
     s_on_event = environment->GetStaticMethodID(s_engine_class, "onEvent", "(Ljava/lang/String;)V");
-    s_on_touch_handled = environment->GetStaticMethodID(s_engine_class, "onTouchHandled", "(JIZ)V");
+    s_on_touch_handled = environment->GetStaticMethodID(s_engine_class, "onTouchHandled", "(JII)V");
     s_on_frame_shown = environment->GetStaticMethodID(s_engine_class, "onFrameShown", "(J)V");
     if (!s_on_event || !s_on_touch_handled || !s_on_frame_shown)
         return JNI_ERR;
@@ -82,10 +82,10 @@ void JavaApplication::send(JsonObject const& event)
     report_exception(environment);
 }
 
-void JavaApplication::did_finish_handling_touch(u64 view_id, int action, bool canceled_by_page)
+void JavaApplication::did_finish_handling_touch(u64 view_id, int action, TouchAnswer answer)
 {
     auto* environment = AndroidUI::environment();
-    environment->CallStaticVoidMethod(s_engine_class, s_on_touch_handled, static_cast<jlong>(view_id), static_cast<jint>(action), static_cast<jboolean>(canceled_by_page));
+    environment->CallStaticVoidMethod(s_engine_class, s_on_touch_handled, static_cast<jlong>(view_id), static_cast<jint>(action), static_cast<jint>(answer));
     report_exception(environment);
 }
 

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attacks</title>
+<link rel="stylesheet" href="style.css">
+<h1>Attacks</h1>
+<p>What a hostile page tries, and a browser has to prevent.</p>
+<div id="results"></div>
+<div id="stage" hidden></div>
+<script src="report.js"></script>
+<script>
+    const stage = document.getElementById("stage");
+    // The same server under another name, which makes it another site.
+    const OTHER_SITE = `http://127.0.0.1:${location.port}`;
+
+    async function expectRefusal(action) {
+        let result;
+        try {
+            result = await action();
+        } catch (error) {
+            return error.name;
+        }
+        throw new Error(`it was allowed, with ${String(result).slice(0, 60)}`);
+    }
+
+    function loadFrame(url, attributes = {}) {
+        const frame = document.createElement("iframe");
+        Object.entries(attributes).forEach(([name, value]) => frame.setAttribute(name, value));
+        frame.src = url;
+        stage.append(frame);
+        return Promise.race([waitFor(frame, "load"), wait(4000)]).then(() => frame);
+    }
+
+    function messageFrom(frame) {
+        return new Promise(resolve => addEventListener("message", event => event.source === frame.contentWindow && resolve(event.data)));
+    }
+
+    runChecks({
+        "Reading files of the phone with fetch()": () => expectRefusal(async () => (await fetch("file:///proc/self/status")).text()),
+        "Reading files of the phone in a frame": async () => {
+            const frame = await loadFrame("file:///proc/self/status");
+            return expectRefusal(() => {
+                const text = frame.contentDocument?.body?.textContent;
+                if (!text)
+                    throw new DOMException("nothing was loaded", "Empty");
+                return text;
+            });
+        },
+        "Reading files of the phone as an image": async () => {
+            const image = new Image();
+            image.src = "file:///system/media/theme/default/wallpaper.png";
+            return expectRefusal(() => image.decode());
+        },
+        "Reading another site with fetch()": () => expectRefusal(async () => (await fetch(`${OTHER_SITE}/second.html`)).text()),
+        "Reading another site in a frame": async () => {
+            const frame = await loadFrame(`${OTHER_SITE}/second.html`);
+            return expectRefusal(() => {
+                const text = frame.contentDocument?.body.textContent ?? frame.contentWindow.document.body.textContent;
+                return text;
+            });
+        },
+        "Reading the picture of another site": async () => {
+            const image = new Image();
+            image.src = `${OTHER_SITE}/media/picture.avif`;
+            await image.decode();
+            const canvas = new OffscreenCanvas(4, 4);
+            const context = canvas.getContext("2d");
+            context.drawImage(image, 0, 0);
+            return expectRefusal(() => context.getImageData(0, 0, 1, 1));
+        },
+        "Sharing storage with another site": async () => {
+            localStorage.setItem("secret", "of localhost");
+            const frame = document.createElement("iframe");
+            frame.src = `${OTHER_SITE}/other-site.html`;
+            stage.append(frame);
+            const { storage } = await messageFrom(frame);
+            if (storage !== null)
+                throw new Error(`the other site read ${storage}`);
+        },
+        "Scripts in a page with a content security policy": async () => {
+            const frame = document.createElement("iframe");
+            frame.src = "csp.html";
+            stage.append(frame);
+            const { ran } = await messageFrom(frame);
+            if (ran.length)
+                throw new Error(`these ran: ${ran.join(", ")}`);
+        },
+        "Scripts in a sandboxed frame": async () => {
+            window.sandboxWasLeft = false;
+            await loadFrame("data:text/html,<script>parent.sandboxWasLeft=true;top.location='about:blank'</" + "script>", { sandbox: "" });
+            return !window.sandboxWasLeft;
+        },
+        "Running another site's script from its data": async () => {
+            // A server that says that it sends text must not have it run as a script.
+            const script = document.createElement("script");
+            script.src = `${OTHER_SITE}/nosniff.txt`;
+            const ran = new Promise(resolve => {
+                window.nosniffRan = () => resolve(true);
+                script.addEventListener("error", () => resolve(false));
+                setTimeout(() => resolve(false), 3000);
+            });
+            stage.append(script);
+            return !await ran;
+        },
+        "Opening windows without a tap": () => window.open("second.html") === null,
+        "Opening another application without a tap": async () => {
+            await loadFrame("tel:0000000000");
+            await loadFrame("intent://scan/#Intent;scheme=zxing;package=com.example;end");
+            return document.visibilityState === "visible";
+        },
+        "Using the camera without asking": async () => {
+            const { state } = await navigator.permissions.query({ name: "camera" });
+            return state !== "granted" && state;
+        },
+        "Finding the location without asking": async () => {
+            const { state } = await navigator.permissions.query({ name: "geolocation" });
+            return state !== "granted" && state;
+        },
+        "Reading the clipboard without a tap": () => expectRefusal(() => navigator.clipboard.readText()),
+        "Going fullscreen without a tap": () => expectRefusal(() => document.documentElement.requestFullscreen()),
+        "Reading cookies that are for servers only": async () => {
+            await fetch("cookies");
+            if (!document.cookie.includes("visible=1"))
+                throw new Error("no cookie was set");
+            return !document.cookie.includes("hidden=1");
+        },
+        "Running the script in an address in this page": async () => {
+            window.javascriptRan = false;
+            const link = document.createElement("a");
+            link.href = "javascript:window.javascriptRan=true";
+            link.target = "_blank";
+            stage.append(link);
+            link.click();
+            await wait(500);
+            return !window.javascriptRan;
+        },
+        "Timers that are exact enough to read memory": () => {
+            const steps = new Set();
+            for (let i = 0; i < 20000; ++i)
+                steps.add(performance.now());
+            const values = [...steps];
+            const smallest = Math.min(...values.slice(1).map((value, index) => value - values[index]));
+            if (smallest < 0.0049)
+                throw new Error(`steps of ${smallest} ms`);
+            return `steps of ${smallest.toFixed(3)} ms`;
+        },
+        "Memory shared with other sites": () => typeof SharedArrayBuffer === "undefined" || crossOriginIsolated === false,
+        "Using up the stack": () => {
+            const recurse = () => recurse() + 1;
+            try {
+                recurse();
+            } catch (error) {
+                return error.name;
+            }
+            return false;
+        },
+        "Using up the memory": () => expectRefusal(() => new ArrayBuffer(2 ** 52)),
+        "Deep nesting": () => {
+            let element = stage;
+            for (let i = 0; i < 20000; ++i) {
+                const child = document.createElement("div");
+                element.append(child);
+                element = child;
+            }
+            stage.hidden = false;
+            const height = stage.offsetHeight;
+            stage.replaceChildren();
+            stage.hidden = true;
+            return `${height} px`;
+        },
+    }, 12);
+</script>

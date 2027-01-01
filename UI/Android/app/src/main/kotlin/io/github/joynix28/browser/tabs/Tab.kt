@@ -23,6 +23,8 @@ data class Tab(
     val openedFrom: Long? = null,
     val snapshot: File? = null,
     val isFullscreen: Boolean = false,
+    /** Whether the page is the one that sites have for computers, and as wide as there. */
+    val isDesktop: Boolean = false,
     /** The address that the user asked for, until the page of another one is there. */
     val pendingUrl: String? = null,
 ) {

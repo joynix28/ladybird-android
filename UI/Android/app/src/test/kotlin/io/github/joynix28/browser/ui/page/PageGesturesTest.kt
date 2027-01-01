@@ -6,6 +6,7 @@ import io.github.joynix28.browser.engine.PageInput
 import io.github.joynix28.browser.engine.PageInput.Contact
 import io.github.joynix28.browser.engine.PageInput.ScrollPhase
 import io.github.joynix28.browser.engine.PageInput.Touch
+import io.github.joynix28.browser.engine.PageInput.TouchAnswer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -53,7 +54,24 @@ class PageGesturesTest {
         override fun startLongPressTimer() {}
 
         override fun stopLongPressTimer() {}
+
+        override fun delay(milliseconds: Long, action: () -> Unit) {
+            delayed += milliseconds to action
+        }
+
+        override fun cancelDelayed() = delayed.clear()
     }
+
+    /** What the gestures wait for, and for how long. */
+    private val delayed = mutableListOf<Pair<Long, () -> Unit>>()
+
+    private fun runDelayed() {
+        val actions = delayed.sortedBy { it.first }
+        delayed.clear()
+        actions.forEach { it.second() }
+    }
+
+    private var time = 0L
 
     private val gestures = PageGestures(input, touchSlop = 20f, listener).apply { viewId = 7 }
 
@@ -67,7 +85,8 @@ class PageGesturesTest {
             }
         }
         val fullAction = action or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
-        val event = MotionEvent.obtain(0, 0, fullAction, fingers.size, properties, coordinates, 0, 0, 1f, 1f, 0, 0, 0, 0)
+        time += 10
+        val event = MotionEvent.obtain(0, time, fullAction, fingers.size, properties, coordinates, 0, 0, 1f, 1f, 0, 0, 0, 0)
         gestures.onTouchEvent(event)
         event.recycle()
     }
@@ -79,7 +98,10 @@ class PageGesturesTest {
     private fun up(x: Int, y: Int) = event(MotionEvent.ACTION_UP, x to y)
 
     /** The page says what it makes of a touch. */
-    private fun pageHandled(touch: Touch, keepsIt: Boolean) = gestures.onTouchHandled(7, touch.ordinal, keepsIt)
+    private fun pageHandled(touch: Touch, keepsIt: Boolean) =
+        gestures.onTouchHandled(7, touch.ordinal, if (keepsIt) TouchAnswer.Canceled else TouchAnswer.Handled)
+
+    private fun scrollIsLeft() = gestures.onTouchHandled(7, PageGestures.SCROLL_LEFT_TO_BROWSER, TouchAnswer.Handled)
 
     private fun expect(vararg expected: String) {
         assertEquals(expected.toList(), heard)
@@ -133,6 +155,98 @@ class PageGesturesTest {
     }
 
     @Test
+    fun `a page that has no say is scrolled at once`() {
+        down(100, 500)
+        gestures.onTouchHandled(7, Touch.Down.ordinal, TouchAnswer.LeftToBrowser)
+        move(100, 460)
+        move(100, 430)
+        expect("touch Down", "touch Cancel", "scroll 0 30")
+    }
+
+    @Test
+    fun `the page goes as far as the finger, whatever the screen`() {
+        gestures.pixelRatio = 3f
+        startScroll()
+        move(100, 430)
+        expect("scroll 0 10")
+    }
+
+    @Test
+    fun `a page that takes too long is scrolled to where the finger is`() {
+        down(100, 500)
+        move(100, 460)
+        move(100, 430)
+        move(100, 400)
+        expect("touch Down", "touch Move")
+        assertEquals(listOf(PageGestures.LONGEST_WAIT_FOR_PAGE), delayed.map { it.first })
+        runDelayed()
+        expect("touch Cancel", "scroll 0 60")
+        pageHandled(Touch.Move, keepsIt = true)
+        move(100, 390)
+        expect("scroll 0 10")
+    }
+
+    @Test
+    fun `a quick finger throws the page`() {
+        down(100, 500)
+        move(100, 460)
+        move(100, 420)
+        up(100, 380)
+        expect("touch Down", "touch Move")
+        pageHandled(Touch.Move, keepsIt = false)
+        expect("touch Cancel")
+        assertEquals(listOf(0L, 10L, 10L), delayed.map { it.first })
+        runDelayed()
+        expect("scroll 0 40", "scroll 0 40", "scroll Ended")
+    }
+
+    @Test
+    fun `a quick finger that the page keeps does not throw it`() {
+        down(100, 500)
+        move(100, 460)
+        up(100, 420)
+        pageHandled(Touch.Move, keepsIt = true)
+        runDelayed()
+        expect("touch Down", "touch Move", "touch Up")
+    }
+
+    private fun throwPage() {
+        startScroll()
+        repeat(5) { move(100, 400 - 60 * it) }
+        up(100, 160)
+        heard.clear()
+    }
+
+    @Test
+    fun `a tap stops a page that goes on by itself, and presses nothing`() {
+        throwPage()
+        down(100, 300)
+        up(100, 300)
+        expect("scroll 0 0", "touch Down", "touch Cancel", "scroll Ended")
+        down(100, 300)
+        up(100, 300)
+        expect("touch Down", "touch Up")
+    }
+
+    @Test
+    fun `a page that was thrown can be thrown again`() {
+        throwPage()
+        down(100, 500)
+        move(100, 460)
+        move(100, 430)
+        expect("scroll 0 0", "touch Down", "touch Cancel", "scroll 0 30")
+    }
+
+    @Test
+    fun `a page that rests by now takes a tap`() {
+        throwPage()
+        time += 10_000
+        down(100, 300)
+        up(100, 300)
+        expect("touch Down", "touch Up")
+    }
+
+    @Test
     fun `a page that keeps the finger to itself is not scrolled`() {
         down(100, 500)
         move(100, 460)
@@ -156,7 +270,7 @@ class PageGesturesTest {
     fun `an answer about another page changes nothing`() {
         down(100, 500)
         move(100, 460)
-        gestures.onTouchHandled(8, Touch.Move.ordinal, false)
+        gestures.onTouchHandled(8, Touch.Move.ordinal, TouchAnswer.Handled)
         move(100, 400)
         expect("touch Down", "touch Move")
     }
@@ -250,7 +364,7 @@ class PageGesturesTest {
         pageHandled(Touch.Move, keepsIt = false)
         move(100, 160)
         heard.clear()
-        gestures.onTouchHandled(7, PageGestures.SCROLL_LEFT_TO_BROWSER, false)
+        scrollIsLeft()
         move(100, 200)
         move(100, 260)
         up(100, 260)
@@ -261,7 +375,7 @@ class PageGesturesTest {
     fun `a page is not pulled up or to a side`() {
         startScroll()
         move(100, 400)
-        gestures.onTouchHandled(7, PageGestures.SCROLL_LEFT_TO_BROWSER, false)
+        scrollIsLeft()
         move(100, 380)
         expect("scroll 0 60", "scroll 0 20")
     }
@@ -272,7 +386,7 @@ class PageGesturesTest {
         move(100, 140)
         pageHandled(Touch.Move, keepsIt = false)
         move(100, 160)
-        gestures.onTouchHandled(7, PageGestures.SCROLL_LEFT_TO_BROWSER, false)
+        scrollIsLeft()
         heard.clear()
         event(MotionEvent.ACTION_POINTER_DOWN, 100 to 160, 200 to 160, index = 1)
         expect("pull ends true")

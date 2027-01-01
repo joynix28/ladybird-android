@@ -1,76 +1,27 @@
 package io.github.joynix28.browser.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.settings.Corners
+import io.github.joynix28.browser.settings.Look
 import io.github.joynix28.browser.settings.Theme
-
-private val LightColors = lightColorScheme(
-    primary = Color(0xFF17605C),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFB4EEE8),
-    onPrimaryContainer = Color(0xFF00201E),
-    secondary = Color(0xFF4A6361),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFCDE8E5),
-    onSecondaryContainer = Color(0xFF06201E),
-    tertiary = Color(0xFF9A4130),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFFFDAD3),
-    onTertiaryContainer = Color(0xFF3E0500),
-    background = Color(0xFFF7FAF7),
-    onBackground = Color(0xFF181D1C),
-    surface = Color(0xFFF7FAF7),
-    onSurface = Color(0xFF181D1C),
-    surfaceVariant = Color(0xFFDAE5E3),
-    onSurfaceVariant = Color(0xFF3F4948),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF1F5F2),
-    surfaceContainer = Color(0xFFEBEFEC),
-    surfaceContainerHigh = Color(0xFFE5E9E7),
-    surfaceContainerHighest = Color(0xFFE0E3E1),
-    outline = Color(0xFF6F7978),
-    outlineVariant = Color(0xFFBEC9C7),
-)
-
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFF98D2CC),
-    onPrimary = Color(0xFF003734),
-    primaryContainer = Color(0xFF00504C),
-    onPrimaryContainer = Color(0xFFB4EEE8),
-    secondary = Color(0xFFB1CCC9),
-    onSecondary = Color(0xFF1C3533),
-    secondaryContainer = Color(0xFF334B49),
-    onSecondaryContainer = Color(0xFFCDE8E5),
-    tertiary = Color(0xFFFFB4A5),
-    onTertiary = Color(0xFF5E1607),
-    tertiaryContainer = Color(0xFF7B2B1B),
-    onTertiaryContainer = Color(0xFFFFDAD3),
-    background = Color(0xFF0E1514),
-    onBackground = Color(0xFFDEE4E1),
-    surface = Color(0xFF0E1514),
-    onSurface = Color(0xFFDEE4E1),
-    surfaceVariant = Color(0xFF3F4948),
-    onSurfaceVariant = Color(0xFFBEC9C7),
-    surfaceContainerLowest = Color(0xFF090F0F),
-    surfaceContainerLow = Color(0xFF171D1C),
-    surfaceContainer = Color(0xFF1B2120),
-    surfaceContainerHigh = Color(0xFF252B2A),
-    surfaceContainerHighest = Color(0xFF303635),
-    outline = Color(0xFF889391),
-    outlineVariant = Color(0xFF3F4948),
-)
 
 /** Private tabs look the same in every theme, so that nobody takes them for others. */
 private val PrivateColors = darkColorScheme(
@@ -107,21 +58,51 @@ val BrowserSettings.isDark: Boolean
         Theme.Dark -> true
     }
 
+/** How the user wants the browser to look. */
+val LocalLook = staticCompositionLocalOf { Look() }
+
 @Composable
 fun BrowserTheme(settings: BrowserSettings, isPrivate: Boolean = false, content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    val colors: ColorScheme = when {
-        isPrivate -> PrivateColors
-        settings.usesDynamicColor ->
-            if (settings.isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        settings.isDark -> DarkColors
-        else -> LightColors
-    }
-    CompositionLocalProvider(LocalIsPrivate provides isPrivate) {
+    val look = settings.look
+    CompositionLocalProvider(LocalIsPrivate provides isPrivate, LocalLook provides look) {
         MaterialExpressiveTheme(
-            colorScheme = colors,
+            colorScheme = if (isPrivate) PrivateColors else colorSchemeOf(look, settings.isDark),
             motionScheme = MotionScheme.expressive(),
+            shapes = remember(look.corners) { shapesOf(look.corners) },
             content = content,
         )
     }
 }
+
+@Composable
+private fun colorSchemeOf(look: Look, isDark: Boolean): ColorScheme {
+    val context = LocalContext.current
+    val accent = look.accentColor
+    return remember(accent, look.palette, look.isBlack, isDark, context) {
+        val colors = when {
+            accent != null -> colorSchemeOf(accent, look.palette, isDark)
+            isDark -> dynamicDarkColorScheme(context)
+            else -> dynamicLightColorScheme(context)
+        }
+        if (isDark && look.isBlack) colors.onBlack() else colors
+    }
+}
+
+/** The corners of Material 3, rounder or less so. */
+private fun shapesOf(corners: Corners): Shapes {
+    fun corner(size: Int) = RoundedCornerShape((size * corners.factor).dp)
+    return Shapes(
+        extraSmall = corner(4),
+        small = corner(8),
+        medium = corner(12),
+        large = corner(16),
+        largeIncreased = corner(20),
+        extraLarge = corner(28),
+        extraLargeIncreased = corner(32),
+        extraExtraLarge = corner(48),
+    )
+}
+
+/** The shape of what is round at both ends, unless the user prefers corners. */
+val Corners.pill: Shape
+    get() = if (this == Corners.Square || this == Corners.Slight) RoundedCornerShape((28 * factor).dp) else CircleShape

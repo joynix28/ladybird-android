@@ -9,7 +9,15 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** The size of the page area in pixels, and the number of those in a CSS pixel. */
-data class Viewport(val width: Int, val height: Int, val devicePixelRatio: Double, val framesPerSecond: Float)
+data class Viewport(val width: Int, val height: Int, val devicePixelRatio: Double, val framesPerSecond: Float) {
+    /** The same area for a page that is as wide as on the screen of a computer, and so small that it fits on this one. */
+    fun forDesktopSite(): Viewport = copy(devicePixelRatio = minOf(devicePixelRatio, width / DESKTOP_WIDTH))
+
+    private companion object {
+        /** About what the sites that only have one page for computers are made for. */
+        const val DESKTOP_WIDTH = 1100.0
+    }
+}
 
 /** A file that the user picked, which the engine closes once it has read it. */
 data class PickedFile(val name: String, val descriptor: Int, val lastModified: Long?)
