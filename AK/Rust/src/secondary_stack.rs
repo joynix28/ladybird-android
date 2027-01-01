@@ -105,7 +105,7 @@ impl Stack {
             }
             // Linux may back the range with huge pages, each of which takes all of its memory once any of it is used.
             // A kernel without them fails the call, which changes nothing.
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "android"))]
             libc::madvise(address.as_ptr().cast(), size, libc::MADV_NOHUGEPAGE);
         }
         true

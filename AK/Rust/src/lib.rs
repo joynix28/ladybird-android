@@ -23,7 +23,7 @@ mod row_block;
 mod scope_guard;
 #[cfg(any(
     all(
-        any(target_os = "linux", target_os = "macos"),
+        any(target_os = "linux", target_os = "android", target_os = "macos"),
         any(target_arch = "x86_64", target_arch = "aarch64"),
         target_pointer_width = "64",
         not(miri)
@@ -1219,7 +1219,7 @@ pub fn report_main_returned_error(message: &str) {
 /// fill it: a vector a large write grows into fresh memory then takes its pages at once rather than a fault at a time.
 /// Where the system cannot, the writes map them in as they come.
 pub fn populate_room_for_write<T>(vector: &mut Vec<T>, additional: usize) {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         unsafe extern "C" {
             fn madvise(address: *mut core::ffi::c_void, length: usize, advice: core::ffi::c_int) -> core::ffi::c_int;
@@ -1243,7 +1243,7 @@ pub fn populate_room_for_write<T>(vector: &mut Vec<T>, additional: usize) {
             unsafe { madvise(start as *mut core::ffi::c_void, end - start, MADV_POPULATE_WRITE) };
         }
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
     let _ = (vector, additional);
 }
 

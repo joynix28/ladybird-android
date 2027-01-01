@@ -10,9 +10,10 @@ option(ENABLE_ALL_THE_DEBUG_MACROS "Enable all debug macros to validate they sti
 option(INCLUDE_WASM_SPEC_TESTS "Download and include the WebAssembly spec testsuite" OFF)
 option(BUILD_BROWSER_TESTS_ONLY "Only build the tests that run the browser's own executables" OFF)
 
-# The optimizing JIT for JavaScript generates code for x86-64 and AArch64 on Linux and macOS, and for x86-64 on Windows.
+# The optimizing JIT for JavaScript generates code for x86-64 and AArch64 on Linux, Android and macOS, and for x86-64 on
+# Windows.
 # Elsewhere, LibJS runs JavaScript in its interpreter alone.
-if (((LINUX AND NOT ANDROID) OR APPLE) AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|aarch64|arm64|ARM64)$")
+if ((LINUX OR ANDROID OR APPLE) AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|aarch64|arm64|ARM64)$")
     set(js_jit_default ON)
 elseif (WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
     set(js_jit_default ON)
@@ -78,7 +79,7 @@ option(ENABLE_THREAD_SANITIZER "Enable thread sanitizer testing in gcc/clang" OF
 # AK checks the running kernel's page size, including for cross-built
 # binaries and packages installed on a different Linux host.
 set(ladybird_allocator_supported OFF)
-if (CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin|Windows)$" AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+if (CMAKE_SYSTEM_NAME MATCHES "^(Linux|Android|Darwin|Windows)$" AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     set(ladybird_allocator_supported ON)
 endif()
 

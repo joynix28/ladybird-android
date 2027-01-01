@@ -103,7 +103,7 @@ pub fn limit_for_budget(bytes: usize) -> usize {
     (&raw const marker as usize).saturating_sub(bytes)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn thread_stack_lowest_address() -> Option<usize> {
     // SAFETY: The attributes live for the calls, and are destroyed once initialized.
     unsafe {
@@ -133,7 +133,7 @@ fn thread_stack_lowest_address() -> Option<usize> {
 /// the top of its mapping. The kernel puts the executable's file name at that top, under one pointer, so the top
 /// follows from where the file name ends. A guard page is left below. The stack reaches at least as far as
 /// `mapped_lowest_address`, the lowest address musl reports, even where an unlimited size limit is taken as less.
-#[cfg(all(target_os = "linux", target_env = "musl"))]
+#[cfg(all(any(target_os = "linux", target_os = "android"), target_env = "musl"))]
 fn main_thread_stack_lowest_address(mapped_lowest_address: usize) -> Option<usize> {
     // SAFETY: These only read the process's and the thread's IDs, the auxiliary vector and the file name it points to,
     //         the stack size limit, and the page size.
@@ -169,7 +169,7 @@ fn main_thread_stack_lowest_address(mapped_lowest_address: usize) -> Option<usiz
 /// The lowest address a stack from `top` can grow down to under the size limit `size`, a guard page above it, but never
 /// above `mapped_lowest_address`. A limit that reaches past address 0 leaves the stack at `mapped_lowest_address`, as it
 /// does in AK::StackInfo, since an address of 0 would keep the stack checks from ever stopping a recursion.
-#[cfg(any(test, all(target_os = "linux", target_env = "musl")))]
+#[cfg(any(test, all(any(target_os = "linux", target_os = "android"), target_env = "musl")))]
 fn lowest_address_within_size_limit(top: usize, size: usize, page_size: usize, mapped_lowest_address: usize) -> usize {
     match top.checked_sub(size.saturating_sub(page_size)) {
         Some(lowest_address) => lowest_address.min(mapped_lowest_address),
@@ -207,7 +207,7 @@ fn thread_stack_lowest_address() -> Option<usize> {
     Some(low_limit + stack_guarantee as usize)
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos", windows)))]
 fn thread_stack_lowest_address() -> Option<usize> {
     None
 }

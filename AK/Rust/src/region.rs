@@ -48,7 +48,7 @@ pub(crate) mod system {
         }
         // NB: The name tells the memory of regions apart in /proc/<pid>/smaps. A kernel that cannot name mappings
         //     fails the call, which changes nothing.
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "android"))]
         // SAFETY: The range is the mapping made above, and the kernel copies the name.
         unsafe {
             libc::prctl(
@@ -59,7 +59,7 @@ pub(crate) mod system {
                 name.as_ptr(),
             );
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
         let _ = name;
         Some(NonNull::new(mapping.cast()).expect("no mapping is at address zero"))
     }
@@ -259,7 +259,7 @@ mod system {
 /// How many bytes of address space the process has, whether they are in use or not: what the kernel gives a process, or
 /// the limit set on it, if that is less. This is `usize::MAX` where nothing says that it is small.
 pub fn address_space_size() -> usize {
-    #[cfg(all(target_os = "linux", not(miri)))]
+    #[cfg(all(any(target_os = "linux", target_os = "android"), not(miri)))]
     {
         let mut limit = libc::rlimit {
             rlim_cur: libc::RLIM_INFINITY,
@@ -280,7 +280,7 @@ pub fn address_space_size() -> usize {
         // NB: No limit is the largest number there is.
         size.min(usize::try_from(limit.rlim_cur).unwrap_or(usize::MAX))
     }
-    #[cfg(not(all(target_os = "linux", not(miri))))]
+    #[cfg(not(all(any(target_os = "linux", target_os = "android"), not(miri))))]
     usize::MAX
 }
 

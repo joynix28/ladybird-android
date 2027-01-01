@@ -11,16 +11,16 @@
 
 #![allow(unsafe_code)]
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 use std::io;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 use std::os::fd::OwnedFd;
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 const SEALS_OF_A_PAYLOAD: libc::c_int = libc::F_SEAL_WRITE | libc::F_SEAL_SHRINK | libc::F_SEAL_GROW;
 
 /// Keeps anything from changing the file from now on, so that a receiver may map it.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub(crate) fn seal(file: &std::fs::File) -> io::Result<()> {
     use std::os::fd::AsRawFd;
     // NB: F_ADD_SEALS only changes the seals of the owned file.
@@ -38,20 +38,20 @@ pub(crate) fn seal(file: &std::fs::File) -> io::Result<()> {
 }
 
 /// A read-only mapping of the start of a sealed file, which the mapping keeps alive.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub struct MappedPayload {
     address: std::ptr::NonNull<u8>,
     size: usize,
 }
 
 // SAFETY: The mapping is read-only, and the file under it can't change.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 unsafe impl Send for MappedPayload {}
 // SAFETY: As above.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 unsafe impl Sync for MappedPayload {}
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 impl MappedPayload {
     /// Maps the first `size` bytes of a file that its sender sealed, and refuses one that is unsealed or too small.
     pub(crate) fn map(file: OwnedFd, size: usize) -> io::Result<Self> {
@@ -121,7 +121,7 @@ impl MappedPayload {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 impl AsRef<[u8]> for MappedPayload {
     fn as_ref(&self) -> &[u8] {
         // SAFETY: The mapping has size readable bytes until this is dropped, and its file can't change or shrink.
@@ -129,7 +129,7 @@ impl AsRef<[u8]> for MappedPayload {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 impl Drop for MappedPayload {
     fn drop(&mut self) {
         // NB: This owns the mapping, which nothing reads afterwards.
@@ -138,7 +138,7 @@ impl Drop for MappedPayload {
 }
 
 /// A payload file as a peer that does not seal it would send it.
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, any(target_os = "linux", target_os = "android")))]
 pub(crate) fn create_unsealed_file_holding(bytes: &[u8]) -> std::fs::File {
     use std::io::Write;
     let mut file = std::fs::File::from(libcore_rust::system::create_anonymous_file().unwrap());

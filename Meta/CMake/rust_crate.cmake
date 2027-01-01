@@ -44,6 +44,10 @@ set(RUSTC_TARGET_FLAGS -Dwarnings -Csymbol-mangling-version=v0 ${RUSTC_TARGET_CP
 if (BUILD_SHARED_LIBS)
     list(APPEND RUSTC_TARGET_FLAGS --cfg ladybird_shared_libs)
 endif()
+if (ANDROID)
+    # Code that only other platforms reach is dead here, and the crates are only linted for those.
+    list(APPEND RUSTC_TARGET_FLAGS --cap-lints=warn)
+endif()
 if (LADYBIRD_ENABLE_LTO AND LAGOM_USE_LINKER STREQUAL "lld" AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND NOT WIN32)
     # The static libraries of vcpkg are bitcode in such a build, which rustc needs LLD to link.
     list(APPEND RUSTC_TARGET_FLAGS -Clink-arg=-fuse-ld=lld)
@@ -193,7 +197,7 @@ function(import_rust_crate)
         # Each staticlib carries its own copy of the Rust standard library and of the crates it shares with others.
         if (MSVC)
             target_link_options(${ARG_CRATE_NAME} INTERFACE LINKER:/FORCE:MULTIPLE)
-        elseif (LINUX OR BSD)
+        elseif (LINUX OR ANDROID OR BSD)
             target_link_options(${ARG_CRATE_NAME} INTERFACE LINKER:--allow-multiple-definition)
         endif()
     endif()
