@@ -1269,8 +1269,8 @@ impl Resolver {
         };
 
         // The Linux sandbox denies the service the files that the system resolver reads, like /etc/resolv.conf, so the
-        // UI process looks the name up there.
-        let task = if cfg!(target_os = "linux") {
+        // UI process looks the name up there. On Android, it denies the service the socket of the system resolver.
+        let task = if cfg!(any(target_os = "linux", target_os = "android")) {
             let receiver = self
                 .server
                 .upgrade()

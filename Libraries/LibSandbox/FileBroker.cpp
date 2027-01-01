@@ -763,6 +763,10 @@ static ErrorOr<void> confine_broker()
     policy.allow_clocks();
     // The heap draws fresh randomness while it runs, to shuffle the slots it hands out.
     policy.allow_random_numbers();
+#if defined(AK_OS_ANDROID)
+    // Bionic logs which user was denied a property of the system.
+    policy.allow_process_metadata();
+#endif
     policy.allow_exit();
     return policy.install();
 }
