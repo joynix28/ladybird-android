@@ -60,6 +60,12 @@ La branche de travail est `android`. `master` suit le projet Ladybird et n'est j
   `target_os = "linux"` est faux sous Android : il faut écrire `any(target_os = "linux", target_os = "android")`.
 - Le système tue (`SIGSYS`) un processus d'application qui utilise un appel système hors de sa liste. Landlock et `execveat`
   en font partie.
+- **Android arrête les plus vieux programmes d'une application dès qu'il y en a plus de 32** (« Trimming phantom processes » dans le
+  journal), et le moteur entier avec eux. Chaque site affiché en compte deux dans le bac à sable : le programme, et celui qui
+  ouvre les fichiers pour lui (`FileBroker.cpp`). `TabManager.putTabsToSleep` limite donc les onglets éveillés. Ne pas lancer de
+  programme de plus sans y penser.
+- Dans l'émulateur, `-gpu swiftshader_indirect` s'arrête avec tout le téléphone sur les ombres de la nouvelle apparence :
+  `start-emulator.sh` utilise `swangle_indirect`.
 - Le moteur copie les images des pages par la mémoire (`view_set_presents_from_cpu_memory`), car la voie rapide de Linux
   (dma-buf) n'existe pas telle quelle sous Android. La remplaçante est `AHardwareBuffer`.
 - Le défilement continue tout seul dans le Compositor : l'application ne doit pas le simuler (`reports_scroll_momentum`).

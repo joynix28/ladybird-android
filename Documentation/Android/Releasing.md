@@ -43,6 +43,10 @@ Un lien peut remplir la page d'avance, il ne reste alors qu'à appuyer sur *Publ
 
 Une IA qui travaille sur ce dépôt n'a en général pas le droit de publier : elle prépare ce lien et le donne au propriétaire.
 
+Chaque version contient un APK par type d'appareil (`arm64-v8a` pour presque tous les téléphones), un APK pour tous
+(`universal`), et `update.json`, écrit par `UI/Android/collect-apks.py`. Le navigateur lit ce dernier une fois par jour pour se
+mettre à jour lui-même (`updates/`) : il n'accepte qu'un APK plus récent, signé avec la même clé et dont l'empreinte est la bonne.
+
 Le numéro interne (`versionCode`) est celui du passage de GitHub Actions, qui augmente toujours.
 
 ## Avant de publier

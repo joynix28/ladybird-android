@@ -1009,11 +1009,11 @@ f|xxxx|Tout exporter
 f|----|Copie de sauvegarde chiffrée
 
 # Mises à jour
-f|xxxx|Recherche d'une nouvelle version dans l'application
-f|----|Téléchargement et installation depuis l'application
-f|----|Empreinte et signature vérifiées avant l'installation
-f|xxxx|Nouveautés de chaque version
-f|xxxx|Choix entre bêta et version finie
+e|xxxx|Recherche d'une nouvelle version dans l'application
+e|----|Téléchargement et installation depuis l'application
+e|----|Empreinte et signature vérifiées avant l'installation
+e|xxxx|Nouveautés de chaque version
+e|xxxx|Choix entre bêta et version finie
 f|----|Retour à une version d'avant
 f|xxxx|Mise à jour en Wi-Fi seulement
 e|----|Versions publiées au grand jour sur GitHub

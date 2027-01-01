@@ -7,9 +7,9 @@ l'état de chacun ici. Fichier écrit par `Features/write-features.py` à partir
 | | État | Nombre |
 |---|---|---|
 | ✅ | marche, vérifié dans un téléphone virtuel | 74 |
-| 🟢 | écrit, à vérifier sur un vrai téléphone | 343 |
+| 🟢 | écrit, à vérifier sur un vrai téléphone | 348 |
 | 🔧 | le moteur sait le faire, l'application doit encore le montrer | 21 |
-| ⬜ | à faire | 571 |
+| ⬜ | à faire | 566 |
 
 Ce que les autres navigateurs proposent vient de leurs pages d'aide et de la connaissance qu'en a la personne ou l'IA qui
 tient cette liste. Ils changent souvent : une case fausse est à corriger dès qu'elle est repérée.
@@ -1132,15 +1132,15 @@ tient cette liste. Ils changent souvent : une case fausse est à corriger dès q
 | ⬜ | Tout exporter | oui | oui | oui | oui |
 | ⬜ | Copie de sauvegarde chiffrée |  |  |  |  |
 
-## Mises à jour (4 sur 11)
+## Mises à jour (9 sur 11)
 
 | | Fonction | Chrome | Edge | Firefox | Safari |
 |---|---|---|---|---|---|
-| ⬜ | Recherche d'une nouvelle version dans l'application | oui | oui | oui | oui |
-| ⬜ | Téléchargement et installation depuis l'application |  |  |  |  |
-| ⬜ | Empreinte et signature vérifiées avant l'installation |  |  |  |  |
-| ⬜ | Nouveautés de chaque version | oui | oui | oui | oui |
-| ⬜ | Choix entre bêta et version finie | oui | oui | oui | oui |
+| 🟢 | Recherche d'une nouvelle version dans l'application | oui | oui | oui | oui |
+| 🟢 | Téléchargement et installation depuis l'application |  |  |  |  |
+| 🟢 | Empreinte et signature vérifiées avant l'installation |  |  |  |  |
+| 🟢 | Nouveautés de chaque version | oui | oui | oui | oui |
+| 🟢 | Choix entre bêta et version finie | oui | oui | oui | oui |
 | ⬜ | Retour à une version d'avant |  |  |  |  |
 | ⬜ | Mise à jour en Wi-Fi seulement | oui | oui | oui | oui |
 | 🟢 | Versions publiées au grand jour sur GitHub |  |  |  |  |

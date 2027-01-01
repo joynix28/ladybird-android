@@ -14,6 +14,7 @@ Un navigateur exécute du code écrit par des inconnus. Ce document dit ce qui p
 | Les cookies des autres sites sont gardés à part pour chaque site visité, ou refusés | `Libraries/LibWebView/CookieJar.cpp` |
 | Les listes ajoutées par l'utilisateur ne peuvent venir que d'une adresse `https`, et le nom d'un site ne peut pas écrire une règle | `settings/Protection.kt`, `ProtectionTest` |
 | Le certificat du site est consultable, avec sa chaîne, ses dates et ses empreintes. Il est relu par une connexion à part, vérifiée par Android | `pages/SiteCertificate.kt` |
+| Les mises à jour viennent des versions publiées sur GitHub ; leur empreinte, leur numéro et leur signature sont vérifiés avant qu'Android ne les vérifie à son tour | `updates/Updater.kt` |
 | Les certificats du système sont vérifiés, ceux ajoutés par l'utilisateur sont ignorés | `EngineFiles.kt` |
 | HTTPS est essayé d'abord, et une connexion non sécurisée est signalée devant l'adresse | `AddressInput.kt`, `BrowserScreen.kt` |
 | L'adresse affichée est celle du site seul, en ASCII, pour qu'aucune lettre ne passe pour une autre | `PageAddress.kt` |

@@ -3,7 +3,7 @@
 À lire juste après [AGENTS.md](../../AGENTS.md). Ce fichier est mis à jour dans le même envoi que chaque changement, pour qu'une
 autre personne ou une autre IA puisse reprendre à tout moment.
 
-**Dernière mise à jour : 2 janvier 2027, 0 h 15 (heure de Paris).**
+**Dernière mise à jour : 2 janvier 2027, 0 h 25 (heure de Paris).**
 
 ## En ce moment
 
@@ -77,23 +77,27 @@ autre personne ou une autre IA puisse reprendre à tout moment.
 1. **Bêta 12** : nouvelle apparence, défilement, mode ordinateur, bac à sable, WebGL, studio, centre de protection, didacticiel,
    moteurs de recherche, certificat. L'envoyer au propriétaire en APK, avec le lien prérempli de la pré-version, et lui dire ce
    qui manque encore.
-2. Mises à jour du navigateur depuis l'application, dossiers de favoris et sites épinglés à l'accueil, applications web
+2. Moteur : servir les fichiers du bac à sable depuis un fil du Hub au lieu d'un programme de plus par page, appels vidéo dans le
+   bac à sable, WebGL dans l'émulateur, mise en veille des onglets avec leur historique (`view_keep_state_for_discarding`),
+   redémarrage du moteur s'il s'arrête.
+3. Dossiers de favoris et sites épinglés à l'accueil, applications web
    installables, mots de passe et clés d'accès, image dans l'image, son et vidéo en arrière-plan, directs. Le moteur sait déjà
    demander une petite fenêtre (`pip_open`).
-3. Au moins 30 widgets. Élément à masquer du doigt. Barre qui se réduit en défilant.
-4. uBlock Origin lui-même : le moteur accepte de vraies extensions (`install_extension_from_file`), l'application doit encore
+4. Au moins 30 widgets. Élément à masquer du doigt. Barre qui se réduit en défilant.
+5. uBlock Origin lui-même : le moteur accepte de vraies extensions (`install_extension_from_file`), l'application doit encore
    montrer leurs questions et leurs fenêtres.
-5. Décoder les vidéos avec `MediaCodec`, puis DRM (Widevine par `MediaDrm`), qui en dépend.
-6. Dessiner avec la carte graphique dans des `AHardwareBuffer`, montrés sans copie par un `SurfaceControl`.
-7. Certificats révoqués, pages dans des services `isolatedProcess`, bac à sable du son, de la caméra et de la carte graphique.
-8. Deux comptes à la fois, page à écouter, et les idées proposées au propriétaire : autorisation à durée, position au choix, onglet à
+6. Décoder les vidéos avec `MediaCodec`, puis DRM (Widevine par `MediaDrm`), qui en dépend.
+7. Dessiner avec la carte graphique dans des `AHardwareBuffer`, montrés sans copie par un `SurfaceControl`.
+8. Certificats révoqués, pages dans des services `isolatedProcess`, bac à sable du son, de la caméra et de la carte graphique.
+9. Deux comptes à la fois, page à écouter, et les idées proposées au propriétaire : autorisation à durée, position au choix, onglet à
    plus tard, pages gardées hors ligne, bouton panique.
-9. Réduire la taille de l'APK : un APK par architecture, et un `ladybird-hub` sans le moteur de rendu dedans.
+10. Réduire la taille de l'APK : un `ladybird-hub` sans le moteur de rendu dedans.
 
 ## Journal
 
 | Date | Changement |
 |---|---|
+| 2 janvier 2027, 0 h 25 | Mises à jour dans l'application, un APK par type d'appareil, onglets mis en veille : Android arrêtait le moteur au-delà d'une dizaine d'onglets |
 | 2 janvier 2027, 0 h 15 | Nouvelle apparence, centre de protection, didacticiel, 26 moteurs de recherche, certificat du site, liste des 1009 fonctions |
 | 1er janvier 2027, 23 h 25 | Retours de la bêta 11 : défilement, mode ordinateur, studio, WebGL, bac à sable activé, essais de sécurité |
 | 1er janvier 2027, 21 h 15 | Noms des sites trouvés hors du bac à sable, H.264 et AAC, derniers fichiers venus de WebKit réécrits |
