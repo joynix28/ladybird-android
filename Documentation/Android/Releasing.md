@@ -8,24 +8,25 @@ Tant qu'aucune clé n'est donnée, les APK sont signés avec `UI/Android/signing
 elle convient pour essayer, pas pour diffuser, car n'importe qui peut signer une « mise à jour » avec elle. Passer de la clé
 d'essai à une vraie clé demande de désinstaller l'application une fois, ce qui efface ses données.
 
-Pour créer la vraie clé, sur son ordinateur :
+La vraie clé tient dans un seul secret du dépôt, `ANDROID_SIGNING_KEY` : le mot de passe du fichier sur une première ligne, puis
+le fichier, le tout en base64. Il s'ajoute sur GitHub, dans *Settings → Secrets and variables → Actions → New repository
+secret*. Une fois là, GitHub Actions s'en sert tout seul, et plus personne ne peut le relire.
+
+Une première clé a été créée le 1er janvier 2027 et remise au propriétaire, qui doit encore ajouter ce secret. Empreinte du
+certificat (SHA-256) :
+`A5:50:82:90:4D:E2:9D:86:C4:E8:83:84:E8:3F:09:76:7F:87:9F:AE:26:93:1F:79:D1:BA:7B:CF:5F:5F:4B:C3`.
+
+Pour en créer une autre :
 
 ```bash
-keytool -genkeypair -keystore release.keystore -alias release -keyalg RSA -keysize 4096 -validity 10000
-base64 -w0 release.keystore > release.keystore.txt
+openssl rand -hex 24 > password
+keytool -genkeypair -keystore release.keystore -alias release -keyalg RSA -keysize 4096 -validity 12000 \
+    -dname "CN=ladybird-android" -storepass:file password
+cat password release.keystore | base64 -w0 > signing-key.txt
 ```
 
-Puis, sur GitHub, dans *Settings → Secrets and variables → Actions → New repository secret* :
-
-| Secret | Contenu |
-|---|---|
-| `ANDROID_KEYSTORE_BASE64` | le contenu de `release.keystore.txt` |
-| `ANDROID_KEYSTORE_PASSWORD` | le mot de passe du fichier |
-| `ANDROID_KEY_ALIAS` | `release` |
-| `ANDROID_KEY_PASSWORD` | le mot de passe de la clé |
-
-`release.keystore` et ses mots de passe sont à garder en lieu sûr, à deux endroits : sans eux, plus aucune mise à jour n'est
-possible. Ils ne doivent jamais être envoyés dans le dépôt, ni dans une conversation.
+Le fichier est à garder en lieu sûr, à deux endroits : sans lui, plus aucune mise à jour n'est possible. Il ne doit jamais être
+envoyé dans le dépôt.
 
 ## La version
 

@@ -218,22 +218,31 @@ jobs:
           key: android-gradle-${{ hashFiles('UI/Android/gradle/**', 'UI/Android/**/*.gradle.kts') }}
           restore-keys: android-gradle-
 
-      # Documentation/Android/Releasing.md describes the secrets, without which the public test key signs the application.
+      # Documentation/Android/Releasing.md describes the secret, without which the public test key signs the application. It
+      # holds the password of the keystore, on a line of its own, and then the keystore.
       - name: Prepare the signing key
         env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
         run: |
-          if [[ -n "${KEYSTORE}" ]]; then
-            base64 --decode <<< "${KEYSTORE}" > "${RUNNER_TEMP}/release.keystore"
-            echo "ANDROID_KEYSTORE_FILE=${RUNNER_TEMP}/release.keystore" >> "$GITHUB_ENV"
+          if [[ -z "${SIGNING_KEY}" ]]; then
+            echo "::warning::There is no signing key of its own, so the public test key signs the application."
+            exit 0
           fi
+          base64 --decode <<< "${SIGNING_KEY}" > "${RUNNER_TEMP}/signing-key"
+          password=$(head -n 1 "${RUNNER_TEMP}/signing-key")
+          echo "::add-mask::${password}"
+          tail -n +2 "${RUNNER_TEMP}/signing-key" > "${RUNNER_TEMP}/release.keystore"
+          rm "${RUNNER_TEMP}/signing-key"
+          {
+            echo "ANDROID_KEYSTORE_FILE=${RUNNER_TEMP}/release.keystore"
+            echo "ANDROID_KEYSTORE_PASSWORD=${password}"
+            echo "ANDROID_KEY_ALIAS=release"
+            echo "ANDROID_KEY_PASSWORD=${password}"
+          } >> "$GITHUB_ENV"
 
       - name: Build
         working-directory: UI/Android
         env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_VERSION_CODE: ${{ github.run_number }}
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/android-v* ]]; then
