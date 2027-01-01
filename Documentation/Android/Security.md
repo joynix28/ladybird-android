@@ -29,8 +29,8 @@ Un navigateur exécute du code écrit par des inconnus. Ce document dit ce qui p
 2. Les pages ne sont pas affichées dans des processus isolés au sens d'Android (`android:isolatedProcess`), qui les
    priverait de tout accès aux fichiers de l'application même sans bac à sable.
 3. Le moteur est jeune et n'a pas été audité. Ladybird est lui-même en version alpha.
-4. Pas de liste de sites dangereux (hameçonnage, logiciels malveillants).
-5. Les APK d'essai sont signés avec une clé publique : voir [Releasing.md](Releasing.md).
+4. Les sites dangereux viennent de listes publiques (`FilterLists.kt`), mises à jour chaque jour : un site tout neuf n'y est pas.
+5. Le blocage des sites dangereux et les essais de pages piégées n'ont pas encore tourné sur un téléphone.
 
 ## Signaler une faille
 
