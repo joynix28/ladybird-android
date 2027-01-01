@@ -1,0 +1,1092 @@
+# Barre et adresse
+o|xxxx|Adresse de la page dans une barre
+e|xxxx|Barre en bas de l'écran
+e|xxxx|Barre en haut de l'écran
+e|---x|Barre flottante, détachée du bord
+f|xxxx|Barre qui se cache en défilant vers le bas
+f|---x|Barre réduite à une petite pastille en défilant
+e|xxxx|Nom du site seul, sans le reste de l'adresse
+e|pppp|Adresse entière au choix
+e|---x|Adresse centrée au choix
+o|xxxx|Cadenas qui dit si la connexion est chiffrée
+e|xxxx|Signal rouge sur une page non chiffrée
+e|xxxx|Bouton Actualiser dans la barre
+e|xxxx|Bouton Arrêter pendant le chargement
+e|xxxx|Témoin de chargement
+f|xxxx|Avancement réel du chargement
+e|-xx-|Boutons de la barre au choix
+e|---x|Nombre de boutons et ordre au choix
+e|---p|Taille des boutons au choix
+o|xxxx|Compteur d'onglets
+e|x-xx|Balayer la barre pour changer d'onglet
+f|xxxx|Balayer la barre vers le haut pour voir tous les onglets
+f|xxxx|Appui long sur l'adresse : copier, coller, coller et ouvrir
+f|xxxx|Appui long sur Précédent : pages d'avant
+f|xxx-|Appui long sur le compteur : nouvel onglet, fermer l'onglet
+f|xxxx|Bouton Micro pour dicter une recherche
+f|x-x-|Lecture d'un code QR depuis la barre
+o|xxxx|Saisie d'une adresse ou d'une recherche au même endroit
+e|xxxx|Ajout de https:// à une adresse tapée
+e|xxxx|Adresses tapées sans www ni http
+e|xxxx|Accents et noms de domaine internationaux affichés sans piège
+e|xxxx|Suggestions tirées de l'historique
+e|xxxx|Suggestions tirées des favoris
+e|xxxx|Suggestions tirées des onglets ouverts
+e|xxxx|Suggestions du moteur de recherche, coupées au départ
+e|xxxx|Flèche pour reprendre une suggestion dans la barre
+f|xxxx|Retirer une suggestion par appui long
+f|xxxx|Coller l'adresse copiée proposé d'un toucher
+f|x-x-|Calculs et conversions répondus dans la barre
+f|--x-|Chercher dans les favoris, l'historique ou les onglets avec un raccourci
+f|--x-|Changer de moteur de recherche le temps d'une recherche
+f|xxxx|Complétion de l'adresse pendant la frappe
+f|xxxx|Autocorrection coupée pour les adresses
+f|---x|Réglages rapides de la page depuis la barre
+f|xxxx|Témoin « micro ou caméra utilisés » dans la barre
+f|xxxx|Témoin « son en cours » dans la barre
+f|-xx-|Pastille du nombre d'éléments bloqués dans la barre
+f|-xx-|Bouton Mode lecture quand la page s'y prête
+f|xxxx|Bouton Traduire quand la langue est étrangère
+f|xx--|Bande d'onglets au-dessus de la page sur grand écran
+f|----|Barre complète sur deux rangées, adresse puis boutons
+
+# Onglets
+o|xxxx|Plusieurs onglets ouverts
+o|xxxx|Nouvel onglet
+o|xxxx|Changer d'onglet
+o|xxxx|Fermer un onglet
+e|xxxx|Fermer un onglet en le balayant
+e|xxxx|Rouvrir le dernier onglet fermé
+f|xxxx|Liste des onglets fermés récemment
+e|xxxx|Fermer tous les onglets
+f|xxxx|Annuler une fermeture juste après
+f|-xxx|Fermer les autres onglets
+e|xxxx|Vue en grille avec image de chaque page
+e|-xx-|Vue en liste
+e|----|Vue en grandes cartes côte à côte
+e|----|Nombre de colonnes au choix
+e|--x-|Images des pages à montrer ou non
+e|----|Onglets du plus récent au plus ancien, au choix
+e|----|Place du bouton Nouvel onglet au choix
+e|----|Barre des onglets en haut ou en bas
+f|xxxx|Déplacer un onglet en le tirant
+f|xxxx|Sélectionner plusieurs onglets à la fois
+f|xxxx|Partager plusieurs onglets à la fois
+f|xxxx|Ajouter plusieurs onglets aux favoris
+f|xxxx|Rechercher parmi les onglets
+f|x-px|Épingler un onglet
+f|xxxx|Dupliquer un onglet
+f|pppp|Couper le son d'un onglet depuis la liste
+f|xxx-|Témoin du son sur la carte de l'onglet
+e|xxxx|Onglets retrouvés après la fermeture du navigateur
+e|--x-|Choix de ne pas retrouver les onglets
+f|x-xx|Onglets inutilisés rangés à part après un délai
+f|--xx|Fermeture automatique après un jour, une semaine ou un mois
+o|xxxx|Ouvrir un lien dans un nouvel onglet
+e|xxxx|Ouvrir un lien en arrière-plan
+e|xxxx|Revenir à l'onglet d'origine en fermant
+e|xxxx|Onglet propre à chaque lien venu d'une autre application
+f|xxxx|Aperçu d'un lien sans quitter la page
+f|xx--|Deux pages côte à côte dans un même écran
+e|xxxx|Mémoire libérée pour les onglets qui attendent
+e|----|Glisser l'onglet suivant comme une carte
+f|---x|Image de l'onglet qui devient la page en s'agrandissant
+f|xxxx|Fermer un onglet ouvert par erreur avec Retour
+f|xxxx|Nombre d'onglets illimité sans ralentir
+
+# Groupes d'onglets
+f|xxxx|Créer un groupe d'onglets
+f|xxxx|Nom d'un groupe
+f|xxxp|Couleur d'un groupe
+f|----|Emoji ou icône d'un groupe
+f|xxxx|Ajouter un onglet à un groupe en le tirant
+f|xxxx|Ouvrir un lien dans le groupe de la page
+f|xxxx|Dissoudre un groupe
+f|xxxx|Fermer un groupe entier
+f|xxxx|Retrouver un groupe fermé
+f|x-xx|Garder un groupe pour plus tard
+f|x-x-|Groupes proposés par site
+f|---x|Partager un groupe avec quelqu'un
+f|xxxx|Passer d'un onglet du groupe à l'autre d'un toucher
+f|xxxx|Déplacer un groupe
+
+# Navigation privée
+e|xxxx|Onglets privés séparés des autres
+e|xxxx|Historique jamais gardé en privé
+e|xxxx|Cookies effacés à la fermeture du dernier onglet privé
+e|xxxx|Couleurs différentes en privé
+e|--x-|Notification pour tout fermer d'un toucher
+e|xxxx|Aperçu masqué dans la liste des applications
+e|x-x-|Captures d'écran empêchées en privé
+f|x-xx|Verrouillage par empreinte ou visage
+f|--xx|Moteur de recherche propre à la navigation privée
+f|--x-|Toujours ouvrir les liens en privé
+e|xxxx|Ouvrir un lien dans un onglet privé
+e|xxxx|Raccourci Onglet privé sur l'icône de l'application
+f|xxxx|Widget Onglet privé
+e|xxxx|Explication de ce que le mode privé cache et ne cache pas
+e|xxxx|Téléchargements privés absents de la liste
+f|---x|Traqueurs connus bloqués plus fort en privé
+f|--p-|Clavier sans apprentissage en privé
+f|xxxx|Extensions autorisées ou non en privé
+
+# Page d'accueil et nouvel onglet
+o|xxxx|Page de nouvel onglet
+e|xxxx|Favoris affichés en icônes
+e|xxxx|Sites les plus visités
+f|xxxx|Épingler un site à l'accueil
+f|xxxx|Retirer un site de l'accueil
+f|--xx|Renommer un raccourci de l'accueil
+f|xxxx|Ranger les raccourcis en les tirant
+f|----|Dossiers de raccourcis à l'accueil
+e|---x|Parties de l'accueil à montrer ou non
+e|----|Forme des icônes au choix
+e|----|Taille des icônes au choix
+e|----|Titres sous les icônes au choix
+e|--xx|Fond animé ou uni au choix
+f|xxxx|Photo personnelle en fond
+f|xxx-|Fonds d'écran fournis
+f|xxx-|Fond qui change chaque jour
+e|----|Horloge et date
+e|----|Message d'accueil au choix
+f|----|Salutation selon l'heure
+e|xxxx|Champ de recherche sur l'accueil
+f|xxx-|Bouton Micro sur l'accueil
+e|xxxx|Reprendre le dernier onglet
+f|--xx|Derniers favoris
+f|--xx|Dernières pages lues
+f|xxx-|Articles du jour (flux au choix, sans compte ni pistage)
+f|----|Flux RSS choisis
+f|-x--|Météo, au choix et sans compte
+f|--xx|Rapport des éléments bloqués
+f|----|Notes et liste de tâches à l'accueil
+f|xxxx|Ouvrir à l'accueil, au dernier onglet ou à une adresse
+f|xxxx|Page d'accueil au choix
+e|xxxx|Bouton Accueil
+f|----|Plusieurs accueils, un par moment de la journée
+
+# Recherche
+e|xxxx|Moteur de recherche au choix
+e|----|Plus de vingt moteurs fournis, avec logo et explication
+e|xxx-|Ajouter son propre moteur
+f|xxx-|Moteur ajouté depuis un site visité
+f|--x-|Moteurs affichés sous la barre au moment de chercher
+e|xxxx|Choix du moteur à la première ouverture
+e|xxxx|Chercher le texte sélectionné dans une page
+f|xxx-|Dictée de la recherche
+f|xxx-|Chercher à partir d'une image
+e|xxxx|Chercher depuis une autre application, sur du texte sélectionné
+e|xxxx|Partager du texte au navigateur pour le chercher
+f|xxxx|Recherches récentes
+f|xxxx|Effacer les recherches récentes
+e|xxxx|Rechercher dans la page
+e|xxxx|Nombre de résultats dans la page
+e|xxxx|Résultat suivant et précédent
+e|-pp-|Majuscules respectées au choix
+f|----|Recherche par expression dans la page
+f|--x-|Recherche dans l'historique, les favoris et les onglets en même temps
+f|xxxx|Recherche depuis les réglages rapides d'Android
+e|xxxx|Assistant numérique : recherche web confiée au navigateur
+f|----|Recherche sur plusieurs moteurs à la fois
+f|----|Raccourcis de recherche du type « w chat » pour Wikipédia
+
+# Menu
+e|xxxx|Menu de la page
+e|-xx-|Menu en liste ou en tuiles au choix
+f|-xxx|Ordre et contenu du menu au choix
+e|xxxx|Actions rapides en haut du menu
+e|xxxx|Zoom dans le menu
+e|xxxx|Version pour ordinateur dans le menu
+e|xxxx|Accès aux favoris, à l'historique et aux téléchargements
+e|xxxx|Accès aux réglages
+e|----|Accès au studio de personnalisation
+e|-xx-|Accès à la protection
+f|xxxx|Ajouter à l'écran d'accueil
+f|xxxx|Ajouter à la liste de lecture
+f|-xx-|Extensions dans le menu
+f|--x-|Ouvrir dans l'application du site
+f|xxx-|Signaler un site qui marche mal
+
+# Favoris
+e|xxxx|Ajouter un favori
+e|xxxx|Retirer un favori
+e|xxxx|Liste des favoris
+f|xxxx|Recherche dans les favoris
+f|xxxx|Dossiers
+f|xxxx|Dossiers dans des dossiers
+f|xxxx|Déplacer un favori
+f|xxxx|Ranger les favoris en les tirant
+e|xxxx|Modifier le nom et l'adresse
+f|xxxx|Ouvrir tout un dossier
+f|xxxx|Tri par nom, date ou usage
+f|xxxx|Sélection multiple
+f|xxxx|Annuler une suppression
+f|--p-|Étiquettes
+f|----|Note attachée à un favori
+f|xxxx|Favori mis en avant à l'accueil
+e|xxxx|Raccourci Favoris sur l'icône de l'application
+f|pppx|Importer depuis un fichier HTML
+f|pppx|Exporter vers un fichier HTML
+f|----|Liens morts repérés
+f|xxxx|Favori sur l'écran d'accueil d'Android
+f|-xx-|Collections : pages, images et notes ensemble
+
+# Historique
+e|xxxx|Historique des pages
+f|xxxx|Recherche dans l'historique
+e|xxxx|Effacer une page de l'historique
+e|xxxx|Tout effacer
+f|xxxx|Effacer la dernière heure, le dernier jour, la dernière semaine
+e|xxxx|Classement par jour
+f|xxxx|Regroupement par site
+f|xxxx|Pages fermées récemment
+e|--xx|Effacer l'historique à chaque démarrage
+f|----|Sites jamais notés dans l'historique
+f|---x|Durée de conservation au choix
+e|xxxx|Précédent et Suivant
+f|xxxx|Retour à l'endroit exact de la page
+f|xxxx|Aperçu animé du geste Retour d'Android
+f|----|Retrouver une page par un mot de son contenu
+
+# Lecture
+e|xxxx|Mode lecture sans menus ni publicités
+e|xxxx|Taille du texte en lecture
+f|-xxx|Police en lecture
+f|xxxx|Fond clair, sombre ou sépia
+f|-xxx|Espacement des lignes et marges
+e|--x-|Temps de lecture estimé
+f|---x|Sommaire de l'article
+f|---x|Lecture ouverte d'office pour un site
+f|xxxx|Liste de lecture
+f|xxxx|Lire plus tard sans connexion
+f|xxxx|Enregistrer une page entière pour plus tard
+f|----|Surligner et annoter un article
+f|----|Liste de lecture classée par durée
+f|----|Défilement automatique en lecture
+f|-xx-|Syllabes et nature des mots colorées
+f|-xx-|Ligne mise en avant pendant la lecture
+f|-x--|Définition d'un mot par appui long
+f|--x-|Impression ou partage de l'article simplifié
+f|---x|Masquer un élément gênant du doigt
+f|xxxx|Citation : lien vers un passage précis
+f|--x-|Ancienne version de la page (archives du Web)
+
+# Écoute
+f|xxxx|Écouter une page
+f|xxxx|Phrase lue mise en couleur
+f|xxxx|Vitesse de la voix
+f|xxxx|Choix de la voix
+f|xxxx|Lecture écran éteint
+f|xxxx|Commandes dans la notification et sur l'écran verrouillé
+f|----|File d'attente d'articles à écouter
+f|----|Arrêt automatique après un délai
+f|----|Lecture dans la voiture
+f|----|Article enregistré en fichier audio
+
+# Traduction
+m|xxxx|Traduire la page
+m|xxxx|Revenir à la page d'origine
+f|--x-|Traduction faite sur le téléphone, sans rien envoyer
+f|xxxx|Toujours traduire une langue
+f|xxxx|Jamais traduire une langue
+f|xxxx|Jamais traduire un site
+m|--x-|Langues à télécharger
+f|xxxx|Traduire le texte sélectionné
+f|xxxx|Langues préférées annoncées aux sites
+f|xxxx|Langue de l'application séparée de celle du téléphone
+
+# Téléchargements
+e|xxxx|Télécharger un fichier
+e|xxxx|Liste des téléchargements
+e|xxxx|Avancement dans une notification
+e|xxx-|Mettre en pause et reprendre
+e|xxxx|Annuler
+e|xxx-|Réessayer après un échec
+e|xxxx|Ouvrir le fichier
+f|xxxx|Partager le fichier
+e|xxxx|Retirer de la liste
+f|xxxx|Supprimer le fichier
+f|xxx-|Renommer avant de télécharger
+f|xxxx|Dossier au choix
+f|x-x-|Carte mémoire ou clé USB
+e|xxx-|Plusieurs connexions à la fois pour aller plus vite
+f|x---|Télécharger plus tard ou en Wi-Fi seulement
+e|xxxx|Télécharger une image par appui long
+e|xxxx|Télécharger la cible d'un lien
+f|----|Télécharger toutes les images d'une page
+e|xxxx|Noms de fichiers nettoyés de leurs pièges
+f|xxx-|Avertissement pour un fichier dangereux
+f|xxx-|Avertissement pour une application (APK)
+f|xxxx|Recherche dans les téléchargements
+f|xxx-|Tri par type de fichier
+f|xxxx|Demande quand un site en lance plusieurs
+e|xxxx|Téléchargement poursuivi écran éteint
+f|----|Empreinte du fichier (SHA-256)
+f|----|Limite de vitesse
+f|-x--|Autre application de téléchargement au choix
+f|xxxx|Vitesse et temps restant
+f|xxxx|Archives ouvertes sans autre application
+
+# Partage
+e|xxxx|Partager la page
+e|xxxx|Partager un lien
+f|xxxx|Partager une image
+e|xxxx|Copier l'adresse
+e|xxxx|Copier un lien
+e|xxxx|Copier une image
+f|---x|Adresse nettoyée des mouchards en la copiant
+f|xxx-|Code QR de la page
+e|xxxx|Recevoir un lien d'une autre application
+e|xxxx|Recevoir un texte à chercher
+f|xxxx|Envoyer à un appareil proche
+f|xxxx|Envoyer à un de ses autres appareils
+f|xxx-|Citation en image
+e|xxxx|Partage demandé par un site (Web Share)
+f|xx--|Site qui reçoit des partages (Share Target)
+f|-x--|Notes et fichiers passés d'un appareil à l'autre
+
+# PDF, impression et captures
+f|xxxx|Ouvrir un PDF dans le navigateur
+f|xxxx|Chercher dans un PDF
+f|xxxx|Zoomer dans un PDF
+f|-xp-|Annoter et signer un PDF
+f|xxxx|Remplir un formulaire PDF
+f|xxxx|Imprimer une page
+f|xxxx|Enregistrer une page en PDF
+f|----|En-têtes, marges et taille de l'impression
+f|-xxx|Capture de la page entière
+f|xx--|Recadrer et dessiner sur une capture
+f|----|Capture sans publicités ni bandeaux
+e|xxxx|Code source de la page
+f|xxxx|Image ouverte seule avec zoom
+
+# Affichage des pages
+e|xxxx|Zoom à deux doigts
+e|xxxx|Zoom par boutons
+f|x-xx|Zoom gardé pour chaque site
+e|xxxx|Zoom par défaut de toutes les pages
+f|xxxx|Zoom forcé sur les sites qui le refusent
+f|xxxx|Double toucher pour agrandir un paragraphe
+e|xxxx|Version pour ordinateur
+e|xxxx|Version pour ordinateur toujours demandée
+f|xxxx|Version pour ordinateur gardée pour un site
+e|xxx-|Pages assombries
+f|-x--|Pages assombries site par site
+e|xxxx|Thème du téléphone transmis aux sites
+f|xxxx|Taille du texte du téléphone respectée
+e|xxxx|Plein écran demandé par un site
+f|-xx-|Lecture en plein écran de n'importe quelle page
+e|xxxx|Tirer vers le bas pour actualiser
+f|xxxx|Tirer pour actualiser à couper
+e|xxxx|Actualiser sans le cache
+e|xxxx|Page d'erreur claire, en français
+e|xxxx|Page qui a planté : proposer de la recharger
+f|xxx-|Jeu ou page utile sans connexion
+f|xxxx|Dernière version gardée d'une page sans connexion
+f|xxxx|Orientation forcée par un site
+e|xxxx|Écran gardé allumé par un site
+f|----|Images coupées pour économiser les données
+e|---x|Couleur de la page prolongée derrière l'heure
+e|xxxx|Défilement fidèle au doigt
+e|xxxx|Élan naturel
+e|xxxx|Élan arrêté d'un doigt
+f|xxxx|Barre de défilement rapide sur les longues pages
+f|---x|Retour en haut d'un toucher sur l'heure
+f|xxxx|Affichage à 120 images par seconde
+
+# Gestes et raccourcis
+o|xxxx|Toucher, appui long
+e|xxxx|Menu d'un lien par appui long
+e|xxxx|Menu d'une image par appui long
+e|xxxx|Sélection de texte par appui long
+f|xxxx|Poignées de sélection
+f|xxxx|Loupe pendant la sélection
+e|xxxx|Copier, couper, coller, tout sélectionner
+f|xxxx|Balayer les bords pour Précédent et Suivant
+f|----|Gestes à deux doigts au choix
+f|----|Gestes dessinés au choix
+f|-pp-|Secouer pour une action au choix
+f|----|Boutons de volume pour défiler
+f|----|Appui long sur un bouton : action au choix
+f|xxxx|Clavier physique : raccourcis habituels
+f|xxxx|Souris et pavé tactile
+f|xxxx|Molette et clic du milieu
+f|xxxx|Glisser-déposer entre applications
+f|xxxx|Stylet
+f|xxxx|Vibration demandée par un site
+f|xxxx|Retour haptique discret dans l'interface
+f|----|Zone du pouce : tout à portée d'une main
+
+# Blocage et vie privée
+o|pxp-|Publicités bloquées sans rien installer
+o|pxxx|Traqueurs bloqués
+o|xxxx|Sites dangereux connus bloqués
+e|-xxp|Bandeaux de cookies masqués
+e|--pp|Boutons de réseaux sociaux bloqués
+e|----|Demandes de notifications et lettres d'information masquées
+e|----|Bandeaux « ouvrir dans l'application » masqués
+e|-xxx|Niveaux de protection : légère, équilibrée, forte
+e|--xx|Protection réglée point par point
+e|--p-|Plus de quarante listes de blocage à cocher
+e|--p-|Listes de uBlock Origin
+e|--p-|Ajouter une liste par son adresse
+e|--p-|Règles personnelles
+e|--px|Masquer ou bloquer un élément par appui long
+f|---x|Masquer un élément en le touchant sur la page
+e|--xx|Protection coupée pour un site
+e|-xxx|Nombre d'éléments bloqués sur la page
+e|-xxx|Détail de ce qui a été bloqué, par site
+e|-pxx|Total des éléments bloqués
+f|--px|Rapport de la semaine
+o|--p-|Listes mises à jour chaque jour
+e|--x-|Mouchards retirés des adresses
+e|xxxx|Signal « ne pas vendre mes données » (GPC)
+e|xxxx|Référent réduit entre les sites
+f|--xx|Protection contre l'empreinte du navigateur
+f|--x-|Empreinte du navigateur brouillée à chaque site
+f|--xp|Adresse IP locale cachée dans les appels
+e|----|Appels WebRTC coupés au choix
+e|--p-|Scripts venus d'autres sites coupés au choix
+e|--p-|Cadres venus d'autres sites coupés au choix
+e|--p-|Polices distantes coupées au choix
+e|----|Connexions WebSocket coupées au choix
+e|--p-|Signaux d'audience coupés au choix
+e|xxpx|JavaScript coupé partout
+e|xx-x|JavaScript coupé pour un seul site
+f|----|WebAssembly coupé au choix
+f|----|WebGL coupé au choix
+f|--p-|Rebonds entre sites pisteurs défaits
+f|---x|Traqueurs cachés derrière le nom du site (CNAME)
+o|--p-|Aucune statistique envoyée par le navigateur
+o|--p-|Aucun compte demandé
+f|----|Journal des connexions, consultable sur le téléphone
+f|x-x-|Bouton d'urgence : tout effacer
+f|xxx-|Effacer en quittant
+f|----|Identité de site différente pour chaque onglet
+f|----|Position approximative inventée, au choix
+f|----|Autorisation qui expire après un délai choisi
+f|----|Alerte quand un site change de propriétaire
+f|---x|Adresse e-mail masquée
+
+# Cookies et données des sites
+o|pxxx|Cookies des sites intégrés séparés pour chaque site
+e|xxxx|Cookies des autres sites refusés au choix
+e|xx-x|Tous les cookies refusés au choix
+e|--x-|Cookies effacés à chaque démarrage
+e|xxxx|Effacer cookies et données maintenant
+e|xxxx|Effacer les données d'un seul site
+f|xxxx|Place occupée par chaque site
+f|p---|Liste des cookies d'un site
+f|xxx-|Sites qui gardent toujours leurs cookies
+f|xxxx|Effacer seulement le cache
+f|xxxx|Effacer sur une durée choisie
+f|xxxx|Effacer mots de passe et autorisations
+o|xxxx|Stockage local et de session
+o|xxxx|Base de données des sites (IndexedDB)
+e|xxxx|Cache des applications web
+e|pppx|Données chiffrées par Android au repos
+f|xxxx|Limite de place pour un site
+f|----|Copie des données d'un site dans un fichier
+
+# Sécurité de la connexion
+o|xxxx|HTTPS
+o|xxxx|Certificats vérifiés avec ceux d'Android
+o|xxxx|Certificat périmé refusé
+o|xxxx|Certificat d'un autre site refusé
+o|xxxx|Certificat signé par lui-même refusé
+o|xxxx|Autorité inconnue refusée
+o|xxxx|Chiffrement trop faible refusé
+f|x-xx|Certificat révoqué refusé
+e|xxxx|Certificat du site consultable
+e|xxxx|Autorité, dates et empreintes du certificat
+e|p---|Chaîne complète des certificats
+e|p-p-|Version du chiffrement et algorithmes
+f|x--x|Transparence des certificats vérifiée
+e|xxxx|HTTPS essayé d'abord
+e|x-xx|Pages non chiffrées refusées au choix
+e|xxxx|Sites mémorisés comme toujours chiffrés (HSTS)
+f|xxxx|Liste fournie de sites toujours chiffrés
+e|xxxx|Éléments non chiffrés refusés sur une page chiffrée
+e|xxxx|Mot de passe : avertissement sur une page non chiffrée
+f|--x-|Exception pour un certificat, après avertissement
+f|xxxx|Certificat personnel pour se connecter
+e|----|Autorités ajoutées par l'utilisateur ignorées
+o|xxxx|Chaque site dans son propre processus
+o|xxxx|Processus enfermés dans un bac à sable
+f|xxxx|Processus isolés au sens d'Android
+e|xxxx|Réseau dans un processus à part
+e|xxxx|Images décodées dans un processus à part
+o|xxxx|Règles de sécurité des sites respectées (CSP)
+o|xxxx|Types de fichiers trompeurs refusés (nosniff)
+o|xxxx|Cadres interdits respectés (X-Frame-Options)
+o|xxxx|Lecture entre sites empêchée (CORS, CORB)
+e|xxxx|Isolation renforcée demandée par un site (COOP, COEP)
+e|xxxx|Intégrité des scripts vérifiée (SRI)
+e|xxxx|Adresses internes d'Android interdites aux pages
+f|xxx-|Bilan de sécurité en un toucher
+f|xxx-|Alerte avant un site imitant un autre
+f|xxx-|Vérification des fichiers téléchargés
+e|xxxx|Écran « site dangereux » avec retour
+f|xxxx|Conseils pour signaler un site trompeur
+e|----|Code source public et construction vérifiable
+
+# Autorisations des sites
+o|xxxx|Caméra, demandée site par site
+e|xxxx|Micro, demandé site par site
+e|xxxx|Position, demandée site par site
+e|xxxx|Notifications, demandées site par site
+e|xxxx|Cette fois seulement
+e|xxxx|Toujours ou jamais
+e|xxxx|Autorisations d'un site dans sa fiche
+e|xxxx|Tout réinitialiser pour un site
+e|xxxx|Refuser à tous les sites sans question
+f|xxxx|Liste de tous les sites autorisés
+f|xxx-|Autorisations retirées des sites oubliés
+f|xxxx|Son autorisé ou non pour un site
+e|xxxx|Fenêtres surgissantes bloquées
+f|xxxx|Fenêtres surgissantes permises pour un site
+f|xxx-|Téléchargements automatiques par site
+f|xx--|Capteurs de mouvement
+e|xxxx|Presse-papiers lu après accord
+f|xx--|Bluetooth
+f|xx--|USB
+f|xx--|NFC
+f|xx--|Réalité virtuelle et augmentée
+f|xx--|Inactivité de la personne
+f|xx--|Éditeur de fichiers du téléphone
+f|xxx-|Contenu protégé, autorisé site par site
+e|x---|Réseau de la maison demandé avant d'être utilisé
+e|xxxx|Ouverture d'une autre application après accord
+f|xxx-|Lien ouvert directement dans son application, au choix
+f|xxxx|Stockage durable
+f|xxxx|Partage de l'écran
+f|xxxx|Choix de la caméra avant ou arrière
+f|----|Micro et caméra coupés d'un geste pour tout le navigateur
+
+# Mots de passe et formulaires
+f|xxxx|Mots de passe enregistrés
+f|xxxx|Mots de passe remplis
+f|xxxx|Mots de passe remplis par l'application choisie dans Android
+m|xxxx|Clés d'accès (passkeys)
+f|xxxx|Créer une clé d'accès sur un site
+m|xxxx|Clé de sécurité physique
+m|xxxx|Se connecter avec le téléphone d'à côté
+f|xxxx|Mot de passe fort proposé
+f|xxxx|Liste des mots de passe
+f|xxxx|Ouverture par empreinte ou visage
+f|xxxx|Recherche dans les mots de passe
+f|xxxx|Modifier et supprimer
+f|xxxx|Copier un mot de passe, effacé du presse-papiers ensuite
+f|xxx-|Alerte pour un mot de passe volé
+f|xxx-|Mots de passe faibles ou réutilisés repérés
+f|xxxx|Importer et exporter en CSV
+f|xxxx|Ne jamais enregistrer pour un site
+f|xxxx|Adresses enregistrées et remplies
+f|xxxx|Cartes bancaires, sans jamais garder le code
+f|---x|Code reçu par SMS proposé
+f|---x|Codes à usage unique (TOTP)
+f|-pp-|Note sur un compte
+e|xxxx|Connexion demandée par le serveur
+e|xxxx|Listes déroulantes des formulaires
+e|xxxx|Dates et heures
+e|xxxx|Couleurs
+e|xxxx|Envoi de fichiers
+e|xxxx|Envoi de photos par le sélecteur d'Android
+f|xxxx|Photo prise sur le moment
+f|xxxx|Erreurs de saisie montrées au bon endroit
+f|xxxx|Correcteur orthographique
+e|xxxx|Claviers de toutes les langues
+e|xxxx|Clavier adapté au champ : nombre, e-mail, téléphone
+f|xxxx|Touche Suivant ou Envoyer du clavier
+f|xx-x|Paiement par l'application bancaire
+
+# Vidéo et son
+o|xxxx|Vidéo dans la page
+o|xxxx|Son dans la page
+e|xxxx|Vidéo en plein écran
+f|xxxx|Rotation automatique en plein écran
+m|xxxx|Petite fenêtre par-dessus tout (PiP)
+f|xxxx|Petite fenêtre en quittant le navigateur
+f|--p-|Petite fenêtre gardée en changeant d'onglet
+f|xxxx|Lecture, pause et avance dans la petite fenêtre
+e|xxxx|Son qui continue écran éteint
+f|--p-|Vidéo qui continue en arrière-plan
+e|xxxx|Commandes dans la notification
+e|xxxx|Commandes sur l'écran verrouillé
+e|xxxx|Commandes du casque et de la montre
+e|xxxx|Titre, artiste et pochette
+e|xxxx|Lecture automatique du son empêchée
+f|xxxx|Lecture automatique réglée par site
+f|xxxx|Vitesse de lecture des vidéos
+f|xxxx|Sous-titres
+f|xxxx|Apparence des sous-titres
+f|----|Double toucher pour avancer de dix secondes
+f|----|Glisser pour la lumière et le volume
+f|----|Zoom pour remplir l'écran
+f|----|Boucle sur un passage
+f|----|Image de la vidéo enregistrée
+f|----|Arrêt du son après un délai
+f|----|Sautes de volume atténuées
+f|xxxx|Écran gardé allumé pendant une vidéo
+f|xxxx|Son baissé ou coupé lors d'un appel
+e|xxxx|Casque débranché : pause
+f|xxxx|Diffusion vers un téléviseur
+o|xxxx|Vidéo en flux adaptatif (MSE)
+f|xxxx|Directs HLS
+e|xxxx|Directs par les lecteurs des sites
+f|xxxx|Grande définition HDR
+f|xxxx|Vidéos décodées par la puce du téléphone
+o|xxxx|Web Audio
+f|xxxx|MIDI
+f|xxxx|Enregistrement du son ou de la vidéo par un site
+o|xxxx|Caméra dans une page
+e|xxxx|Micro dans une page
+e|xxxx|Visioconférence (WebRTC)
+f|xxxx|Flou de l'arrière-plan en appel
+f|xxxx|Appel qui continue en arrière-plan
+
+# Contenu protégé
+f|xxxx|Lecture du contenu protégé (EME)
+f|xxx-|Widevine, par le système Android
+f|---p|Netflix : aucun navigateur de téléphone Android n'est pris en charge officiellement
+f|xxxx|Spotify, Deezer et autres lecteurs web
+f|xxx-|Prime Video, Canal+, France.tv et autres
+f|xxx-|Accord demandé avant la première lecture protégée
+f|xxx-|Identifiant de lecture effaçable
+
+# Formats
+o|xxxx|H.264
+e|xxxx|H.265
+o|xxxx|VP8
+o|xxxx|VP9
+o|xxxp|AV1
+o|xxxx|AAC
+o|xxxx|MP3
+o|xxxx|Opus
+o|xxxp|Vorbis
+o|xxxx|FLAC
+o|xxxx|WAV
+f|xx--|AC-3 et E-AC-3
+o|xxxx|MP4
+o|xxxx|WebM
+e|xxp-|Matroska
+o|xxxx|JPEG
+e|xxxx|PNG et PNG animé
+e|xxxx|GIF
+o|xxxx|WebP
+o|xxxx|AVIF
+m|p--x|JPEG XL
+o|xxxx|SVG
+e|xxxx|ICO et BMP
+f|---x|HEIC
+e|---p|TIFF
+e|xxxx|Polices WOFF et WOFF2
+e|xxxx|Polices variables
+o|xxxx|Emojis en couleur
+e|xxxx|Écritures arabe, hébraïque, chinoise, japonaise, indiennes
+e|xxxx|MathML
+f|xxxx|PDF
+e|xxxx|XML et XSLT
+e|xxxx|JSON affiché lisiblement
+e|xxxx|Texte brut
+f|--p-|Markdown affiché mis en forme
+f|----|EPUB
+
+# Réseau et protocoles
+o|xxxx|HTTP/1.1
+e|xxxx|HTTP/2
+f|xxxx|HTTP/3 (QUIC)
+e|xxxx|TLS 1.3
+e|xxxx|TLS 1.2
+f|xxxx|Nom du site chiffré (ECH)
+f|xxxp|Échange de clés résistant aux ordinateurs quantiques
+e|xxxx|IPv4 et IPv6
+e|xxxp|DNS chiffré (DoH)
+f|----|DNS chiffré par TLS (DoT)
+e|xxx-|Choix du service DNS
+f|xxx-|Service DNS personnel par son adresse
+f|--p-|Exceptions au DNS chiffré
+f|----|Vérification DNSSEC
+o|xxxx|WebSocket
+e|xxx-|WebTransport
+e|xxxx|WebRTC : audio, vidéo et données
+e|xxxx|Événements envoyés par le serveur
+e|xxxx|Compression gzip, Brotli et Zstandard
+e|xxxx|Cache des fichiers
+f|xxxx|Taille du cache au choix
+e|xxxx|Mandataire (proxy) du téléphone
+f|--p-|Mandataire propre au navigateur
+f|--p-|SOCKS5
+f|----|Tor par l'application Orbot
+f|-xx-|VPN intégré — demande un service payant à tenir, non prévu
+e|xxxx|VPN du téléphone respecté
+f|xxxx|Préconnexion aux sites probables
+f|xxxx|Préchargement des pages probables, au choix
+f|x---|Mode économie de données
+e|xxxx|data:, blob: et about:
+e|xxxx|tel:, mailto: et sms:
+e|xxxx|geo: et market:
+e|xxxx|intent: nettoyé de ce qui est dangereux
+f|xxx-|Sites qui s'inscrivent pour un protocole (web+…)
+f|----|magnet: confié à l'application choisie
+e|xxx-|Adresses file: et content: ouvertes seulement à la demande
+f|----|Gemini
+f|xxxx|Adresses .local du réseau de la maison
+e|x---|Autorisation du réseau local (Android 17)
+e|xxxx|Identification par nom et mot de passe
+f|xxp-|Kerberos et NTLM
+f|xxxx|Signalement d'une perte de connexion
+f|xxx-|Connexion aux Wi-Fi d'hôtel
+
+# Technologies du Web
+o|xxxx|HTML moderne
+o|xxxx|CSS moderne : grilles, conteneurs, imbrication
+o|xxxx|CSS : animations et transitions
+e|xxxx|CSS : transitions entre vues
+e|xx-p|CSS : positionnement par ancre
+o|xxxx|JavaScript moderne
+o|xxxx|Modules JavaScript
+o|xxxx|WebAssembly
+e|xxxx|WebAssembly : calculs groupés (SIMD)
+e|xxxx|WebAssembly : plusieurs fils
+f|xxxx|JavaScript compilé à la volée pour aller plus vite
+e|xxxx|WebGL
+e|xxxx|WebGL 2
+f|xxpx|WebGPU
+o|xxxx|Canvas 2D
+e|xxxx|Canvas hors écran
+o|xxxx|Web Components
+o|xxxx|Fetch et flux
+o|xxxx|Web Workers
+e|xxxx|Workers partagés
+o|xxxx|Service Workers
+f|xx-x|Notifications envoyées par un site fermé (Push)
+e|xxxx|Notifications d'un site ouvert
+f|xx--|Synchronisation en arrière-plan
+o|xxxx|IndexedDB
+o|xxxx|Chiffrement (Web Crypto)
+e|xxxx|Presse-papiers moderne
+e|xxxx|Plein écran
+e|xxxx|Événements tactiles
+e|xxxx|Événements de pointeur
+e|xxxx|Glisser-déposer
+o|xxxx|Popover et dialogues
+e|xxxx|Détection des éléments visibles
+o|xxxx|Web Animations
+m|xxxx|Manettes de jeu
+f|xxxx|Orientation et mouvement
+f|xx--|Vibration
+f|xx--|Batterie
+f|xx--|Type de réseau
+e|xxxx|Position
+f|xx--|Reconnaissance vocale
+f|xxxx|Synthèse vocale pour les sites
+e|xxxx|Écran gardé allumé
+f|xx-x|Badge sur l'icône
+f|xx--|Lecture de codes-barres
+f|xx--|Choix de fichiers et de dossiers
+e|xxxx|Fichiers privés rapides (OPFS)
+e|xxxx|Fragments de texte dans les liens
+e|xxxx|Images chargées au bon moment
+e|xxxx|Images adaptées à l'écran
+e|xxxx|Mode quirks pour les vieux sites
+e|xxxx|Identification annoncée qui n'exclut pas des sites
+e|xxxx|Trusted Types
+f|xxxx|Codecs directs (WebCodecs)
+o|xxxx|Localisation des dates et nombres
+e|xxxx|Textes de droite à gauche
+e|xxxx|Mathématiques
+f|xx--|WebXR
+f|xxxx|Requêtes de paiement
+e|xxxx|Identité fédérée par les boutons de connexion
+
+# Applications web
+f|xxxx|Installer un site comme une application
+f|xxxx|Icône à l'écran d'accueil
+f|xxxx|Ouverture sans barre d'adresse
+f|xxxx|Nom et couleurs de l'application web
+f|xxxx|Icône adaptée au style du téléphone
+f|xx--|Raccourcis de l'application web
+f|xxxx|Écran de démarrage de l'application web
+f|xxxx|Fonctionnement sans connexion
+f|xx-x|Notifications de l'application web
+f|xxxx|Application web dans la liste des applications récentes
+f|xx--|Liens du site ouverts dans l'application web
+f|xx--|Partage vers l'application web
+f|xx--|Fichiers ouverts par l'application web
+f|xxxx|Compte séparé pour une application web
+f|xxxx|Désinstaller depuis Android
+f|----|N'importe quel site transformé en application, même sans prévoir
+f|xxxx|Retour au navigateur depuis l'application web
+
+# Extensions
+m|-xx-|Extensions aux normes du Web (WebExtensions)
+m|-xx-|uBlock Origin
+m|-xx-|Installer une extension depuis un fichier
+f|-xx-|Installer depuis le catalogue de Mozilla
+m|-xx-|Signature des extensions vérifiée
+m|-xx-|Autorisations d'une extension montrées avant l'installation
+f|-xxx|Activer, couper et supprimer une extension
+m|-xx-|Fenêtre d'une extension
+m|-xxx|Réglages d'une extension
+f|-xx-|Extensions mises à jour
+f|--xx|Extension autorisée site par site
+f|--xx|Extension en navigation privée au choix
+m|-xx-|Scripts ajoutés aux pages
+m|--x-|Blocage de requêtes par une extension
+f|----|Scripts personnels sans extension
+f|----|Feuilles de style personnelles par site
+f|----|Extensions conseillées, avec ce que chacune lit
+f|-xx-|Pastille d'une extension
+
+# Widgets
+e|xxxx|Widget de recherche
+e|xxxx|Widget des favoris
+e|xxx-|Widget de raccourcis
+f|xxxx|Widget de recherche avec micro et code QR
+f|xx--|Widget de recherche transparent
+f|----|Widget de recherche dans un seul site
+f|----|Widget avec choix du moteur
+f|xxxx|Widget onglet privé
+f|----|Widget à un seul bouton, action au choix
+f|----|Widget d'un seul site, en grand
+f|----|Widget d'un dossier de favoris
+f|----|Widget des sites les plus visités
+f|----|Widget des onglets ouverts
+f|----|Widget du dernier onglet, avec son image
+f|---x|Widget de la liste de lecture
+f|----|Widget « article du moment »
+f|----|Widget de l'historique récent
+f|----|Widget des téléchargements en cours
+f|----|Widget de la lecture en cours
+f|---p|Widget des éléments bloqués
+f|----|Widget de l'état de la protection, avec interrupteur
+f|----|Widget page à écouter
+f|----|Widget d'un flux RSS
+f|----|Widget note rapide
+f|----|Widget horloge et recherche
+f|----|Widget date et favoris
+f|----|Widget citation du jour tirée des lectures
+f|----|Widget applications web installées
+f|----|Widget mots de passe, ouvert par empreinte
+f|----|Widget code QR de la dernière page
+f|xx--|Widget jeu sans connexion
+f|----|Widget tout-en-un à composer
+e|----|Widgets qui suivent les couleurs du téléphone
+f|----|Apparence propre à chaque widget
+f|----|Taille libre, contenu qui s'adapte
+f|----|Galerie de widgets dans l'application, avec aperçu
+f|---x|Widgets de l'écran verrouillé (Android 16 et plus)
+f|xxxx|Widget épinglé depuis l'application
+
+# Intégration à Android
+e|xxxx|Navigateur par défaut
+e|xxxx|Ouverture des liens des autres applications
+f|xxx-|Onglet léger dans les autres applications (Custom Tabs)
+f|xxx-|Onglet léger aux couleurs de l'application qui l'ouvre
+f|xx--|Onglet léger en panneau à mi-hauteur
+f|xxxx|Petite fenêtre du navigateur par-dessus une autre
+e|xxxx|Raccourcis sur l'icône de l'application
+f|xxxx|Tuile dans les réglages rapides : nouvel onglet
+f|----|Tuile dans les réglages rapides : onglet privé
+f|xxx-|Tuile dans les réglages rapides : code QR
+e|---x|Icône qui suit le style du téléphone
+e|xxxx|Écran de démarrage
+e|xxxx|Recherche sur un texte sélectionné ailleurs
+e|xxxx|Document HTML ouvert depuis le gestionnaire de fichiers
+f|xxxx|PDF ouvert depuis le gestionnaire de fichiers
+e|xxxx|Écran partagé avec une autre application
+f|xxxx|Plusieurs fenêtres du navigateur
+f|xxxx|Glisser un lien vers une autre application
+e|xxxx|Langue de l'application au choix dans Android
+e|xxxx|Geste Retour d'Android
+f|xxxx|Retour prédictif animé
+f|----|Commandes vocales de l'assistant
+f|xx--|Actions proposées par Android sur le contenu
+f|xxxx|Sauvegarde vers un nouveau téléphone, sans les secrets
+f|xxxx|Mode professionnel séparé
+f|xxx-|Réglages imposés par une entreprise
+e|xxxx|Android 12 au minimum
+e|xxxx|Puces ARM 64 bits
+e|xxx-|Puces x86 64 bits
+f|----|Progression en direct dans la barre d'état (Android 16 et plus)
+f|xxxx|Ouverture du navigateur depuis l'écran verrouillé avec l'assistant
+
+# Notifications
+e|xxxx|Notifications des sites
+e|xxxx|Nom du site sur chaque notification
+e|xxxx|Ouvrir la page en touchant la notification
+f|xxxx|Images et boutons dans une notification de site
+e|xxxx|Canaux séparés : téléchargements, lecture, sites
+f|xxx-|Un canal par site
+f|xxx-|Site bavard mis en silence
+f|----|Notifications de sites regroupées à heure fixe
+e|xxxx|Notification des téléchargements
+e|xxxx|Notification de lecture
+e|--x-|Rappel des onglets privés ouverts
+f|----|Alerte quand une page change
+
+# Accessibilité
+e|xxxx|Lecteur d'écran TalkBack dans les pages
+e|xxxx|Lecteur d'écran dans l'interface
+e|xxxx|Titres, liens et boutons annoncés
+f|xxxx|Navigation par titres et repères
+f|xxxx|Navigation au clavier et aux contacteurs
+e|xxxx|Grande taille de texte dans l'interface
+e|xxxx|Contraste renforcé du téléphone respecté
+e|xxxx|Animations réduites si le téléphone le demande
+f|xxxx|Couleurs forcées pour mieux lire
+e|---x|Zones à toucher d'au moins 48 points
+e|----|Boutons très grands au choix
+f|xxxx|Sous-titres automatiques du téléphone
+f|----|Police pensée pour la dyslexie
+f|----|Règle de lecture
+f|----|Filtres de couleurs pour daltoniens
+f|----|Mode simplifié pour débutants
+f|xxxx|Description d'une image par appui long
+e|xxxx|Actions sans geste pour qui ne peut pas balayer
+f|xxxx|Afficheur braille
+f|xxxx|Commande vocale Android
+
+# Apparence et personnalisation
+e|xxxx|Thème clair, sombre ou du téléphone
+f|xx--|Thème sombre selon l'heure ou la batterie
+e|xxx-|Couleurs tirées du fond d'écran
+e|-xx-|Couleur d'accent au choix
+e|----|N'importe quelle couleur, par curseur
+e|----|Intensité de la palette au choix
+e|----|Noir pur pour les écrans OLED
+e|----|Arrondi des coins au choix
+e|----|Style complet appliqué d'un toucher
+e|----|Huit styles fournis
+e|----|Aperçu en direct du navigateur
+e|----|Style partagé par un code
+e|----|Police de l'interface au choix
+f|----|Tailles et épaisseur du texte de l'interface
+f|---x|Transparence et flou au choix
+f|----|Style d'icônes au choix
+f|----|Animations : vives, calmes ou coupées
+f|----|Retour haptique réglable
+f|----|Sons d'interface, coupés au départ
+f|-x-x|Icône de l'application au choix
+f|----|Style différent en clair et en sombre
+f|----|Style différent pour chaque compte
+f|----|Images de fond propres à chaque style
+f|----|Galerie de styles faits par d'autres
+e|xxxx|Mode à une main
+e|---x|Toute la fenêtre utilisée, bord à bord
+f|---x|Barre teintée de la couleur du site
+f|----|Éléments de l'interface à masquer un par un
+
+# Réglages
+e|xxxx|Réglages rangés par thème
+f|xxxx|Recherche dans les réglages
+f|----|Réglages enregistrés dans un fichier, puis retrouvés
+f|xxxx|Tout remettre comme au départ
+e|xxxx|Version du navigateur et du moteur
+f|xxxx|Licences des bibliothèques utilisées
+e|xxxx|Didacticiel à la première ouverture
+e|----|Didacticiel à revoir quand on veut
+e|xxxx|Didacticiel avec choix du moteur, du style et de la protection
+f|xxxx|Autorisations du téléphone expliquées une par une
+e|xxxx|Français et anglais
+f|xxxx|Autres langues
+f|xxxx|Aide consultable sans connexion
+f|xxxx|Réglages par site réunis au même endroit
+f|xx--|Fonctions à l'essai à activer
+f|--p-|Réglages avancés du moteur
+
+# Synchronisation et transfert
+f|xxxx|Favoris, onglets et mots de passe sur plusieurs appareils
+f|--xx|Données chiffrées de bout en bout
+f|----|Synchronisation sans compte, d'appareil à appareil
+f|----|Synchronisation par son propre dossier ou serveur
+f|xxxx|Onglets des autres appareils
+f|xxxx|Envoyer un onglet à un autre appareil
+f|xxxx|Importer les favoris d'un autre navigateur
+f|xxxx|Importer les mots de passe d'un autre navigateur
+f|xxxx|Tout exporter
+f|----|Copie de sauvegarde chiffrée
+
+# Mises à jour
+f|xxxx|Recherche d'une nouvelle version dans l'application
+f|----|Téléchargement et installation depuis l'application
+f|----|Empreinte et signature vérifiées avant l'installation
+f|xxxx|Nouveautés de chaque version
+f|xxxx|Choix entre bêta et version finie
+f|----|Retour à une version d'avant
+f|xxxx|Mise à jour en Wi-Fi seulement
+e|----|Versions publiées au grand jour sur GitHub
+e|----|APK construit par GitHub Actions, sans ordinateur privé
+e|xxxx|APK signé, toujours avec la même clé
+e|----|APK universel et APK léger
+
+# Vitesse, batterie et mémoire
+f|xxxx|Dessin des pages par la carte graphique
+f|xxxx|Vidéos décodées par la puce
+f|xxxx|Démarrage en moins d'une seconde
+e|xxxx|Onglets cachés mis au ralenti
+f|xxxx|Onglets cachés mis en sommeil
+f|xxxx|Page précédente rouverte instantanément
+f|xx--|Mode économie d'énergie
+f|xx--|Mode économie de mémoire
+f|xxxx|Mise en page sur plusieurs cœurs
+f|----|Consommation de chaque onglet
+f|----|Mesure de la vitesse intégrée
+f|----|Poids de chaque page et données économisées
+f|xxxx|APK plus petit
+e|xxxx|Fréquence d'affichage suivie par les pages
+
+# Outils pour développeurs
+e|xxxx|Code source
+m|pppp|Inspecteur d'éléments
+m|pppp|Console
+m|pppp|Requêtes réseau
+f|pppp|Débogage depuis un ordinateur
+f|----|Inspecteur utilisable sur le téléphone même
+f|pppp|Cookies et stockage modifiables
+f|----|Identification du navigateur au choix
+f|----|Taille d'écran simulée
+f|----|Mesure de performance d'une page
+f|----|En-têtes de la réponse
+f|----|Scripts lancés depuis la barre
+f|xxxx|Favoris contenant un script (bookmarklets)
+
+# Comptes et profils
+f|----|Deux comptes d'un même site ouverts côte à côte
+f|--p-|Identité différente pour un onglet
+f|xxpx|Profils séparés : favoris, historique, connexions
+f|----|Couleur de chaque identité
+f|---x|Profil par moment : travail, maison
+f|----|Profil enfant, sites choisis par les parents
+f|----|Profil invité effacé à la fin
+f|----|Profil fermé par empreinte
+
+# Tablettes, pliables et grands écrans
+e|xxxx|Interface qui s'adapte à la largeur
+f|xxxx|Bande d'onglets
+f|-x--|Onglets sur le côté
+f|xxxx|Panneau des favoris à côté de la page
+f|xxxx|Pliable ouvert en deux volets
+f|xxxx|Mode ordinateur d'Android avec clavier et souris
+f|xxxx|Fenêtres redimensionnables
+f|xxxx|Mode paysage soigné
+
+# Idées propres à ce navigateur
+f|----|Onglet à plus tard : il revient à l'heure choisie
+f|----|Bouton panique : tout disparaît d'un geste
+f|----|Carte d'identité d'un site : pays, âge, traqueurs, certificat
+f|----|Résumé d'une page fait sur le téléphone
+f|----|Comparaison de deux versions d'une page
+f|----|Suivi d'un prix ou d'un texte sur une page
+f|----|Mémoire de ce qui a été tapé, retrouvée après un plantage
+f|----|Extrait de page gardé avec sa source
+f|----|Journal de navigation relu comme un carnet
+f|----|Ambiance sonore pour lire
+f|----|Minuteur par site pour ne pas y rester
+f|----|Pages lentes signalées, avec la cause
+f|----|Lien vérifié avant d'être ouvert
+f|----|Presse-papiers à plusieurs cases
+f|----|Traduction côte à côte avec l'original
+f|----|Navigation à deux, sur deux téléphones proches
+f|----|Mode avion : tout ce qui a été gardé, au même endroit

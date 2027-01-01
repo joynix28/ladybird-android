@@ -21,6 +21,10 @@ Tout est sur la branche `android` : le code, ce guide et l'état du projet. Rien
 - Les textes français sont à la voix passive, sans s'adresser à l'utilisateur : « cette action n'a pas pu être faite » et
   non « vous ne pouvez pas faire ça ». `StringsTest` le vérifie.
 - Tout est construit et vérifié par GitHub Actions.
+- Ne rien perdre en quittant Chrome, Edge, Firefox ou Safari : chaque fonction est refaite à notre façon, jamais copiée. La liste
+  est [Features.md](Documentation/Android/Features.md).
+- L'ordre de travail : construire, produire l'APK par GitHub Actions, **puis** faire les essais. Une bêta lui est envoyée à chaque
+  lot, avec ce qui marche et ce qui manque.
 - Il ne connaît pas bien le développement : les réponses lui sont faites en français, simplement, sans jargon.
 
 ## Où travailler

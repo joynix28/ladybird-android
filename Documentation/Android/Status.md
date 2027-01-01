@@ -3,7 +3,7 @@
 À lire juste après [AGENTS.md](../../AGENTS.md). Ce fichier est mis à jour dans le même envoi que chaque changement, pour qu'une
 autre personne ou une autre IA puisse reprendre à tout moment.
 
-**Dernière mise à jour : 1er janvier 2027, 23 h 25 (heure de Paris).**
+**Dernière mise à jour : 2 janvier 2027, 0 h 15 (heure de Paris).**
 
 ## En ce moment
 
@@ -14,13 +14,18 @@ autre personne ou une autre IA puisse reprendre à tout moment.
 |---|---|
 | Le défilement fait bizarre | cause trouvée : la page allait trois fois plus vite que le doigt, et s'arrêtait trop tôt. Corrigé dans `PageGestures.kt` et `scroll_fling.rs`, à voir dans la bêta 12 |
 | Le mode ordinateur ne fait rien | corrigé : il est propre à chaque onglet et donne à la page la largeur d'un écran d'ordinateur (`Viewport.forDesktopSite`) |
-| L'apparence est trop basique, peu de choix | studio écrit (`ui/Studio*.kt`, `settings/Look.kt`) : 8 styles, couleurs, barre, onglets, accueil, menu |
-| Choisir ce qui est bloqué : pubs, cookies, vie privée, protocoles | en cours : centre de protection |
-| Le moteur de recherche n'est pas dans le didacticiel | en cours : nouveau didacticiel |
+| L'apparence est trop basique, peu de choix | refaite : police Inter, barre flottante translucide, icônes fines, onglets en cartes, accueil bord à bord, menu en tuiles de couleur ; studio (`ui/Studio*.kt`, `settings/Look.kt`) pour tout changer |
+| Choisir ce qui est bloqué : pubs, cookies, vie privée, protocoles | écrit : centre de protection (`ui/ProtectionScreen.kt`, `settings/Protection.kt`, `settings/FilterLists.kt`) |
+| Le moteur de recherche n'est pas dans le didacticiel | écrit : nouveau didacticiel (`ui/WelcomeScreen.kt`), 26 moteurs et un à soi (`settings/SearchEngine.kt`) |
+| Voir la sécurité et le certificat d'un site | écrit : cadenas, puis « Certificat » (`ui/CertificateScreen.kt`, `pages/SiteCertificate.kt`) |
 | Aucun DRM | à faire, après le décodage des vidéos par `MediaCodec` |
 | WebGL absent | ANGLE est construit pour Android depuis cet envoi, à voir dans la bêta 12 |
 | Image dans l'image, son et vidéo en arrière-plan, directs | à faire juste après la bêta 12 |
 
+- Il veut aussi **tout ce que Chrome, Edge, Firefox et Safari savent faire, refait à notre façon**. La liste est dans
+  [Features.md](Features.md) : 1009 fonctions et l'état de chacune. Elle est à tenir à jour à chaque bêta
+  (`Features/features.txt`, puis `python3 Documentation/Android/Features/write-features.py`).
+- Sa façon de faire : d'abord construire, puis l'APK par GitHub Actions, **et les essais seulement une fois l'APK produit**.
 - Les APK sont signés avec la clé du propriétaire (secret `ANDROID_SIGNING_KEY`, voir [Releasing.md](Releasing.md)).
 - Les bêtas vont en **pré-version** GitHub (`beta-12`, `beta-13`…), les versions finies en version normale (`android-v…`). L'APK
   lui est aussi envoyé directement : les artefacts de GitHub Actions se téléchargent trop lentement chez lui.
@@ -69,12 +74,13 @@ autre personne ou une autre IA puisse reprendre à tout moment.
 
 ## La suite, dans l'ordre
 
-1. **Bêta 12** : défilement, mode ordinateur, bac à sable, WebGL, studio, centre de protection (catégories, listes à cocher, listes
-   et règles à soi, réglages par site, élément à masquer du doigt), protocoles au choix, didacticiel avec le choix du moteur de
-   recherche. L'envoyer au propriétaire en APK, avec le lien prérempli de la pré-version, et lui dire ce qui manque encore.
-2. Image dans l'image, son et vidéo en arrière-plan, directs, micro. Le moteur sait déjà demander une petite fenêtre (`pip_open`).
-3. Au moins 30 widgets, environ 25 moteurs de recherche avec logo et détails, applications web installables, mises à jour du
-   navigateur depuis l'application.
+1. **Bêta 12** : nouvelle apparence, défilement, mode ordinateur, bac à sable, WebGL, studio, centre de protection, didacticiel,
+   moteurs de recherche, certificat. L'envoyer au propriétaire en APK, avec le lien prérempli de la pré-version, et lui dire ce
+   qui manque encore.
+2. Mises à jour du navigateur depuis l'application, dossiers de favoris et sites épinglés à l'accueil, applications web
+   installables, mots de passe et clés d'accès, image dans l'image, son et vidéo en arrière-plan, directs. Le moteur sait déjà
+   demander une petite fenêtre (`pip_open`).
+3. Au moins 30 widgets. Élément à masquer du doigt. Barre qui se réduit en défilant.
 4. uBlock Origin lui-même : le moteur accepte de vraies extensions (`install_extension_from_file`), l'application doit encore
    montrer leurs questions et leurs fenêtres.
 5. Décoder les vidéos avec `MediaCodec`, puis DRM (Widevine par `MediaDrm`), qui en dépend.
@@ -88,6 +94,7 @@ autre personne ou une autre IA puisse reprendre à tout moment.
 
 | Date | Changement |
 |---|---|
+| 2 janvier 2027, 0 h 15 | Nouvelle apparence, centre de protection, didacticiel, 26 moteurs de recherche, certificat du site, liste des 1009 fonctions |
 | 1er janvier 2027, 23 h 25 | Retours de la bêta 11 : défilement, mode ordinateur, studio, WebGL, bac à sable activé, essais de sécurité |
 | 1er janvier 2027, 21 h 15 | Noms des sites trouvés hors du bac à sable, H.264 et AAC, derniers fichiers venus de WebKit réécrits |
 | 1er janvier 2027, 21 h 10 | Listes du bloqueur, pages accessibles remises à jour, signature avec la clé du propriétaire |

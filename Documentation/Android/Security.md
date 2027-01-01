@@ -10,6 +10,10 @@ Un navigateur exécute du code écrit par des inconnus. Ce document dit ce qui p
 | Chaque site est affiché par un processus à part ; le réseau, les images et le dessin ont les leurs | moteur, `Services/Hub` |
 | Ces processus sont dans un bac à sable : ils ne voient pas les fichiers du navigateur et n'ont droit qu'à peu d'appels au système | `Libraries/LibSandbox` |
 | Les pubs, les traqueurs et les sites connus pour être dangereux sont bloqués par le moteur | `settings/FilterLists.kt`, moteur |
+| Le centre de protection coupe au choix le JavaScript, les pages non chiffrées, WebRTC, WebSocket, ce qui vient d'autres sites et les cookies, pour tous les sites ou pour un seul | `settings/Protection.kt`, `settings/FilterLists.kt` |
+| Les cookies des autres sites sont gardés à part pour chaque site visité, ou refusés | `Libraries/LibWebView/CookieJar.cpp` |
+| Les listes ajoutées par l'utilisateur ne peuvent venir que d'une adresse `https`, et le nom d'un site ne peut pas écrire une règle | `settings/Protection.kt`, `ProtectionTest` |
+| Le certificat du site est consultable, avec sa chaîne, ses dates et ses empreintes. Il est relu par une connexion à part, vérifiée par Android | `pages/SiteCertificate.kt` |
 | Les certificats du système sont vérifiés, ceux ajoutés par l'utilisateur sont ignorés | `EngineFiles.kt` |
 | HTTPS est essayé d'abord, et une connexion non sécurisée est signalée devant l'adresse | `AddressInput.kt`, `BrowserScreen.kt` |
 | L'adresse affichée est celle du site seul, en ASCII, pour qu'aucune lettre ne passe pour une autre | `PageAddress.kt` |
