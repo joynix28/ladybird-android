@@ -1,0 +1,35 @@
+# Adds the latest APKs to a release that someone publishes on GitHub. Documentation/Android/Releasing.md describes how.
+name: Android release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  apk:
+    name: Add the APKs
+    if: startsWith(github.event.release.tag_name, 'beta-') || startsWith(github.event.release.tag_name, 'android-v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Take the APKs, and add them
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # NB: Runs of other branches have APKs as well, which nobody is to install.
+          run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=apk&per_page=100" --jq \
+            '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "android")] | max_by(.created_at) | .workflow_run.id // empty')
+          if [[ -z "${run}" ]]; then
+            echo "::error::There is no APK of the branch android to publish."
+            exit 1
+          fi
+          echo "APKs of https://github.com/${GITHUB_REPOSITORY}/actions/runs/${run}" >> "$GITHUB_STEP_SUMMARY"
+          gh run download "${run}" --name apk --dir apk
+          (cd apk && sha256sum --check SHA256SUMS)
+          gh release upload "${TAG}" apk/* --clobber
