@@ -14,6 +14,7 @@ use ak::fly_string_raw;
 use libcompositing_rust::css_pixels::{CssPixelPoint, FfiCssPixelPoint};
 use libcompositing_rust::node_slot_id::NodeSlotId;
 use libjs_rust::api::{EmbedderCell, Gc, MarkedVec, Vm};
+use libweb_rust::dom::bindings as dom_bindings;
 use libweb_rust::dom::cssom_view::{ContentNavigablePointer, PositionInEventTarget, with_mouse_event_geometry};
 use libweb_rust::html::key_input::EventResult;
 use libweb_rust::html::pointer_input;
@@ -1025,6 +1026,7 @@ impl Pointers {
         }
 
         let mut is_kept_by_page = false;
+        let mut is_left_to_ui = false;
         if is_touch {
             let touch_event_type = if is_canceled {
                 fly_string_raw!("touchcancel")
@@ -1058,6 +1060,15 @@ impl Pointers {
                 } else {
                     !behaviors.allow_pan(pointer.touch_start.get(), input.position)
                 };
+            // NB: Without anything on the page that has a say in it, the UI process need not wait for the page again.
+            is_left_to_ui = is_press
+                && !is_kept_by_page
+                && behaviors == TouchBehaviors::ALL
+                && !dom_bindings::event_path_of_type_has_non_passive_listener(
+                    cx,
+                    fly_string_raw!("touchmove"),
+                    target.cell(),
+                );
         }
 
         if pointer.is_primary.get() && !is_canceled {
@@ -1097,6 +1108,8 @@ impl Pointers {
         }
         if is_kept_by_page {
             EventResult::Cancelled
+        } else if is_left_to_ui {
+            EventResult::Accepted
         } else {
             EventResult::Handled
         }

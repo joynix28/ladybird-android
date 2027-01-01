@@ -461,6 +461,17 @@ pub fn event_path_has_non_passive_listener(cx: impl OnMainThread, event: &EventC
     super::dispatch::event_path_has_non_passive_listener(&mut main_thread, event, target.into())
 }
 
+/// Whether a target on the path that an event of a type would take from the node `target` has a listener of that type that
+/// is not passive. The type is the interned string whose raw word is `type_raw`.
+pub fn event_path_of_type_has_non_passive_listener(cx: impl OnMainThread, type_raw: usize, target: &NodeCell) -> bool {
+    let (mut main_thread, target) = main_thread_and_node(cx, target);
+    let mut has_listener = false;
+    super::dispatch::event_path_of_type(&mut main_thread, type_raw, target.into(), |target| {
+        has_listener |= super::event_listeners::has_non_passive_listener(&target, type_raw);
+    });
+    has_listener
+}
+
 /// https://dom.spec.whatwg.org/#concept-event-dispatch
 pub fn dispatch_untrusted_event(cx: impl OnMainThread, event: &EventCell, target: &EventTargetCell) -> bool {
     let mut main_thread = may_run_script(cx);
