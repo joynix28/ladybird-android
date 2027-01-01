@@ -737,6 +737,11 @@ fn event_name_of_event_handler_content_attribute(
         fly_string_raw!("onsuspend") => fly_string_raw!("suspend"),
         fly_string_raw!("ontimeupdate") => fly_string_raw!("timeupdate"),
         fly_string_raw!("ontoggle") => fly_string_raw!("toggle"),
+        // INTEROP: Blink has these, and their IDL attributes, only where there is a touch screen.
+        fly_string_raw!("ontouchcancel") if cfg!(target_os = "android") => fly_string_raw!("touchcancel"),
+        fly_string_raw!("ontouchend") if cfg!(target_os = "android") => fly_string_raw!("touchend"),
+        fly_string_raw!("ontouchmove") if cfg!(target_os = "android") => fly_string_raw!("touchmove"),
+        fly_string_raw!("ontouchstart") if cfg!(target_os = "android") => fly_string_raw!("touchstart"),
         fly_string_raw!("ontransitioncancel") => fly_string_raw!("transitioncancel"),
         fly_string_raw!("ontransitionend") => fly_string_raw!("transitionend"),
         fly_string_raw!("ontransitionrun") => fly_string_raw!("transitionrun"),
