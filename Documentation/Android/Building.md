@@ -69,6 +69,21 @@ de chaque étape et signale les arrêts brutaux. Il **efface les données** du n
 
 Un passage au vert ne dit pas que la page est belle : regarder les images.
 
+## Mesurer la vitesse
+
+Le workflow **Android measure** se lance à la main (*Actions → Android measure → Run workflow*) avec le numéro d’un passage du workflow
+**Android**. Il ouvre cinq sites dans un téléphone virtuel et garde, pour chacun :
+
+| Fichier | Contenu |
+|---|---|
+| `busy-<site>.txt` | ce que chaque programme du navigateur prend au processeur, demi-seconde par demi-seconde |
+| `profile-<site>-1.txt`, `-2.txt` | où passe le temps, par programme puis par fonction |
+| `frames-<site>.txt` | le rythme des images de l’application pendant le défilement |
+| `popup-<extension>-….png` | ce qu’ouvre le bouton de chaque extension |
+| `logcat.txt` | le journal, avec les erreurs des scripts |
+
+Le nom des fonctions vient de l’artefact `engine-symbols-x86_64`, que garde chaque construction du moteur.
+
 ## Vérifier du C++ sans tout construire
 
 `engine-logs-<abi>` contient `headers.tar.zst` : les en-têtes générés et `compile_commands.json`. Avec eux et un NDK,

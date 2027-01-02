@@ -3,43 +3,51 @@
 À lire juste après [AGENTS.md](../../AGENTS.md). Ce fichier change dans le même envoi que le code, pour qu’une autre personne ou une
 autre IA puisse reprendre à tout moment. Ce qui vient ensuite est dans la [feuille de route](Roadmap.md).
 
-**Dernière mise à jour : 2 janvier 2027, 18 h 40 (heure de Paris).**
+**Dernière mise à jour : 2 janvier 2027, 18 h 55 (heure de Paris).**
 
 ## En ce moment
 
-La **bêta 15** est écrite. Il reste à la construire, à lire les essais du téléphone virtuel, à corriger ce qu’ils montrent, puis à
-l’envoyer au propriétaire. Aucune bêta 15 n’a encore tourné sur un vrai téléphone.
+La **bêta 15** est chez le propriétaire depuis 18 h 34 (construite à partir de `38b6ec487`). La **bêta 16** se construit.
+
+Ce qu’il a dit de la bêta 15 sur son Xiaomi 15, et où ça en est :
+
+| Son retour | Où ça en est |
+|---|---|
+| Pages très lentes à charger et à faire défiler | avec *Réglages → En essai → Défilement plus fluide*, la puce graphique dessine enfin sur son téléphone, mais la lenteur reste. Le workflow **Android measure** cherche où passe le temps |
+| Aucune extension ne marche, uBlock Origin Lite ne s’ouvre pas | reproduit : la page d’accueil de Ghostery reste blanche dans le téléphone virtuel aussi. Cause cherchée avec le même workflow |
+| Vague dans la barre d’adresse et la barre des onglets, espace en trop | retirés dans la bêta 16. L’eau reste sur l’accueil, la bienvenue et le verrou |
+| Un test le dit « Chrome » | la bêta 16 se présente comme Lagon, compatible Firefox, sans le nom de Chrome |
 
 Reprendre ici :
 
-1. Regarder le dernier passage du workflow **Android** sur la branche `android`.
-2. Lire `device-test-36`, images comprises. Les étapes de `device-test.py` qui échouent sur un bouton introuvable datent de l’ancienne
-   interface : mettre à jour leur repère, et non l’interface.
-3. Corriger, envoyer, recommencer jusqu’à ce que les images soient bonnes.
-4. Envoyer l’APK `arm64-v8a` au propriétaire avec ce qui marche et ce qui manque, puis le lien de publication
-   ([Releasing.md](Releasing.md#publier)).
+1. Lire le dernier passage d’**Android measure** (artefact `measure`) : `busy-*.txt` dit quel programme occupe le processeur, `profile-*.txt`
+   dans quelles fonctions, `popup-*.png` et `logcat.txt` ce que font les extensions.
+2. Corriger la lenteur et les extensions. C’est la priorité, avant toute nouveauté.
+3. Quand l’APK de la bêta 16 est construit, l’envoyer **tout de suite** au propriétaire, qui l’essaie pendant que les essais automatiques
+   tournent. C’est lui qui l’a demandé.
+4. Mettre à jour `device-test.py`, dont les repères datent de l’ancienne interface.
 
-### Ce qu’il y a de neuf dans la bêta 15
+### Ce qu’il y a de neuf
 
-| Sujet | État |
-|---|---|
-| Interface refaite (accueil, bienvenue, onglets, menus, réglages), boutons en icône, texte ou les deux | vue en images, et en partie dans le téléphone virtuel |
-| Mots de passe et clés d’accès : enregistrer, remplir, générer, importer, exporter, fuites | écrans vus en images, essais unitaires ; remplissage à voir sur de vrais sites |
-| Transfert par fichier chiffré | essais unitaires |
-| HTTPS uniquement, effacement à la fermeture, sites à garder, durée de l’historique | essais unitaires du moteur et de l’application |
-| Alerte sur les sites trompeurs et les téléchargements dangereux | essais unitaires ; pas encore vue avec les vraies listes |
-| PDF dessinés par Android dans un processus isolé, à la place de pdf.js | écrit, jamais lancé |
-| Catalogue d’extensions de Firefox, en bêta, désactivé au départ | essais unitaires |
-| Rappel « Ghostery attend un accord » sur l’accueil | écrit. À vérifier : les bandeaux de cookies partent après l’accord |
-| Widevine, PlayReady, ClearKey | ClearKey et Widevine vus dans le téléphone virtuel. PlayReady dépend du téléphone |
-| Aides à la lecture : liens soulignés, texte espacé, police du téléphone, pages immobiles | essais unitaires du moteur |
+| Sujet | Version | État |
+|---|---|---|
+| Interface refaite (accueil, bienvenue, onglets, menus, réglages), boutons en icône, texte ou les deux | 15 | chez le propriétaire |
+| Mots de passe et clés d’accès : enregistrer, remplir, générer, importer, exporter, fuites | 15 | essais unitaires ; remplissage à voir sur de vrais sites |
+| Transfert par fichier chiffré | 15 | essais unitaires |
+| Widevine, PlayReady, ClearKey | 15 | ClearKey et Widevine vus dans le téléphone virtuel |
+| Catalogue d’extensions de Firefox, en bêta, désactivé au départ | 15 | essais unitaires |
+| Transfert par une suite de QR codes, historique compris | 16 | essais unitaires ; jamais filmé d’un vrai téléphone |
+| HTTPS uniquement, effacement à la fermeture, sites à garder, durée de l’historique | 16 | essais unitaires du moteur et de l’application |
+| Alerte sur les sites trompeurs et les téléchargements dangereux | 16 | essais unitaires ; pas encore vue avec les vraies listes |
+| PDF dessinés par Android dans un processus isolé, à la place de pdf.js | 16 | écrit, jamais lancé |
+| Aides à la lecture : liens soulignés, texte espacé, police du téléphone, pages immobiles | 16 | essais unitaires du moteur |
 
 ### Ce qu’on sait ne pas marcher
 
 - **WebGL** : refusé par le téléphone virtuel. Le propriétaire l’a vu en panne sur son Xiaomi 15 (bêta 12). Rien n’a été confirmé
   depuis.
-- **Dessin par la puce graphique** : rien ne s’affichait sur le Xiaomi 15 (bêta 14). Le processeur dessine donc les pages. *Réglages → En
-  essai* propose la puce, et revient en arrière si l’image n’arrive pas.
+- **Dessin par la puce graphique** : rien ne s’affichait sur le Xiaomi 15 avec la bêta 14, et ça marche avec la 15. Le processeur dessine
+  encore par défaut. *Réglages → En essai* propose la puce, et revient en arrière si l’image n’arrive pas.
 - `MediaRecorder` et WebGPU n’existent pas dans le moteur. La traduction non plus.
 - La révocation des certificats n’est pas vérifiée, et quatre programmes n’ont pas de bac à sable : voir
   [Security.md](Security.md#ce-qui-manque).
@@ -77,4 +85,5 @@ Les messages du moteur sont dans le journal sous l’étiquette `Serenity`, ce q
 | 2 janvier, 11 h 35 | Bêta 14 : pages grises sur le Xiaomi 15. Bêta 14.1 : dessin au processeur |
 | 2 janvier, 15 h 47 | Bêta 15 en cours : interface, mots de passe, transfert, règles par site, sites dangereux |
 | 2 janvier, 15 h 50 | Le propriétaire garde une seule branche, `android` |
-| 2 janvier, 18 h 40 | pdf.js et l’interface pour ordinateur retirés. Contrôle automatique des origines. Documentation refaite |
+| 2 janvier, 18 h 31 | pdf.js et l’interface pour ordinateur retirés. Contrôle automatique des origines. Documentation refaite |
+| 2 janvier, 18 h 34 | Bêta 15 envoyée au propriétaire |
