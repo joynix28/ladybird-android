@@ -9,8 +9,13 @@ directory="$(mktemp -d)"
 trap 'rm -rf "${directory}"' EXIT
 
 cd "${directory}"
-curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
-    --output make.tar.gz "https://ftp.gnu.org/gnu/make/make-${version}.tar.gz"
+# NB: One of these is out of reach now and then. Whichever has it, the checksum says whether it is the right one.
+for server in https://mirrors.kernel.org/gnu https://ftp.gnu.org/gnu https://ftpmirror.gnu.org; do
+    if curl --fail --silent --show-error --location --connect-timeout 15 --retry 2 \
+        --output make.tar.gz "${server}/make/make-${version}.tar.gz"; then
+        break
+    fi
+done
 echo "${sha256}  make.tar.gz" | sha256sum --check --quiet
 tar -xzf make.tar.gz
 cd "make-${version}"

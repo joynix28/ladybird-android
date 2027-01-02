@@ -124,14 +124,20 @@ package() {
     local strip="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
     local libraries="${package_directory}/jniLibs/${abi}"
 
-    rm -rf "${package_directory}"
-    mkdir -p "${libraries}"
+    # The names of the functions, which a profile and the trace of a crash need: see Documentation/Android/Building.md.
+    local symbols="${build_directory}/symbols"
+    local objcopy="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy"
+
+    rm -rf "${package_directory}" "${symbols}"
+    mkdir -p "${libraries}" "${symbols}"
 
     "${strip}" --strip-unneeded -o "${libraries}/libandroidui.so" "${build_directory}/bin/libandroidui.so"
+    "${objcopy}" --only-keep-debug "${build_directory}/bin/libandroidui.so" "${symbols}/libandroidui.so"
     local executable
     for executable in "${build_directory}"/bin/ladybird-*; do
         [[ -f "${executable}" && -x "${executable}" ]] || continue
         "${strip}" --strip-unneeded -o "${libraries}/lib$(basename "${executable}").so" "${executable}"
+        "${objcopy}" --only-keep-debug "${executable}" "${symbols}/lib$(basename "${executable}").so"
     done
     # An application without one of these starts, and then cannot open a page.
     local program

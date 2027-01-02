@@ -71,13 +71,7 @@ namespace Web {
 // NB: Some web servers treat us very badly unless we pretend to be one of the major browsers.
 //     This token is appended to the User-Agent string to improve compatibility.
 //     We will need to update this periodically to match a somewhat recent version.
-#if defined(AK_OS_ANDROID)
-// NB: Servers only send their pages for phones to an Android browser that says "Mobile", and take it for that of a tablet
-//     otherwise.
-#    define SAD_COMPATIBILITY_HACK "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36"
-#else
-#    define SAD_COMPATIBILITY_HACK "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
-#endif
+#define SAD_COMPATIBILITY_HACK "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
 
 // NB: Servers sniff the parenthesized platform token of the User-Agent string and only recognize
 //     the frozen tokens sent by major browsers. Reporting the actual OS and CPU here gets us
@@ -87,15 +81,21 @@ namespace Web {
 #    define UA_PLATFORM_STRING "Macintosh; Intel Mac OS X 10_15_7"
 #elif defined(AK_OS_IOS)
 #    define UA_PLATFORM_STRING "iPhone; CPU iPhone OS 27_3 like Mac OS X"
-#elif defined(AK_OS_ANDROID)
-#    define UA_PLATFORM_STRING "Linux; Android 10; K"
 #elif defined(AK_OS_WINDOWS)
 #    define UA_PLATFORM_STRING "Windows NT 10.0; Win64; x64"
 #else
 #    define UA_PLATFORM_STRING "X11; Linux x86_64"
 #endif
 
+#if defined(AK_OS_ANDROID)
+// NB: Servers that do not know a browser send it a page for very old ones, so each has to name one that they do know. This
+//     one names that of Firefox, whose pages keep to the standards, and never that of Chrome. They only send their pages for
+//     phones to a browser that says "Mobile". The version is the one of the release that is current.
+#    define NAMED_VERSION "162.0"
+constexpr auto default_user_agent = "Mozilla/5.0 (Android 10; Mobile; rv:" NAMED_VERSION ") Gecko/" NAMED_VERSION " Firefox/" NAMED_VERSION " " ENGINE_NAME "/" BROWSER_VERSION ""sv;
+#else
 constexpr auto default_user_agent = "Mozilla/5.0 (" UA_PLATFORM_STRING ") " ENGINE_NAME "/" BROWSER_VERSION " " SAD_COMPATIBILITY_HACK ""sv;
+#endif
 // https://html.spec.whatwg.org/multipage/system-state.html#dom-navigator-platform
 // "Must return either the empty string or a string representing the platform on which the browser is executing, e.g.
 // "MacIntel", "Win32", "Linux x86_64", "Linux armv81"."
@@ -134,7 +134,11 @@ constexpr auto default_user_agent = "Mozilla/5.0 (" UA_PLATFORM_STRING ") " ENGI
 #endif
 
 constexpr auto default_platform = NAVIGATOR_PLATFORM_STRING ""sv;
+#if defined(AK_OS_ANDROID)
+constexpr auto default_navigator_compatibility_mode = NavigatorCompatibilityMode::Gecko;
+#else
 constexpr auto default_navigator_compatibility_mode = NavigatorCompatibilityMode::Chrome;
+#endif
 
 // The languages a navigator reports, and the Accept-Language header carries, until the user's own list arrives.
 inline Vector<String> default_preferred_languages()
