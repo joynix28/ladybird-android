@@ -178,7 +178,7 @@ if (APPLE)
 elseif (LINUX)
     list(APPEND SOURCES AudioDaemonSocket.cpp BluetoothAdvertScannerLinux.cpp CameraDaemonSocket.cpp CrashReportPOSIX.cpp CrashSymbolizerClient.cpp FidoHIDDeviceLinux.cpp PlatformAuthenticatorBackendLinux.cpp)
 elseif (ANDROID)
-    list(APPEND SOURCES CrashReportPOSIX.cpp CrashSymbolizerClient.cpp)
+    list(APPEND SOURCES CrashReportPOSIX.cpp CrashSymbolizerClient.cpp PlatformAuthenticatorBackendAndroid.cpp)
 endif()
 
 if (NOT WIN32)
@@ -304,6 +304,8 @@ set_property(SOURCE WebUI/CrashReportsUI.cpp APPEND PROPERTY OBJECT_DEPENDS ${_l
 set_property(SOURCE WebUI/SettingsUI.cpp APPEND PROPERTY OBJECT_DEPENDS ${_libwebview_rust_lib})
 if (LINUX)
     set_property(SOURCE PlatformAuthenticatorBackendLinux.cpp APPEND PROPERTY OBJECT_DEPENDS ${_libwebview_rust_lib})
+elseif (ANDROID)
+    set_property(SOURCE PlatformAuthenticatorBackendAndroid.cpp APPEND PROPERTY OBJECT_DEPENDS ${_libwebview_rust_lib})
 endif()
 
 if (LINUX)
