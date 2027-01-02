@@ -698,7 +698,8 @@ private:
     // Each user agent has a PDF viewer supported boolean, whose value is implementation-defined (and might vary
     // according to user preferences).
     // NOTE: This value also impacts the navigation processing model.
-    bool m_pdf_viewer_supported { true };
+    // NB: The browser downloads PDFs, and the application then shows them in a screen of its own.
+    bool m_pdf_viewer_supported { false };
 
     bool m_listen_for_dom_mutations { false };
     bool m_accessibility_interested { false };

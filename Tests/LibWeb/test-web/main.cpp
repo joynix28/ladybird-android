@@ -145,9 +145,6 @@ static ErrorOr<void> load_test_config(StringView test_root_path)
     for (auto const& group : config->groups()) {
         if (group == "Skipped"sv) {
             TRY(add_config_paths(test_root_path, config->keys(group), s_skipped_tests));
-        } else if (group == "RequiresPDFJS"sv) {
-            if (!HAS_PDFJS)
-                TRY(add_config_paths(test_root_path, config->keys(group), s_skipped_tests));
         } else if (group == "SkippedOnWindows"sv) {
 #if defined(AK_OS_WINDOWS)
             TRY(add_config_paths(test_root_path, config->keys(group), s_skipped_tests));

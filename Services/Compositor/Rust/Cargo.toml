@@ -11,8 +11,6 @@ crate-type = ["staticlib"]
 default = []
 allocator = ["dep:ladybird_allocator"]
 
-# After changing dependencies, regenerate the Flatpak sources:
-#   python3 Meta/CMake/flatpak/generate-cargo-sources.py
 [dependencies]
 ak = { path = "../../../AK/Rust" }
 ladybird_allocator = { path = "../../../Libraries/RustAllocator", optional = true }

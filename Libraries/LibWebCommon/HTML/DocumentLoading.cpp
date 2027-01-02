@@ -85,10 +85,7 @@ Optional<DocumentLoadingAlgorithm> document_loading_algorithm_for_type(MimeSniff
 
     // -> "application/pdf"
     // -> "text/pdf"
-    if (type.essence() == "application/pdf"_string
-        || type.essence() == "text/pdf"_string) {
-        return DocumentLoadingAlgorithm::PDF;
-    }
+    // NB: The PDF viewer supported boolean is false, so these are downloads.
 
     // Otherwise, proceed onward.
     return {};

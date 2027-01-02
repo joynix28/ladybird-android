@@ -1,5 +1,6 @@
 /*
- * Copyright (c) 2027-present, the Ladybird developers.
+ * Copyright (c) 2027-present, joynix28.
+ * Copyright (c) 2026-present, the Ladybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */

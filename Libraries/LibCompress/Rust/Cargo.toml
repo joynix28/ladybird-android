@@ -6,8 +6,6 @@ edition = "2024"
 [lib]
 crate-type = ["rlib"]
 
-# After changing dependencies, regenerate the Flatpak sources:
-#   python3 Meta/CMake/flatpak/generate-cargo-sources.py
 [dependencies]
 # NB: Without the ffi-api feature, which would export C functions named as libbrotli's, which curl links.
 brotli = { version = "9.1.3", default-features = false, features = ["std"] }

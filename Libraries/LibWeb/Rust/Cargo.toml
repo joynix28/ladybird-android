@@ -12,8 +12,6 @@ crate-type = ["rlib"]
 allocator = ["libweb_css_parser/allocator"]
 thread-sanitizer = []
 
-# After changing dependencies, regenerate the Flatpak sources:
-#   python3 Meta/CMake/flatpak/generate-cargo-sources.py
 [dependencies]
 ak = { path = "../../../AK/Rust" }
 chardetng = "1.0.0"

@@ -145,7 +145,7 @@ if (ENABLE_GUI_TARGETS)
         add_subdirectory(UI)
 
         include(check_skia_confinement)
-        set(processes_without_skia ${ladybird_helper_processes} ladybird WebDriver)
+        set(processes_without_skia ${ladybird_helper_processes} WebDriver)
         list(REMOVE_ITEM processes_without_skia Compositor)
         ladybird_check_skia_confinement(${processes_without_skia})
     endif()

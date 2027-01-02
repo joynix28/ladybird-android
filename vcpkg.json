@@ -115,79 +115,6 @@
     "libyuv",
     "llvm-libc",
     "openssl",
-    "pdfjs",
-    {
-      "name": "qtbase",
-      "platform": "freebsd",
-      "default-features": false,
-      "features": [
-        "dbus",
-        "doubleconversion",
-        "fontconfig",
-        "freetype",
-        "gui",
-        "icu",
-        "jpeg",
-        "network",
-        "opengl",
-        "pcre2",
-        "png",
-        "thread",
-        "vulkan",
-        "widgets",
-        "xcb",
-        "xcb-xlib",
-        "xlib",
-        "xrender",
-        "zstd"
-      ]
-    },
-    {
-      "name": "qtbase",
-      "platform": "osx",
-      "default-features": false,
-      "features": [
-        "dnslookup",
-        "doubleconversion",
-        "freetype",
-        "gui",
-        "harfbuzz",
-        "icu",
-        "jpeg",
-        "network",
-        "opengl",
-        "pcre2",
-        "png",
-        "thread",
-        "widgets",
-        "zstd"
-      ]
-    },
-    {
-      "name": "qtbase",
-      "platform": "windows",
-      "default-features": false,
-      "features": [
-        "doubleconversion",
-        "freetype",
-        "gui",
-        "icu",
-        "jpeg",
-        "network",
-        "opengl",
-        "pcre2",
-        "png",
-        "thread",
-        "widgets",
-        "windeployqt",
-        "zstd"
-      ]
-    },
-    {
-      "name": "qtpositioning",
-      "platform": "windows | freebsd",
-      "default-features": false
-    },
     {
       "name": "sdl3",
       "default-features": false
@@ -255,59 +182,6 @@
     "zlib",
     "zmij"
   ],
-  "features": {
-    "qt": {
-      "description": "Build Qt for Linux distributions",
-      "dependencies": [
-        {
-          "name": "qtbase",
-          "platform": "linux",
-          "default-features": false,
-          "features": [
-            "dbus",
-            "doubleconversion",
-            "egl",
-            "fontconfig",
-            "freetype",
-            "harfbuzz",
-            "icu",
-            "jpeg",
-            "network",
-            "opengl",
-            "openssl",
-            "pcre2",
-            "png",
-            "thread",
-            "vulkan",
-            "wayland",
-            "widgets",
-            "xcb",
-            "xcb-xlib",
-            "zstd"
-          ]
-        },
-        {
-          "name": "qtpositioning",
-          "platform": "linux",
-          "default-features": false
-        },
-        {
-          "name": "qtsvg",
-          "platform": "linux",
-          "default-features": false
-        }
-      ]
-    },
-    "sparkle": {
-      "description": "Update the macOS app with Sparkle",
-      "dependencies": [
-        {
-          "name": "sparkle",
-          "platform": "osx"
-        }
-      ]
-    }
-  },
   "overrides": [
     {
       "name": "angle",
@@ -410,37 +284,12 @@
       "version": "e54169423e7ee5d8b41c2f1b6f7a59000c901ee0#0"
     },
     {
-      "name": "md4c",
-      "version": "0.5.3#0",
-      "$comment": "md4c 0.6.0 is incompatible with the pinned Qt 6.10.0 Markdown importer."
-    },
-    {
       "name": "nghttp2",
       "version": "1.71.0#0"
     },
     {
       "name": "openssl",
       "version": "3.6.5#1"
-    },
-    {
-      "name": "pdfjs",
-      "version": "6.5.438#0"
-    },
-    {
-      "name": "qtbase",
-      "version": "6.11.3#1"
-    },
-    {
-      "name": "qtpositioning",
-      "version": "6.11.3#0"
-    },
-    {
-      "name": "qtserialport",
-      "version": "6.11.3#0"
-    },
-    {
-      "name": "qtsvg",
-      "version": "6.11.3#0"
     },
     {
       "name": "sdl3",
@@ -453,10 +302,6 @@
     {
       "name": "skia",
       "version": "148#8"
-    },
-    {
-      "name": "sparkle",
-      "version": "2.10.1#0"
     },
     {
       "name": "sqlite3",

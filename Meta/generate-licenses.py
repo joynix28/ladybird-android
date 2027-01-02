@@ -755,13 +755,13 @@ def generate(args: argparse.Namespace) -> str:
     ]
 
     introduction = [
-        "Ladybird is distributed under the BSD 2-Clause License below. It includes the third-party software listed",
-        "after that, under the licenses reproduced with each of them.",
+        "Lagon is distributed under the BSD 2-Clause License below. It is made with the engine of Ladybird, and includes",
+        "the third-party software listed after that, under the licenses reproduced with each of them.",
     ]
     if lgpl and args.release:
         introduction += [
             "",
-            "This release of Ladybird uses the following libraries under the GNU Lesser General Public License. The",
+            "This release of Lagon uses the following libraries under the GNU Lesser General Public License. The",
             "source code of each, with our patches and build scripts, is at the address below it:",
             "",
         ]
@@ -769,23 +769,23 @@ def generate(args: argparse.Namespace) -> str:
             introduction += [f"  {library}", f"    {THIRD_PARTY_SOURCES_URL}/{archive_name()}"]
         introduction += [
             "",
-            "The source code of Ladybird at https://github.com/LadybirdBrowser/ladybird contains everything needed to",
+            "The source code of Lagon at https://github.com/joynix28/ladybird-android contains everything needed to",
             "build it against modified versions of these libraries.",
         ]
     elif lgpl:
         introduction += [
             "",
-            "This build of Ladybird uses the following libraries under the GNU Lesser General Public License:",
+            "This build of Lagon uses the following libraries under the GNU Lesser General Public License:",
             "",
             *[f"  {library}" for library, _ in lgpl],
             "",
-            "The source code of Ladybird at https://github.com/LadybirdBrowser/ladybird contains everything needed to",
+            "The source code of Lagon at https://github.com/joynix28/ladybird-android contains everything needed to",
             "build it against modified versions of these libraries, and the build downloads the source code of each",
             "of them in the version listed here.",
         ]
 
     output = ["\n".join(introduction) + "\n"]
-    output.append(section("Ladybird", read_text(args.source_dir / "LICENSE")))
+    output.append(section("Lagon", read_text(args.source_dir / "LICENSE")))
     if args.noto_emoji_license:
         output.append(
             section("Noto Color Emoji", "Copyright 2022 Google Inc.\n\n" + read_text(args.noto_emoji_license))

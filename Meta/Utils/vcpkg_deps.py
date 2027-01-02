@@ -29,8 +29,6 @@ from Utils.host_platform import Platform  # noqa: E402
 # The features of vcpkg.json, with the CMake options and their defaults. All options for a feature must be on
 # to select it. Keep in sync with Meta/CMake/environment.cmake.
 MANIFEST_FEATURE_OPTIONS = {
-    "qt": {"LADYBIRD_BUILD_QT": False, "ENABLE_GUI_TARGETS": True},
-    "sparkle": {"LADYBIRD_ENABLE_UPDATE_CHECK": True, "LADYBIRD_ENABLE_SPARKLE": True},
 }
 
 # The lists in Meta/CMake of the ports that distribution builds link dynamically. Keep in sync with
