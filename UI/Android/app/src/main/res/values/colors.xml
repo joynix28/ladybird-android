@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="icon_green">#0B6B4B</color>
-    <color name="icon_white">#FFFFFF</color>
-    <color name="icon_dark">#191C1B</color>
-    <color name="icon_orange">#E2711D</color>
-    <color name="window_background">#FFFFFF</color>
+    <color name="icon_deep_water">#00697A</color>
+    <color name="icon_water">#16BDBB</color>
+    <color name="icon_sand">#FFE9BF</color>
+    <color name="window_background">#F4FBFA</color>
     <color name="widget_background">#FFFFFF</color>
-    <color name="widget_button">#EEF1EF</color>
-    <color name="widget_text">#1B1C1C</color>
-    <color name="widget_text_secondary">#5A605D</color>
-    <color name="widget_accent">#0B6B4B</color>
+    <color name="widget_button">#DDF3F1</color>
+    <color name="widget_text">#0B2530</color>
+    <color name="widget_text_secondary">#48606A</color>
+    <color name="widget_accent">#00696F</color>
 </resources>

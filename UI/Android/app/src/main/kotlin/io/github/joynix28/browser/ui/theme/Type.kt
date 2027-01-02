@@ -6,57 +6,69 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.joynix28.browser.R
 
+private val weights = listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
+
 /** Atkinson Hyperlegible Next, which the Braille Institute drew so that no letter is taken for another. */
 val LegibleFont = FontFamily(
-    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { weight ->
-        Font(R.font.atkinson, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+    weights.map { Font(R.font.atkinson, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight))) },
+)
+
+/** Bricolage Grotesque, by Mathieu Triay, whose letters get tighter and sharper the larger they are. */
+private fun titleFont(size: Float) = FontFamily(
+    weights.map { weight ->
+        Font(
+            R.font.bricolage,
+            weight,
+            variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight), FontVariation.Setting("opsz", size)),
+        )
     },
 )
 
-private fun style(size: Int, lineHeight: Int, weight: FontWeight = FontWeight.Normal) =
-    TextStyle(fontFamily = FontFamily.Default, fontWeight = weight, fontSize = size.sp, lineHeight = lineHeight.sp, letterSpacing = 0.sp)
+private val largeTitles = titleFont(56f)
+private val smallTitles = titleFont(22f)
 
-private val display = style(40, 46, FontWeight.SemiBold)
-private val headline = style(24, 30, FontWeight.SemiBold)
-private val pageTitle = style(21, 27, FontWeight.Medium)
-private val rowTitle = style(17, 23)
-private val sectionTitle = style(15, 20, FontWeight.SemiBold)
-private val detail = style(14, 19)
-private val small = style(13, 17)
-private val button = style(15, 20, FontWeight.SemiBold)
+private fun large(size: Int, lineHeight: Int, weight: FontWeight = FontWeight.SemiBold) =
+    TextStyle(fontFamily = largeTitles, fontWeight = weight, fontSize = size.sp, lineHeight = lineHeight.sp, letterSpacing = (-0.015).em)
+
+private fun title(size: Int, lineHeight: Int, weight: FontWeight = FontWeight.SemiBold) =
+    TextStyle(fontFamily = smallTitles, fontWeight = weight, fontSize = size.sp, lineHeight = lineHeight.sp, letterSpacing = 0.sp)
+
+private fun text(size: Int, lineHeight: Int, weight: FontWeight = FontWeight.Normal) =
+    TextStyle(fontFamily = LegibleFont, fontWeight = weight, fontSize = size.sp, lineHeight = lineHeight.sp, letterSpacing = 0.sp)
 
 val BrowserTypography = Typography(
-    displayLarge = display,
-    displayMedium = display,
-    displaySmall = style(34, 40, FontWeight.SemiBold),
-    headlineLarge = style(28, 34, FontWeight.SemiBold),
-    headlineMedium = headline,
-    headlineSmall = headline,
-    titleLarge = pageTitle,
-    titleMedium = style(17, 23, FontWeight.Medium),
-    titleSmall = sectionTitle,
-    bodyLarge = rowTitle,
-    bodyMedium = detail,
-    bodySmall = small,
-    labelLarge = button,
-    labelMedium = style(13, 17, FontWeight.Medium),
-    labelSmall = style(12, 16, FontWeight.Medium),
-    displayLargeEmphasized = display,
-    displayMediumEmphasized = display,
-    displaySmallEmphasized = style(34, 40, FontWeight.Bold),
-    headlineLargeEmphasized = style(28, 34, FontWeight.Bold),
-    headlineMediumEmphasized = headline,
-    headlineSmallEmphasized = headline,
-    titleLargeEmphasized = style(21, 27, FontWeight.SemiBold),
-    titleMediumEmphasized = style(17, 23, FontWeight.SemiBold),
-    titleSmallEmphasized = sectionTitle,
-    bodyLargeEmphasized = style(17, 23, FontWeight.Medium),
-    bodyMediumEmphasized = style(14, 19, FontWeight.Medium),
-    bodySmallEmphasized = style(13, 17, FontWeight.Medium),
-    labelLargeEmphasized = button,
-    labelMediumEmphasized = style(13, 17, FontWeight.SemiBold),
-    labelSmallEmphasized = style(12, 16, FontWeight.Bold),
+    displayLarge = large(54, 56),
+    displayMedium = large(44, 47),
+    displaySmall = large(36, 40),
+    headlineLarge = large(32, 36),
+    headlineMedium = large(28, 32),
+    headlineSmall = title(24, 29),
+    titleLarge = title(21, 26),
+    titleMedium = title(18, 23),
+    titleSmall = text(15, 20, FontWeight.Bold),
+    bodyLarge = text(17, 23),
+    bodyMedium = text(15, 20),
+    bodySmall = text(13, 17),
+    labelLarge = text(16, 20, FontWeight.SemiBold),
+    labelMedium = text(13, 17, FontWeight.SemiBold),
+    labelSmall = text(12, 16, FontWeight.SemiBold),
+    displayLargeEmphasized = large(54, 56, FontWeight.Bold),
+    displayMediumEmphasized = large(44, 47, FontWeight.Bold),
+    displaySmallEmphasized = large(36, 40, FontWeight.Bold),
+    headlineLargeEmphasized = large(32, 36, FontWeight.Bold),
+    headlineMediumEmphasized = large(28, 32, FontWeight.Bold),
+    headlineSmallEmphasized = title(24, 29, FontWeight.Bold),
+    titleLargeEmphasized = title(21, 26, FontWeight.Bold),
+    titleMediumEmphasized = title(18, 23, FontWeight.Bold),
+    titleSmallEmphasized = text(15, 20, FontWeight.Bold),
+    bodyLargeEmphasized = text(17, 23, FontWeight.SemiBold),
+    bodyMediumEmphasized = text(15, 20, FontWeight.SemiBold),
+    bodySmallEmphasized = text(13, 17, FontWeight.SemiBold),
+    labelLargeEmphasized = text(16, 20, FontWeight.Bold),
+    labelMediumEmphasized = text(13, 17, FontWeight.Bold),
+    labelSmallEmphasized = text(12, 16, FontWeight.Bold),
 )

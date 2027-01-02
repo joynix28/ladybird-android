@@ -12,6 +12,7 @@ import android.system.Os
 import android.util.Base64
 import android.util.Log
 import android.view.accessibility.AccessibilityManager
+import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import io.github.joynix28.browser.data.Bookmark
@@ -50,6 +51,7 @@ import io.github.joynix28.browser.pages.BrowserClipboard
 import io.github.joynix28.browser.pages.ExternalApplications
 import io.github.joynix28.browser.pages.LocalFiles
 import io.github.joynix28.browser.pages.PageAddress
+import io.github.joynix28.browser.pages.PageText
 import io.github.joynix28.browser.pages.Questions
 import io.github.joynix28.browser.pages.SearchEngineIcons
 import io.github.joynix28.browser.settings.BrowserSettings
@@ -62,18 +64,18 @@ import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.tabs.TabManager
 import io.github.joynix28.browser.ui.ClearableData
 import io.github.joynix28.browser.ui.Period
-import io.github.joynix28.browser.ui.theme.colorOfWallpaper
 import io.github.joynix28.browser.ui.theme.colorSchemeOf
+import io.github.joynix28.browser.ui.theme.waterColors
 import io.github.joynix28.browser.updates.Updater
 import io.github.joynix28.browser.widget.WidgetUpdater
-import java.io.File
-import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
@@ -85,6 +87,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.File
+import java.io.IOException
 
 /** All that the browser is made of, and how its parts hear of each other. There is one for the life of the process. */
 class Browser(private val context: Context, val scope: CoroutineScope) {
@@ -214,8 +218,8 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
             environment = { environment(settingsRepository.settings.first()) },
             arguments = { engineOptions() ?: ENGINE_ARGUMENTS },
             accent = {
-                val color = settingsRepository.settings.first().look.accentColor ?: colorOfWallpaper(context)
-                colorSchemeOf(color, isDark = false).primary.toArgb() to colorSchemeOf(color, isDark = true).primary.toArgb()
+                val water = settingsRepository.settings.first().look.waterColors(context)
+                colorSchemeOf(water, isDark = false).primary.toArgb() to colorSchemeOf(water, isDark = true).primary.toArgb()
             },
         )
     }
@@ -372,6 +376,25 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         val labels = host.split('.')
         engine.commands.clearDataOfHosts((0..(labels.size - 2).coerceAtLeast(0)).map { labels.drop(it).joinToString(".") })
         tab.viewId?.let { engine.commands.reload(it, bypassCache = true) }
+    }
+
+    private val _message = MutableStateFlow<Int?>(null)
+
+    /** Something that was done, in a few words that go away by themselves. */
+    val message: StateFlow<Int?> = _message.asStateFlow()
+
+    fun say(@StringRes text: Int?) {
+        _message.value = text
+    }
+
+    /** Copies all that there is to read on a page. */
+    fun copyPage(tab: Tab) {
+        val viewId = tab.viewId ?: return
+        scope.launch {
+            val text = PageText.of(engine, viewId)
+            if (text != null) clipboard.copy(text)
+            say(if (text != null) R.string.page_copied else R.string.page_copy_empty)
+        }
     }
 
     fun toggleBookmark(url: String, title: String) {

@@ -5,10 +5,6 @@ import io.github.joynix28.browser.engine.EngineEvent
 import io.github.joynix28.browser.engine.Question
 import io.github.joynix28.browser.engine.long
 import io.github.joynix28.browser.engine.text
-import java.nio.ByteBuffer
-import java.util.Base64
-import java.util.UUID
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -23,6 +19,10 @@ import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.nio.ByteBuffer
+import java.util.Base64
+import java.util.UUID
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Does for the pages what Encrypted Media Extensions let them ask of a key system. The engine only hands on what a page

@@ -93,7 +93,7 @@ private sealed interface ReaderState {
 
 /** The text of a page, in the type and the size that the user reads best. */
 @Composable
-fun ReaderScreen(browser: Browser, tab: Tab, onOpen: (String) -> Unit, onBack: () -> Unit) {
+fun ReaderScreen(browser: Browser, tab: Tab, startsSpeaking: Boolean, onOpen: (String) -> Unit, onBack: () -> Unit) {
     var state by remember(tab.id) { mutableStateOf<ReaderState>(ReaderState.Loading) }
     val settings by browser.settings.collectAsStateWithLifecycle()
     val look = settings?.reader ?: ReaderLook()
@@ -103,6 +103,9 @@ fun ReaderScreen(browser: Browser, tab: Tab, onOpen: (String) -> Unit, onBack: (
     DisposableEffect(speaker) { onDispose(speaker::close) }
 
     LaunchedEffect(tab.id, tab.viewId, tab.page.isLoading) { state = read(browser, tab) }
+    LaunchedEffect(startsSpeaking, state is ReaderState.Ready) {
+        if (startsSpeaking) (state as? ReaderState.Ready)?.let { speaker.speak(it.article) }
+    }
 
     val colors = when (look.paper) {
         ReaderPaper.Browser -> ReaderColors(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.primary)

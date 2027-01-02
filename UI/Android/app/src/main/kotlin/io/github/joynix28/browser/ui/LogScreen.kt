@@ -1,7 +1,9 @@
 package io.github.joynix28.browser.ui
 
 import android.content.Intent
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,7 +44,7 @@ fun LogScreen(browser: Browser, onBack: () -> Unit) {
         SelectionContainer {
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = padding) {
                 items(about) { Text(it, style = MaterialTheme.typography.bodyMediumEmphasized) }
-                item { Separator() }
+                item { Spacer(Modifier.height(16.dp)) }
                 val entries = lines
                 if (entries != null && entries.isEmpty()) item { Text(stringResource(R.string.log_empty)) }
                 items(entries.orEmpty()) { Text(it, style = MaterialTheme.typography.bodySmall) }

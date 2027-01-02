@@ -43,7 +43,8 @@ jobs:
         id: engine
         run: |
           inputs=(.cargo AK Base CMakeLists.txt Cargo.lock Cargo.toml Libraries Meta Services UI/Android/native rust-toolchain.toml vcpkg.json vcpkg-configuration.json)
-          hash=$(git ls-tree HEAD "${inputs[@]}" | sha256sum | cut -c1-20)
+          # NB: What fetches the extensions and sums up errors has no part in the engine.
+          hash=$(git ls-tree -r HEAD "${inputs[@]}" | grep -v 'Meta/Android/\(fetch-extensions\|summarize-build-errors\)\.py$' | sha256sum | cut -c1-20)
           echo "hash=${hash}" >> "$GITHUB_OUTPUT"
           echo "Engine ${hash} for ${{ matrix.abi }}" >> "$GITHUB_STEP_SUMMARY"
 

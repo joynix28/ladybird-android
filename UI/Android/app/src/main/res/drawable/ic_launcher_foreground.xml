@@ -1,32 +1,16 @@
-<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group
-        android:scaleX="1.06"
-        android:scaleY="1.06"
-        android:translateX="28.56"
-        android:translateY="28.9">
+        android:rotation="38"
+        android:scaleX="0.72"
+        android:scaleY="0.72"
+        android:translateX="53"
+        android:translateY="57">
         <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M22.8,13.2C16,14 11,20 11,28.5C11,37 16,43.2 22.8,44Z" />
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M25.2,13.2C32,14 37,20 37,28.5C37,37 32,43.2 25.2,44Z" />
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M17,11.8A7,6.6 0,0 1,31 11.8C28.8,10.9 26.4,10.5 24,10.5C21.6,10.5 19.2,10.9 17,11.8Z" />
-        <path
-            android:pathData="M18.5,6.2C17,3.6 15,2.6 12.6,2.6"
-            android:strokeWidth="2.2"
-            android:strokeColor="#FFFFFF"
-            android:strokeLineCap="round" />
-        <path
-            android:pathData="M29.5,6.2C31,3.6 33,2.6 35.4,2.6"
-            android:strokeWidth="2.2"
-            android:strokeColor="#FFFFFF"
-            android:strokeLineCap="round" />
+            android:fillColor="#033243"
+            android:pathData="M0,-15.5 C-2.2,-15.5 -3.6,-16.2 -4.6,-18 C-5.5,-19.8 -6.2,-22.2 -7.8,-22.6 C-9.6,-23 -10.2,-20.6 -9.9,-18.4 C-9.6,-16.2 -10.6,-15 -12.6,-13.8 C-20.5,-9.6 -28.6,-4.4 -34.6,3.2 C-37.4,6.8 -39.6,11.4 -39.2,13 C-38.8,14.4 -36.6,13 -34,11.6 C-28.4,8.6 -21.6,7.8 -15.8,9.8 C-11.4,11.4 -8.2,14.2 -5.6,17 C-3.6,19.2 -2.2,20.6 -1.5,23 L-0.55,42 C-0.4,44.4 0.4,44.4 0.55,42 L1.5,23 C2.2,20.6 3.6,19.2 5.6,17 C8.2,14.2 11.4,11.4 15.8,9.8 C21.6,7.8 28.4,8.6 34,11.6 C36.6,13 38.8,14.4 39.2,13 C39.6,11.4 37.4,6.8 34.6,3.2 C28.6,-4.4 20.5,-9.6 12.6,-13.8 C10.6,-15 9.6,-16.2 9.9,-18.4 C10.2,-20.6 9.6,-23 7.8,-22.6 C6.2,-22.2 5.5,-19.8 4.6,-18 C3.6,-16.2 2.2,-15.5 0,-15.5 Z" />
     </group>
 </vector>

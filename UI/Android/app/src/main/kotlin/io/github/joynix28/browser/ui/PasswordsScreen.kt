@@ -108,26 +108,25 @@ private fun PasswordList(browser: Browser, settings: BrowserSettings, onBack: ()
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) { groups {
             val all = logins.orEmpty()
             val found = all.filter { it.origin.contains(query.trim(), ignoreCase = true) || it.userName.contains(query.trim(), ignoreCase = true) }
                 .sortedBy { PageAddress(it.origin).site }
             if (all.isNotEmpty()) {
-                item(key = "search") {
-                    SearchField(query, { query = it }, stringResource(R.string.passwords_search), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                free("search") {
+                    SearchField(query, { query = it }, stringResource(R.string.passwords_search), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
             }
             items(found, key = Login::id) { login ->
                 val address = remember(login.origin) { PageAddress(login.origin) }
                 ChoiceRow(
                     address.site,
-                    Modifier.animateItem(),
                     detail = login.userName.ifEmpty { stringResource(R.string.passwords_no_name) },
-                    trailing = { SiteIconImage(icons[address.host], address.host) },
+                    leading = { SiteTile(icons[address.host], address.host, 40.dp, color = MaterialTheme.colorScheme.surfaceContainer) },
                 ) { shown = login }
             }
             if (all.isEmpty()) {
-                item(key = "empty") {
+                free("empty") {
                     Text(
                         stringResource(R.string.passwords_empty),
                         Modifier.padding(16.dp),
@@ -136,7 +135,7 @@ private fun PasswordList(browser: Browser, settings: BrowserSettings, onBack: ()
                     )
                 }
             }
-            item(key = "line") { Separator() }
+            gap()
             item(key = "keep") {
                 SwitchRow(stringResource(R.string.passwords_offer), settings.savesPasswords, { isOn ->
                     browser.changeSettings { it.copy(savesPasswords = isOn) }
@@ -164,7 +163,7 @@ private fun PasswordList(browser: Browser, settings: BrowserSettings, onBack: ()
                     ChoiceRow(stringResource(R.string.passwords_export), icon = R.drawable.ic_save) { isExporting = true }
                 }
             }
-        }
+        } }
     }
     shown?.let { login ->
         LoginSheet(browser, login, onDismiss = { shown = null }) {

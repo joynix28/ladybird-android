@@ -26,7 +26,6 @@ GOOD_LADYBIRD_COPYRIGHT_PATTERN = re.compile("^ \\* Copyright \\(c\\) [0-9]{4}-p
 LICENSE_HEADER_CHECK_EXCLUDES = {
     "AK/Checked.h",
     "AK/Function.h",
-    "AK/Rust/src/math/fdlibm.rs",
 }
 
 # We check that "#pragma once" is present

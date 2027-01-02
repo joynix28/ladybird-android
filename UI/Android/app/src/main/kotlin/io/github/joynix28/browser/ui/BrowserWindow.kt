@@ -1,6 +1,7 @@
 package io.github.joynix28.browser.ui
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -28,6 +29,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import io.github.joynix28.browser.Browser
+import io.github.joynix28.browser.MainActivity
 import io.github.joynix28.browser.engine.ContextMenu
 import io.github.joynix28.browser.engine.PermissionOutcome
 import io.github.joynix28.browser.engine.Question
@@ -96,7 +98,8 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
         val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
         Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
             // NB: The page stays below the other screens, as the surface that it is drawn into takes time to make.
-            PageWithSheets(browser, settings, selected, actions, isOnTop = backStack.lastOrNull() == Screen.Page)
+            val top = backStack.lastOrNull()
+            PageWithSheets(browser, settings, selected, actions, isOnTop = top == Screen.Page, isUnderWater = top == Screen.Tabs || top == Screen.Welcome)
             NavDisplay(
                 backStack = backStack,
                 onBack = ::goBack,
@@ -157,14 +160,14 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                     }
                     entry<Screen.Extensions> { ExtensionsScreen(browser, { id -> backStack.add(Screen.Extension(id)) }, ::goBack) }
                     entry<Screen.Extension> { screen -> ExtensionScreen(browser, screen.id, settingsActions) }
-                    entry<Screen.Reader> {
-                        if (selected != null) ReaderScreen(browser, selected, ::openPage, ::goBack)
+                    entry<Screen.Reader> { screen ->
+                        if (selected != null) ReaderScreen(browser, selected, screen.isSpeaking, ::openPage, ::goBack)
                     }
+                    entry<Screen.Scan> { ScanScreen(::openPage, ::goBack) }
                     entry<Screen.Welcome> {
                         val extensions by browser.extensions.installed.collectAsStateWithLifecycle()
                         WelcomeScreen(
                             settings,
-                            browser.searchEngineIcons,
                             extensions.orEmpty(),
                             browser::changeSettings,
                             browser.extensions::setEnabled,
@@ -256,6 +259,12 @@ private class WindowActions(
         sheet = Sheet.Menu
     }
 
+    override fun speak() {
+        context.startActivity(Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_SPEAK))
+    }
+
+    override fun scan() = open(Screen.Scan)
+
     override fun goToNeighbor(offset: Int) {
         val state = browser.tabs.state.value
         val siblings = if (tab?.isPrivate == true) state.private else state.regular
@@ -273,7 +282,7 @@ private class WindowActions(
             ToolbarButton.Forward -> goForward()
             ToolbarButton.Reload -> reload()
             ToolbarButton.Find -> find()
-            ToolbarButton.Reader -> if (tab?.viewId != null) open(Screen.Reader)
+            ToolbarButton.Reader -> if (tab?.viewId != null) open(Screen.Reader())
             ToolbarButton.Downloads -> open(Screen.Downloads)
         }
     }
@@ -288,7 +297,14 @@ private sealed interface Sheet {
 }
 
 @Composable
-private fun PageWithSheets(browser: Browser, settings: BrowserSettings, tab: Tab?, actions: WindowActions, isOnTop: Boolean) {
+private fun PageWithSheets(
+    browser: Browser,
+    settings: BrowserSettings,
+    tab: Tab?,
+    actions: WindowActions,
+    isOnTop: Boolean,
+    isUnderWater: Boolean,
+) {
     val questions by browser.questions.waiting.collectAsStateWithLifecycle()
     val requestPermission = rememberPermissionRequester()
 
@@ -300,7 +316,7 @@ private fun PageWithSheets(browser: Browser, settings: BrowserSettings, tab: Tab
     val popup by browser.extensions.popup.collectAsStateWithLifecycle()
 
     LocalNetworkRequest(browser, tab)
-    BrowserScreen(browser, settings, actions.isFinding && isOnTop, isOnTop, onEndFind = { actions.isFinding = false }, actions)
+    BrowserScreen(browser, settings, actions.isFinding && isOnTop, isOnTop, isUnderWater, onEndFind = { actions.isFinding = false }, actions)
     if (!isOnTop) return
 
     when (val sheet = actions.sheet) {

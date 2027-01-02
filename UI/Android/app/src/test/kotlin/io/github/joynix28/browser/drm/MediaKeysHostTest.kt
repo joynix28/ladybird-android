@@ -9,7 +9,6 @@ import io.github.joynix28.browser.engine.long
 import io.github.joynix28.browser.engine.objects
 import io.github.joynix28.browser.engine.text
 import io.github.joynix28.browser.engine.texts
-import java.util.Base64
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -28,6 +27,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.Base64
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)

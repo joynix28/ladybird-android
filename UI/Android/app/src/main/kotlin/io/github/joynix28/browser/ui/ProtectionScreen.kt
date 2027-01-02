@@ -43,13 +43,13 @@ fun ProtectionScreen(settings: BrowserSettings, extensions: List<InstalledExtens
     ListPage(stringResource(R.string.protection), onBack) {
         val blockers = extensions.filter { BundledExtension.of(it.id) != null }
         if (blockers.isNotEmpty()) {
-            item { SectionTitle(stringResource(R.string.protection_blockers)) }
+            title(R.string.protection_blockers)
             items(blockers, key = InstalledExtension::id) { extension ->
                 BlockerRow(extension, { isOn -> actions.setExtensionEnabled(extension.id, isOn) }, { actions.openExtension(extension.id) })
             }
-            item { Separator() }
+            gap()
         }
-        item { SectionTitle(stringResource(R.string.protection_connection)) }
+        title(R.string.protection_connection)
         item {
             SwitchRow(stringResource(R.string.settings_https), settings.prefersHttps, { isOn ->
                 actions.change { it.copy(prefersHttps = isOn) }
@@ -68,8 +68,7 @@ fun ProtectionScreen(settings: BrowserSettings, extensions: List<InstalledExtens
                 actions.change { it.copy(sendsPrivacySignal = isOn) }
             })
         }
-        item { Separator() }
-        item { SectionTitle(stringResource(R.string.sites_cookies)) }
+        title(R.string.sites_cookies)
         item {
             ChoiceRow(stringResource(R.string.cookies_policy), detail = stringResource(protection.cookies.label)) { isChoosingCookies = true }
         }
@@ -79,8 +78,7 @@ fun ProtectionScreen(settings: BrowserSettings, extensions: List<InstalledExtens
             })
         }
         item { ChoiceRow(stringResource(R.string.cookies_clear)) { isAskingToClear = true } }
-        item { Separator() }
-        item { SectionTitle(stringResource(R.string.protection_technologies)) }
+        title(R.string.protection_technologies)
         items(Technology.entries - Technology.UnencryptedPages) { technology ->
             SwitchRow(stringResource(technology.label), technology !in protection.blocked, { isAllowed ->
                 change { it.withBlocked(technology, !isAllowed) }

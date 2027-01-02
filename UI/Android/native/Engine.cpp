@@ -7,6 +7,7 @@
 #include <AK/Hex.h>
 #include <AK/JsonArray.h>
 #include <AK/LexicalPath.h>
+#include <AK/Time.h>
 #include <LibCore/File.h>
 #include <LibCore/Process.h>
 #include <LibCore/Resource.h>
@@ -23,9 +24,11 @@
 
 #include <android/log.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 namespace AndroidUI {
@@ -198,6 +201,7 @@ ErrorOr<Hub::InitialState> Engine::start_hub()
     spawn_options.inherited_handles.append({ "ipc"sv, sockets[1] });
     auto process = TRY(Core::Process::spawn(spawn_options));
     sockets[1].close();
+    m_hub_pid = process.pid();
 
     m_hub = adopt_ref(*new HubConnection(TRY(IPC::Transport::adopt_socket(move(sockets[0])))));
     auto state = m_hub->try_initialize();
@@ -226,12 +230,41 @@ ErrorOr<void> Engine::launch()
     return {};
 }
 
-void Engine::restart()
+// The Hub ends by itself once nothing holds on to its connection. The next one uses the same files, so it has to wait for that.
+void Engine::end_hub()
 {
-    if (m_hub && m_hub->is_open())
-        return;
+    static constexpr auto time_to_end = AK::Duration::from_seconds(4);
+    static constexpr u32 microseconds_between_looks = 20'000;
     m_shown_view_ids.clear();
     m_hub = nullptr;
+    if (!m_hub_pid.has_value())
+        return;
+    auto pid = m_hub_pid.release_value();
+    auto deadline = MonotonicTime::now() + time_to_end;
+    while (waitpid(pid, nullptr, WNOHANG) == 0) {
+        if (MonotonicTime::now() > deadline) {
+            (void)kill(pid, SIGKILL);
+            (void)waitpid(pid, nullptr, 0);
+            return;
+        }
+        usleep(microseconds_between_looks);
+    }
+}
+
+// Starts the Hub again after it stopped, or at once if the application has other arguments for it.
+void Engine::restart(JsonObject const& command)
+{
+    auto arguments = command.get_array("arguments"sv);
+    if (m_hub && m_hub->is_open()) {
+        if (!arguments.has_value())
+            return;
+        JsonObject event;
+        event.set("event"sv, "engineStopped"sv);
+        JavaApplication::send(event);
+    }
+    if (arguments.has_value())
+        m_configuration.set("arguments"sv, *arguments);
+    end_hub();
     if (auto result = launch(); result.is_error())
         report_failure_to_start(MUST(String::formatted("{}", result.error())));
 }
@@ -284,7 +317,7 @@ void Engine::execute(StringView command_json)
     auto const& object = command.value().as_object();
     auto name = text(object, "command"sv);
     if (name == "restart"sv)
-        return restart();
+        return restart(object);
     if (m_hub && m_hub->is_open())
         execute(name, object);
 }

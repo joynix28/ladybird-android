@@ -1,12 +1,12 @@
 package io.github.joynix28.browser.drm
 
-import java.nio.ByteBuffer
-import java.util.UUID
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.util.UUID
 
 class InitializationDataTest {
     private val keyId = ByteArray(16) { it.toByte() }

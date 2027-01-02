@@ -127,6 +127,14 @@ private fun NextStep(state: UpdateState, actions: UpdateActions) {
     }
 }
 
+/** The version that is there to have, as long as the user has not begun with it. */
+val UpdateState.offered: Update?
+    get() = when (this) {
+        is UpdateState.Available -> update
+        is UpdateState.Ready -> update
+        else -> null
+    }
+
 private val UpdateState.update: Update?
     get() = when (this) {
         UpdateState.Current, UpdateState.Checking -> null

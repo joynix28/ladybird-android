@@ -1,6 +1,5 @@
 package io.github.joynix28.browser.ui
 
-import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -24,9 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -41,7 +38,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,13 +53,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
-import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joynix28.browser.Browser
-import io.github.joynix28.browser.BuildConfig
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.engine.Permission
 import io.github.joynix28.browser.pages.AddressInput
-import io.github.joynix28.browser.pages.SearchEngineIcons
 import io.github.joynix28.browser.settings.Autoplay
 import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.settings.CookiePolicy
@@ -79,6 +73,7 @@ import io.github.joynix28.browser.settings.SearchEngine
 import io.github.joynix28.browser.settings.SettingsRepository
 import io.github.joynix28.browser.settings.TabLifetime
 import io.github.joynix28.browser.settings.TabsLayout
+import io.github.joynix28.browser.settings.Tone
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import java.net.URI
@@ -102,8 +97,11 @@ interface SettingsActions {
 /** One part of the settings. */
 @Composable
 fun SettingsScreen(browser: Browser, settings: BrowserSettings, page: SettingsPage, actions: SettingsActions) = when (page) {
-    SettingsPage.Main -> MainSettings(settings, actions)
-    SettingsPage.Search -> SearchSettings(settings, browser.searchEngineIcons, actions)
+    SettingsPage.Main -> {
+        val update by browser.updater.state.collectAsStateWithLifecycle()
+        MainSettings(settings, update.offered, actions)
+    }
+    SettingsPage.Search -> SearchSettings(settings, actions)
     SettingsPage.Tabs -> TabSettings(settings, actions)
     SettingsPage.Home -> HomeSettings(browser, settings, actions)
     SettingsPage.Customize -> CustomizeScreen(settings, actions)
@@ -117,85 +115,7 @@ fun SettingsScreen(browser: Browser, settings: BrowserSettings, page: SettingsPa
     SettingsPage.Licenses -> LicensesScreen(actions::openUrl, actions::goBack)
 }
 
-@Composable
-private fun MainSettings(settings: BrowserSettings, actions: SettingsActions) {
-    val context = LocalContext.current
-    val isDefault = rememberIsDefaultBrowser()
-    ListPage(stringResource(R.string.settings), actions::goBack, Modifier.testTag("settings")) {
-        fun LazyListScope.row(title: Int, icon: Int, detail: @Composable () -> String?, screen: Screen) = item(title) {
-            ChoiceRow(
-                stringResource(title),
-                Modifier.testTag("settings_${screen.tag}"),
-                icon,
-                detail(),
-            ) { actions.open(screen) }
-        }
-
-        fun LazyListScope.row(title: Int, icon: Int, page: SettingsPage, detail: @Composable () -> String? = { null }) =
-            row(title, icon, detail, Screen.Settings(page))
-
-        item { SectionTitle(stringResource(R.string.settings_general)) }
-        row(R.string.settings_search, R.drawable.ic_search, SettingsPage.Search) { settings.searchTitle }
-        row(R.string.settings_tabs, R.drawable.ic_tab, SettingsPage.Tabs)
-        row(R.string.settings_home, R.drawable.ic_home, SettingsPage.Home)
-        row(R.string.settings_customize, R.drawable.ic_brush, SettingsPage.Customize)
-        row(R.string.settings_accessibility, R.drawable.ic_accessibility, SettingsPage.Accessibility)
-        row(R.string.settings_languages, R.drawable.ic_language, SettingsPage.Languages)
-        item {
-            ChoiceRow(
-                stringResource(R.string.settings_default_browser),
-                icon = R.drawable.ic_apps,
-                detail = stringResource(if (isDefault) R.string.is_on else R.string.is_off),
-            ) { context.openSettings(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS) }
-        }
-        item { Separator() }
-        item { SectionTitle(stringResource(R.string.settings_privacy)) }
-        row(R.string.protection, R.drawable.ic_shield, { null }, Screen.Protection)
-        row(R.string.extensions, R.drawable.ic_extension, { null }, Screen.Extensions)
-        row(R.string.settings_sites, R.drawable.ic_sliders, SettingsPage.Sites)
-        row(R.string.passwords, R.drawable.ic_key, { null }, Screen.Passwords)
-        row(R.string.settings_dns, R.drawable.ic_dns, SettingsPage.Dns) { settings.dnsTitle() }
-        item { Separator() }
-        item { SectionTitle(stringResource(R.string.settings_advanced)) }
-        row(R.string.downloads, R.drawable.ic_download, SettingsPage.Downloads)
-        row(R.string.settings_links, R.drawable.ic_open_in_new, SettingsPage.Links) { stringResource(settings.linkOpening.label) }
-        item { Separator() }
-        item { SectionTitle(stringResource(R.string.settings_about)) }
-        row(R.string.updates, R.drawable.ic_update, { stringResource(R.string.version, BuildConfig.VERSION_NAME) }, Screen.Updates)
-        row(R.string.settings_licenses, R.drawable.ic_document, SettingsPage.Licenses)
-        row(R.string.settings_log, R.drawable.ic_log, SettingsPage.Log)
-        item {
-            ChoiceRow(stringResource(R.string.settings_welcome), icon = R.drawable.ic_info) { actions.open(Screen.Welcome) }
-        }
-    }
-}
-
-/** What tests know a row by. The names of classes are others in the builds that they look at. */
-private val Screen.tag: String
-    get() = when (this) {
-        is Screen.Settings -> page.name.lowercase()
-        Screen.Protection -> "protection"
-        Screen.Extensions -> "extensions"
-        Screen.Passwords -> "passwords"
-        Screen.Updates -> "updates"
-        else -> ""
-    }
-
-private val BrowserSettings.searchTitle: String
-    get() = if (searchEngine == SearchEngine.Own) {
-        ownSearchEngines.find { it.url == ownSearchUrl }?.title ?: ownSearchUrl
-    } else {
-        searchEngine.title
-    }
-
-@Composable
-private fun BrowserSettings.dnsTitle(): String = when (dnsProvider) {
-    DnsProvider.System -> stringResource(R.string.dns_system)
-    DnsProvider.Own -> dnsServer?.host ?: stringResource(R.string.dns_own)
-    else -> dnsProvider.title.orEmpty()
-}
-
-private fun Context.openSettings(action: String, build: Intent.() -> Unit = {}) {
+internal fun Context.openSettings(action: String, build: Intent.() -> Unit = {}) {
     try {
         startActivity(Intent(action).apply(build))
     } catch (_: ActivityNotFoundException) {
@@ -203,27 +123,15 @@ private fun Context.openSettings(action: String, build: Intent.() -> Unit = {}) 
     }
 }
 
-/** Whether links of other applications open in this browser. */
-@Composable
-private fun rememberIsDefaultBrowser(): Boolean {
-    val context = LocalContext.current
-    var isDefault by remember { mutableStateOf(false) }
-    LifecycleResumeEffect(Unit) {
-        isDefault = context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_BROWSER)
-        onPauseOrDispose {}
-    }
-    return isDefault
-}
-
 // --- Search
 
 @Composable
-private fun SearchSettings(settings: BrowserSettings, icons: SearchEngineIcons, actions: SettingsActions) {
+private fun SearchSettings(settings: BrowserSettings, actions: SettingsActions) {
     var isAdding by rememberSaveable { mutableStateOf(false) }
     ListPage(stringResource(R.string.settings_search), actions::goBack) {
-        item { SectionTitle(stringResource(R.string.search_regular)) }
+        title(R.string.search_regular)
         items(SearchEngine.entries.filter { it != SearchEngine.Own }, key = { "regular-${it.name}" }) { engine ->
-            EngineRow(engine, settings.searchEngine == engine, icons, "engine_${engine.name}") {
+            EngineRow(engine, settings.searchEngine == engine, "engine_${engine.name}") {
                 actions.change { it.copy(searchEngine = engine) }
             }
         }
@@ -233,7 +141,7 @@ private fun SearchSettings(settings: BrowserSettings, icons: SearchEngineIcons, 
                 isSelected = settings.searchEngine == SearchEngine.Own && settings.ownSearchUrl == engine.url,
                 onSelect = { actions.change { it.copy(searchEngine = SearchEngine.Own, ownSearchUrl = engine.url) } },
                 detail = URI(engine.url.replace("%s", "")).host,
-                leading = { SiteIconImage(null, engine.title, size = 26.dp) },
+                leading = { StoneIcon(R.drawable.ic_search, Tone.Lagoon) },
                 trailing = {
                     IconButton({
                         actions.change { current ->
@@ -250,20 +158,18 @@ private fun SearchSettings(settings: BrowserSettings, icons: SearchEngineIcons, 
         item {
             ChoiceRow(stringResource(R.string.search_add), Modifier.testTag("engine_add"), R.drawable.ic_add) { isAdding = true }
         }
-        item { Separator() }
-        item { SectionTitle(stringResource(R.string.search_private)) }
+        title(R.string.search_private)
         item {
             RadioRow(stringResource(R.string.search_private_same), settings.privateSearchEngine == null, {
                 actions.change { it.copy(privateSearchEngine = null) }
             })
         }
         items(SearchEngine.entries.filter { it != SearchEngine.Own }, key = { "private-${it.name}" }) { engine ->
-            EngineRow(engine, settings.privateSearchEngine == engine, icons, "private_engine_${engine.name}") {
+            EngineRow(engine, settings.privateSearchEngine == engine, "private_engine_${engine.name}") {
                 actions.change { it.copy(privateSearchEngine = engine) }
             }
         }
-        item { Separator() }
-        item { SectionTitle(stringResource(R.string.search_field)) }
+        title(R.string.search_field)
         item {
             SwitchRow(stringResource(R.string.search_suggestions), settings.showsSearchSuggestions, { isOn ->
                 actions.change { it.copy(showsSearchSuggestions = isOn) }
@@ -284,21 +190,18 @@ private fun SearchSettings(settings: BrowserSettings, icons: SearchEngineIcons, 
     }
 }
 
-private fun nameOfCountry(code: String): String = Locale.Builder().setRegion(code).build().displayCountry
+fun nameOfCountry(code: String): String = Locale.Builder().setRegion(code).build().displayCountry
 
-/** A search engine, with its icon and the country that it is from. */
+/** A search engine, with its sign and what sets it apart. */
 @Composable
-fun EngineRow(engine: SearchEngine, isSelected: Boolean, icons: SearchEngineIcons, tag: String, onSelect: () -> Unit) {
-    val icon by produceState<ByteArray?>(null, engine) { value = icons.load(engine) }
-    RadioRow(
-        title = engine.title,
-        isSelected = isSelected,
-        onSelect = onSelect,
-        modifier = Modifier.testTag(tag),
-        detail = engine.country?.let(::nameOfCountry),
-        leading = { SiteIconImage(icon, engine.host, size = 26.dp) },
-    )
-}
+fun EngineRow(engine: SearchEngine, isSelected: Boolean, tag: String, onSelect: () -> Unit) = RadioRow(
+    title = engine.title,
+    isSelected = isSelected,
+    onSelect = onSelect,
+    modifier = Modifier.testTag(tag),
+    detail = (engine.traits.map { stringResource(it.label) } + listOfNotNull(engine.country?.let(::nameOfCountry))).joinToString(", "),
+    leading = { EngineLogo(engine) },
+)
 
 @Composable
 private fun OwnEngineDialog(onDismiss: () -> Unit, onSave: (OwnSearchEngine) -> Unit) {
@@ -334,7 +237,7 @@ private fun OwnEngineDialog(onDismiss: () -> Unit, onSave: (OwnSearchEngine) -> 
 
 @Composable
 private fun TabSettings(settings: BrowserSettings, actions: SettingsActions) = ListPage(stringResource(R.string.settings_tabs), actions::goBack) {
-    item { SectionTitle(stringResource(R.string.tabs_layout)) }
+    title(R.string.tabs_layout)
     item {
         RadioRow(stringResource(R.string.tabs_layout_grid), settings.look.tabsLayout == TabsLayout.Grid, {
             actions.change { it.copy(look = it.look.copy(tabsLayout = TabsLayout.Grid)) }
@@ -345,8 +248,7 @@ private fun TabSettings(settings: BrowserSettings, actions: SettingsActions) = L
             actions.change { it.copy(look = it.look.copy(tabsLayout = TabsLayout.List)) }
         })
     }
-    item { Separator() }
-    item { SectionTitle(stringResource(R.string.tabs_lifetime)) }
+    title(R.string.tabs_lifetime)
     items(TabLifetime.entries) { lifetime ->
         val label = when (lifetime) {
             TabLifetime.Forever -> R.string.tabs_lifetime_forever
@@ -356,7 +258,7 @@ private fun TabSettings(settings: BrowserSettings, actions: SettingsActions) = L
         }
         RadioRow(stringResource(label), settings.tabLifetime == lifetime, { actions.change { it.copy(tabLifetime = lifetime) } })
     }
-    item { Separator() }
+    gap()
     item {
         SwitchRow(stringResource(R.string.tabs_restore), settings.restoresTabs, { isOn -> actions.change { it.copy(restoresTabs = isOn) } })
     }
@@ -382,14 +284,13 @@ private fun HomeSettings(browser: Browser, settings: BrowserSettings, actions: S
         if (picture != null) scope.launch { if (browser.homePicture.use(picture)) change { it.copy(hasPicture = true) } }
     }
     ListPage(stringResource(R.string.settings_home), actions::goBack) {
-        item { SectionTitle(stringResource(R.string.home_shows)) }
+        title(R.string.home_shows)
         item { SwitchRow(stringResource(R.string.home_shortcuts), home.showsShortcuts, { isOn -> change { it.copy(showsShortcuts = isOn) } }) }
         item { SwitchRow(stringResource(R.string.home_last_page), home.showsLastPage, { isOn -> change { it.copy(showsLastPage = isOn) } }) }
         item { SwitchRow(stringResource(R.string.bookmarks), home.showsBookmarks, { isOn -> change { it.copy(showsBookmarks = isOn) } }) }
         item { SwitchRow(stringResource(R.string.history), home.showsHistory, { isOn -> change { it.copy(showsHistory = isOn) } }) }
         item { SwitchRow(stringResource(R.string.home_clock), home.showsClock, { isOn -> change { it.copy(showsClock = isOn) } }) }
-        item { Separator() }
-        item { SectionTitle(stringResource(R.string.home_picture)) }
+        title(R.string.home_picture)
         item {
             ChoiceRow(stringResource(R.string.home_picture_choose), icon = R.drawable.ic_image) {
                 pickPicture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -400,8 +301,7 @@ private fun HomeSettings(browser: Browser, settings: BrowserSettings, actions: S
                 ChoiceRow(stringResource(R.string.home_picture_remove), icon = R.drawable.ic_delete) { change { it.copy(hasPicture = false) } }
             }
         }
-        item { Separator() }
-        item { SectionTitle(stringResource(R.string.home_button)) }
+        title(R.string.home_button)
         item { RadioRow(stringResource(R.string.home_button_new_tab), home.address.isEmpty(), { change { it.copy(address = "") } }) }
         item {
             RadioRow(
@@ -434,10 +334,9 @@ private fun HomeSettings(browser: Browser, settings: BrowserSettings, actions: S
 private fun AccessibilitySettings(settings: BrowserSettings, actions: SettingsActions) {
     val context = LocalContext.current
     ListPage(stringResource(R.string.settings_accessibility), actions::goBack) {
-        item { SectionTitle(stringResource(R.string.accessibility_size)) }
+        title(R.string.accessibility_size)
         item { ZoomSetting(settings.zoomPercent) { percent -> actions.change { it.copy(zoomPercent = percent) } } }
-        item { Separator() }
-        item { SectionTitle(stringResource(R.string.accessibility_pages)) }
+        title(R.string.accessibility_pages)
         item {
             SwitchRow(stringResource(R.string.accessibility_dark), settings.darkensPages, { isOn ->
                 actions.change { it.copy(darkensPages = isOn) }
@@ -448,7 +347,7 @@ private fun AccessibilitySettings(settings: BrowserSettings, actions: SettingsAc
                 actions.change { it.copy(look = it.look.copy(hasLargeButtons = isOn)) }
             })
         }
-        item { Separator() }
+        gap()
         item {
             ChoiceRow(
                 stringResource(R.string.accessibility_device),
@@ -497,7 +396,7 @@ private fun LanguageSettings(settings: BrowserSettings, actions: SettingsActions
     val languages = settings.pageLanguages.ifEmpty { deviceLanguages }
     fun set(languages: List<String>) = actions.change { it.copy(pageLanguages = languages.distinct()) }
     ListPage(stringResource(R.string.settings_languages), actions::goBack) {
-        item { SectionTitle(stringResource(R.string.languages_browser)) }
+        title(R.string.languages_browser)
         item {
             ChoiceRow(
                 stringResource(R.string.languages_browser_change),
@@ -511,8 +410,7 @@ private fun LanguageSettings(settings: BrowserSettings, actions: SettingsActions
                 }
             }
         }
-        item { Separator() }
-        item { SectionTitle(stringResource(R.string.languages_pages)) }
+        title(R.string.languages_pages)
         item {
             Text(
                 stringResource(R.string.languages_pages_text),
@@ -521,10 +419,10 @@ private fun LanguageSettings(settings: BrowserSettings, actions: SettingsActions
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        itemsIndexed(languages, key = { _, tag -> tag }) { index, tag ->
+        items(languages, key = { it }) { tag ->
+            val index = languages.indexOf(tag)
             ChoiceRow(
                 Locale.forLanguageTag(tag).let { it.getDisplayName(it) }.replaceFirstChar(Char::titlecase),
-                Modifier.animateItem(),
                 detail = Locale.forLanguageTag(tag).displayName,
                 trailing = {
                     Row {
@@ -583,18 +481,18 @@ private fun LanguageDialog(except: List<String>, onDismiss: () -> Unit, onChoose
 private fun SiteSettings(settings: BrowserSettings, actions: SettingsActions) {
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     ListPage(stringResource(R.string.settings_sites), actions::goBack) {
-        item { SectionTitle(stringResource(R.string.sites_content)) }
+        title(R.string.sites_content)
         item {
             SwitchRow(stringResource(R.string.sites_desktop), settings.requestsDesktopSites, { isOn ->
                 actions.change { it.copy(requestsDesktopSites = isOn) }
-            }, icon = R.drawable.ic_desktop)
+            }, icon = R.drawable.ic_desktop, tone = Tone.Sea)
         }
-        item { Separator() }
-        item { SectionTitle(stringResource(R.string.sites_permissions)) }
+        title(R.string.sites_permissions)
         item {
             ChoiceRow(
                 stringResource(R.string.sites_autoplay),
                 icon = R.drawable.ic_autoplay,
+                tone = Tone.Coral,
                 detail = stringResource(settings.autoplay.label),
             ) { choosing = AUTOPLAY }
         }
@@ -602,6 +500,7 @@ private fun SiteSettings(settings: BrowserSettings, actions: SettingsActions) {
             ChoiceRow(
                 stringResource(permission.label),
                 icon = permission.icon,
+                tone = permission.tone,
                 detail = stringResource(if (permission in settings.refusedPermissions) R.string.sites_blocked else R.string.sites_ask),
             ) { choosing = permission.name }
         }
@@ -609,6 +508,7 @@ private fun SiteSettings(settings: BrowserSettings, actions: SettingsActions) {
             ChoiceRow(
                 stringResource(R.string.sites_cookies),
                 icon = R.drawable.ic_cookie,
+                tone = Tone.Sand,
                 detail = stringResource(settings.protection.cookies.label),
             ) { choosing = COOKIES }
         }
@@ -618,13 +518,14 @@ private fun SiteSettings(settings: BrowserSettings, actions: SettingsActions) {
                 settings.playsProtectedContent,
                 { isOn -> actions.change { it.copy(playsProtectedContent = isOn) } },
                 icon = R.drawable.ic_movie,
+                tone = Tone.Violet,
                 detail = stringResource(R.string.sites_protected_text),
             )
         }
         item {
             SwitchRow(stringResource(R.string.sites_popups), settings.blocksPopUps, { isOn ->
                 actions.change { it.copy(blocksPopUps = isOn) }
-            }, icon = R.drawable.ic_block)
+            }, icon = R.drawable.ic_block, tone = Tone.Coral)
         }
     }
     when (val choice = choosing) {
@@ -721,6 +622,14 @@ val Permission.icon: Int
         Permission.Notifications -> R.drawable.ic_notifications
     }
 
+val Permission.tone: Tone
+    get() = when (this) {
+        Permission.Camera -> Tone.Violet
+        Permission.Location -> Tone.Kelp
+        Permission.Microphone -> Tone.Coral
+        Permission.Notifications -> Tone.Sand
+    }
+
 // --- DNS
 
 @Composable
@@ -755,6 +664,7 @@ private fun DnsSettings(settings: BrowserSettings, actions: SettingsActions) {
                 settings.dnsProvider == DnsProvider.System,
                 { actions.change { it.copy(dnsProvider = DnsProvider.System) } },
                 detail = stringResource(R.string.dns_system_text),
+                leading = { StoneIcon(R.drawable.ic_globe, Tone.Sea) },
             )
         }
         items(DnsProvider.entries.filter { it.server != null }, key = { it.name }) { provider ->
@@ -763,6 +673,7 @@ private fun DnsSettings(settings: BrowserSettings, actions: SettingsActions) {
                 settings.dnsProvider == provider,
                 { actions.change { it.copy(dnsProvider = provider) } },
                 Modifier.testTag("dns_${provider.name}"),
+                leading = { provider.logo?.let { BrandLogo(it, provider.title.orEmpty()) } },
                 detail = listOfNotNull(
                     provider.country?.let(::nameOfCountry),
                     stringResource(provider.filter.label),
@@ -776,16 +687,17 @@ private fun DnsSettings(settings: BrowserSettings, actions: SettingsActions) {
                 settings.dnsProvider == DnsProvider.Own,
                 { isEditing = true },
                 detail = settings.ownDnsUrl.ifEmpty { null },
+                leading = { StoneIcon(R.drawable.ic_edit, Tone.Violet) },
                 trailing = { DnsTime(DnsProvider.Own, times, isMeasuring) },
             )
         }
-        item { Separator() }
+        gap()
         item {
             ChoiceRow(
                 stringResource(if (isMeasuring) R.string.dns_checking else R.string.dns_check),
                 Modifier.testTag("dns_check"),
                 R.drawable.ic_schedule,
-                stringResource(R.string.dns_check_text),
+                detail = stringResource(R.string.dns_check_text),
                 isEnabled = !isMeasuring,
             ) { measureAll() }
         }
@@ -843,7 +755,7 @@ private fun DownloadSettings(settings: BrowserSettings, actions: SettingsActions
         }
     }
     ListPage(stringResource(R.string.settings_downloads), actions::goBack) {
-        item { SectionTitle(stringResource(R.string.downloads_folder)) }
+        title(R.string.downloads_folder)
         item {
             RadioRow(
                 stringResource(R.string.downloads_folder_device),
@@ -860,8 +772,7 @@ private fun DownloadSettings(settings: BrowserSettings, actions: SettingsActions
                 detail = settings.downloadFolder.ifEmpty { null }?.let { it.toUri().lastPathSegment?.substringAfter(':') },
             )
         }
-        item { Separator() }
-        item { SectionTitle(stringResource(R.string.downloads_removal)) }
+        title(R.string.downloads_removal)
         items(DownloadRemoval.entries) { removal ->
             val (title, text) = when (removal) {
                 DownloadRemoval.Ask -> R.string.downloads_removal_ask to null
@@ -875,7 +786,7 @@ private fun DownloadSettings(settings: BrowserSettings, actions: SettingsActions
                 detail = text?.let { stringResource(it) },
             )
         }
-        item { Separator() }
+        gap()
         item {
             SwitchRow(stringResource(R.string.downloads_elsewhere), settings.downloadsElsewhere, { isOn ->
                 actions.change { it.copy(downloadsElsewhere = isOn) }
@@ -887,7 +798,7 @@ private fun DownloadSettings(settings: BrowserSettings, actions: SettingsActions
 // --- Links that open other applications
 
 @get:StringRes
-private val LinkOpening.label: Int
+val LinkOpening.label: Int
     get() = when (this) {
         LinkOpening.Always -> R.string.links_always
         LinkOpening.Ask -> R.string.links_ask

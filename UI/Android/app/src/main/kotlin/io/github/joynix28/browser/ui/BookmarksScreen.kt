@@ -57,6 +57,7 @@ import io.github.joynix28.browser.data.Bookmark
 import io.github.joynix28.browser.data.BookmarkFolder
 import io.github.joynix28.browser.pages.HomeScreen
 import io.github.joynix28.browser.pages.PageAddress
+import io.github.joynix28.browser.settings.Tone
 import kotlinx.coroutines.launch
 
 /** The pages that the user kept, in folders. */
@@ -260,6 +261,7 @@ private fun Library(
             folder.name,
             Modifier.animateItem(),
             R.drawable.ic_folder,
+            Tone.Sand,
             pluralStringResource(R.plurals.bookmarks_count, count, count),
             trailing = {
                 IconButton({ onEditFolder(folder) }) { BrowserIcon(R.drawable.ic_more, stringResource(R.string.bookmarks_edit_folder, folder.name)) }

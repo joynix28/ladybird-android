@@ -1,19 +1,24 @@
 package io.github.joynix28.browser.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joynix28.browser.Browser
@@ -24,6 +29,7 @@ import io.github.joynix28.browser.engine.SitePermission
 import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.settings.Protection
+import io.github.joynix28.browser.settings.Tone
 import io.github.joynix28.browser.tabs.Tab
 
 /** Whether the connection to a site is secure, what the user is kept from there, and what the site may use of the device. */
@@ -32,53 +38,79 @@ fun SiteSheet(browser: Browser, settings: BrowserSettings, tab: Tab, actions: Br
     val address = tab.address
     val host = address.host
     val icons by browser.icons.collectAsStateWithLifecycle()
+    val buttons by browser.extensions.buttons.collectAsStateWithLifecycle()
     BrowserSheet(onDismiss) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            ChoiceRow(
-                address.site,
-                detail = tab.url,
-                trailing = { SiteIconImage(icons[host], host, size = 28.dp) },
-            )
-            Separator()
-            Connection(address, isCertificateShown = address.connection == PageAddress.Connection.Secure && host != null) {
-                if (host != null) {
-                    onDismiss()
-                    actions.open(Screen.Certificate(host, address.port))
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                Modifier.padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                SiteTile(icons[host], host, 52.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(address.site, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        tab.url,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            RowGroup {
+                Connection(address, isCertificateShown = address.connection == PageAddress.Connection.Secure && host != null) {
+                    if (host != null) {
+                        onDismiss()
+                        actions.open(Screen.Certificate(host, address.port))
+                    }
                 }
             }
             if (host != null) {
-                Separator()
-                ExtensionButtons(browser, tab, onDismiss)
-                val site = tab.page.site ?: host
-                SwitchRow(
-                    stringResource(R.string.technology_scripts),
-                    settings.protection.mayRunScripts(site),
-                    { mayRun -> browser.changeProtection(tab) { it.withScripts(site, mayRun) } },
-                    icon = R.drawable.ic_script,
-                )
-                ChoiceRow(stringResource(R.string.protection), icon = R.drawable.ic_shield) {
-                    onDismiss()
-                    actions.open(Screen.Protection)
+                RowGroup {
+                    buttons.filter { !tab.isPrivate || it.runsInPrivateTabs }.forEach { extension ->
+                        ExtensionButtonRow(extension, tab.viewId) {
+                            onDismiss()
+                            tab.viewId?.let { browser.engine.commands.clickExtension(it, extension) }
+                        }
+                    }
+                    val site = tab.page.site ?: host
+                    SwitchRow(
+                        stringResource(R.string.technology_scripts),
+                        settings.protection.mayRunScripts(site),
+                        { mayRun -> browser.changeProtection(tab) { it.withScripts(site, mayRun) } },
+                        icon = R.drawable.ic_script,
+                        tone = Tone.Sea,
+                    )
+                    ChoiceRow(stringResource(R.string.protection), icon = R.drawable.ic_shield, tone = Tone.Kelp) {
+                        onDismiss()
+                        actions.open(Screen.Protection)
+                    }
                 }
             }
             val origin = tab.page.origin
             val viewId = tab.viewId
             if (origin != null && viewId != null) {
-                Separator()
-                SectionTitle(stringResource(R.string.site_permissions))
-                SitePermissions(tab.page.permissions, settings.refusedPermissions) { permission, decision ->
-                    browser.engine.commands.setPermission(viewId, origin, permission, decision)
+                Column {
+                    SectionTitle(stringResource(R.string.site_permissions))
+                    RowGroup {
+                        SitePermissions(tab.page.permissions, settings.refusedPermissions) { permission, decision ->
+                            browser.engine.commands.setPermission(viewId, origin, permission, decision)
+                        }
+                    }
                 }
             }
             if (host != null) {
-                Separator()
-                ChoiceRow(
-                    stringResource(R.string.site_clear_data),
-                    icon = R.drawable.ic_clean,
-                    detail = stringResource(R.string.site_clear_data_text),
-                ) {
-                    onDismiss()
-                    browser.clearDataOfSite(tab)
+                RowGroup {
+                    ChoiceRow(
+                        stringResource(R.string.site_clear_data),
+                        icon = R.drawable.ic_clean,
+                        tone = Tone.Coral,
+                        detail = stringResource(R.string.site_clear_data_text),
+                    ) {
+                        onDismiss()
+                        browser.clearDataOfSite(tab)
+                    }
                 }
             }
         }
@@ -97,6 +129,7 @@ private fun Connection(address: PageAddress, isCertificateShown: Boolean, onShow
         stringResource(title),
         Modifier.testTag("connection"),
         icon,
+        if (address.connection == PageAddress.Connection.Insecure) Tone.Coral else Tone.Kelp,
         stringResource(text),
         trailing = if (isCertificateShown) {
             { BrowserIcon(R.drawable.ic_chevron_right, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -119,6 +152,7 @@ private fun SitePermissions(
         ChoiceRow(
             stringResource(permission.label),
             icon = permission.icon,
+            tone = permission.tone,
             detail = stringResource(labelOf(decisionOf(permission, permissions, refused))),
         ) { choosing = permission }
     }

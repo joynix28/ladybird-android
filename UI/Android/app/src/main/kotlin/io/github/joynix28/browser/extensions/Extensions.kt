@@ -10,9 +10,6 @@ import io.github.joynix28.browser.engine.ExtensionButton
 import io.github.joynix28.browser.engine.InstalledExtension
 import io.github.joynix28.browser.engine.Question
 import io.github.joynix28.browser.tabs.TabsState
-import java.io.File
-import java.io.IOException
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +25,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+import java.io.IOException
+import kotlin.time.Duration.Companion.seconds
 
 /** The page that the button of an extension opened, for the page in another view. */
 data class ExtensionPopup(val viewId: Long, val ownerViewId: Long, val extensionId: String, val height: Int, val isReady: Boolean)

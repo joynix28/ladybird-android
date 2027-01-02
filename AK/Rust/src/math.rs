@@ -6,9 +6,9 @@
 
 //! The math functions of AK/Math.h, which unlike the f32 and f64 methods give the same results on every platform.
 
-mod fdlibm;
+mod hyperbolic;
 
-pub use fdlibm::{acosh, asinh, atanh};
+pub use hyperbolic::{acosh, asinh, atanh};
 
 // SAFETY: These are pure functions defined by AK/MathFunctions.cpp.
 unsafe extern "C" {

@@ -6,13 +6,15 @@ include(${LADYBIRD_SOURCE_DIR}/UI/cmake/ResourceFiles.cmake)
 add_library(androidui SHARED
     Engine.cpp
     EngineEntryPoints.cpp
+    FramePainter.cpp
     HubConnection.cpp
     JavaApplication.cpp
     PageSurface.cpp
     Tab.cpp
 )
 target_include_directories(androidui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/../../.. ${LADYBIRD_SOURCE_DIR} ${LADYBIRD_SOURCE_DIR}/Services)
-target_link_libraries(androidui PRIVATE hubipc AK LibCore LibGfx LibHTTP LibIPC LibURL LibWebCommon LibWebView android log)
+# NB: ANGLE, which pages get WebGL from, has libraries of the same names. Those of the system are the shared ones.
+target_link_libraries(androidui PRIVATE hubipc AK LibCore LibGfx LibHTTP LibIPC LibURL LibWebCommon LibWebView android log "-l:libEGL.so" "-l:libGLESv3.so")
 # Only the functions that the application calls are visible outside of the library. The rest of it can then not be taken
 # for, or replaced by, something of the same name in the libraries of the system that share the process.
 target_link_options(androidui PRIVATE

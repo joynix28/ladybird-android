@@ -5,15 +5,15 @@ import io.github.joynix28.browser.engine.jsonObjectOf
 import io.github.joynix28.browser.engine.objectAt
 import io.github.joynix28.browser.engine.text
 import io.github.joynix28.browser.readAtMost
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.net.URL
 import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 import kotlin.time.Duration.Companion.hours
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 /** Where a later version of an extension is. */
 data class ExtensionRelease(val version: String, val url: String, val sha256: String?)

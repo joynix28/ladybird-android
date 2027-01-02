@@ -1,120 +1,148 @@
 package io.github.joynix28.browser.ui.theme
 
+import android.content.Context
 import androidx.annotation.ColorInt
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
+import io.github.joynix28.browser.settings.Look
+import io.github.joynix28.browser.settings.Water
 
-/** All shades of a color, from 0 for black to 100 for white, which look as light as each other in every color. */
-private class Shades(@ColorInt color: Int) {
-    private val hue: Float
-    private val chroma: Float
+/** What the water is painted with, from far away to the dry ground. */
+@Immutable
+data class WaterColors(val deep: Color, val middle: Color, val shallow: Color, val sand: Color, val isNight: Boolean = false) {
+    constructor(water: Water) : this(Color(water.deep), Color(water.middle), Color(water.shallow), Color(water.sand), water == Water.Abyss)
 
-    init {
-        val (hue, chroma) = FloatArray(3).also { ColorUtils.colorToM3HCT(color, it) }
-        this.hue = hue
-        this.chroma = chroma
+    /** The same water after sunset. */
+    fun atNight(): WaterColors = if (isNight) {
+        this
+    } else {
+        copy(
+            deep = Shades(deep).at(6, 24f),
+            middle = Shades(middle).at(20, 30f),
+            shallow = Shades(shallow).at(52, 40f),
+        )
     }
 
-    fun at(lightness: Int, strength: Float = 1f): Color = Color(ColorUtils.M3HCTToColor(hue, chroma * strength, lightness.toFloat()))
+    companion object {
+        /** A water of any color that the user likes. */
+        fun around(@ColorInt color: Int): WaterColors {
+            val shades = Shades(Color(color))
+            return WaterColors(shades.at(24), shades.at(54), shades.at(87), shades.turned(150f).at(92, 26f))
+        }
+    }
 }
 
-/** White, grays and black, with the accent of the user for what can be pressed or is switched on. */
-fun colorSchemeOf(@ColorInt accent: Int, isDark: Boolean, isBlack: Boolean = false): ColorScheme =
-    if (isDark) darkColors(Shades(accent), isBlack) else lightColors(Shades(accent))
+/** The water that the user chose. */
+fun Look.waterColors(context: Context): WaterColors = when (water) {
+    Water.Wallpaper -> WaterColors.around(dynamicLightColorScheme(context).primary.toArgb())
+    Water.Custom -> WaterColors.around(customColor)
+    else -> WaterColors(water)
+}
 
-private fun lightColors(accent: Shades) = lightColorScheme(
-    primary = accent.at(38),
-    onPrimary = Color.White,
-    primaryContainer = accent.at(91, 0.45f),
-    onPrimaryContainer = accent.at(18),
-    inversePrimary = accent.at(78),
-    secondary = Color(0xFF55605C),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE7ECE9),
-    onSecondaryContainer = Color(0xFF161B19),
-    tertiary = accent.at(38),
-    onTertiary = Color.White,
-    tertiaryContainer = accent.at(91, 0.45f),
-    onTertiaryContainer = accent.at(18),
-    background = Color.White,
-    onBackground = Color(0xFF161B19),
-    surface = Color.White,
-    onSurface = Color(0xFF161B19),
-    surfaceVariant = Color(0xFFECEFED),
-    onSurfaceVariant = Color(0xFF59635F),
-    surfaceTint = Color.White,
-    inverseSurface = Color(0xFF262C2A),
-    inverseOnSurface = Color(0xFFF1F4F2),
-    outline = Color(0xFF7F8B86),
-    outlineVariant = Color(0xFFDFE4E1),
-    surfaceBright = Color.White,
-    surfaceDim = Color(0xFFE2E6E4),
-    surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF7F8F7),
-    surfaceContainer = Color(0xFFF1F4F2),
-    surfaceContainerHigh = Color(0xFFEAEEEC),
-    surfaceContainerHighest = Color(0xFFE3E8E5),
-)
+/** All shades of a color, from 0 for black to 100 for white, which look as light as each other in every color. */
+private class Shades(private val hue: Float, private val chroma: Float) {
+    constructor(hueAndChroma: Pair<Float, Float>) : this(hueAndChroma.first, hueAndChroma.second)
 
-private fun darkColors(accent: Shades, isBlack: Boolean) = darkColorScheme(
-    primary = accent.at(76),
-    onPrimary = accent.at(14),
-    primaryContainer = accent.at(28, 0.7f),
-    onPrimaryContainer = accent.at(92, 0.5f),
-    inversePrimary = accent.at(38),
-    secondary = Color(0xFFB0BBB6),
-    onSecondary = Color(0xFF1F2624),
-    secondaryContainer = Color(0xFF343B39),
-    onSecondaryContainer = Color(0xFFE9EDEB),
-    tertiary = accent.at(76),
-    onTertiary = accent.at(14),
-    tertiaryContainer = accent.at(28, 0.7f),
-    onTertiaryContainer = accent.at(92, 0.5f),
-    background = if (isBlack) Color.Black else Color(0xFF191C1B),
-    onBackground = Color(0xFFE9EDEB),
-    surface = if (isBlack) Color.Black else Color(0xFF191C1B),
-    onSurface = Color(0xFFE9EDEB),
-    surfaceVariant = Color(0xFF2E3432),
-    onSurfaceVariant = Color(0xFFA9B4AF),
-    surfaceTint = Color(0xFF191C1B),
-    inverseSurface = Color(0xFFE9EDEB),
-    inverseOnSurface = Color(0xFF191C1B),
-    outline = Color(0xFF7C8883),
-    outlineVariant = Color(0xFF343B39),
-    surfaceBright = Color(0xFF3A413F),
-    surfaceDim = if (isBlack) Color.Black else Color(0xFF191C1B),
-    surfaceContainerLowest = if (isBlack) Color.Black else Color(0xFF131615),
-    surfaceContainerLow = if (isBlack) Color(0xFF0E100F) else Color(0xFF1F2322),
-    surfaceContainer = if (isBlack) Color(0xFF151817) else Color(0xFF252A28),
-    surfaceContainerHigh = if (isBlack) Color(0xFF1E2220) else Color(0xFF2D3331),
-    surfaceContainerHighest = if (isBlack) Color(0xFF282D2B) else Color(0xFF373E3B),
-)
+    constructor(color: Color) : this(FloatArray(3).also { ColorUtils.colorToM3HCT(color.toArgb(), it) }.let { it[0] to it[1] })
 
-/** Private tabs have a color of their own in every theme, so that nobody takes them for others. */
-val PrivateColors: ColorScheme = darkColorScheme(
-    primary = Color(0xFFC9B6F2),
-    onPrimary = Color(0xFF2A1C4A),
-    primaryContainer = Color(0xFF4A3A70),
-    onPrimaryContainer = Color(0xFFEDE4FF),
-    secondary = Color(0xFFC3BACF),
-    onSecondary = Color(0xFF2B2634),
-    secondaryContainer = Color(0xFF443C52),
-    onSecondaryContainer = Color(0xFFEFEAF6),
-    background = Color(0xFF262032),
-    onBackground = Color(0xFFEFEAF6),
-    surface = Color(0xFF262032),
-    onSurface = Color(0xFFEFEAF6),
-    surfaceVariant = Color(0xFF3E364B),
-    onSurfaceVariant = Color(0xFFBDB3CB),
-    surfaceTint = Color(0xFF262032),
-    outline = Color(0xFF94899F),
-    outlineVariant = Color(0xFF453C53),
-    surfaceContainerLowest = Color(0xFF1E1929),
-    surfaceContainerLow = Color(0xFF2C253A),
-    surfaceContainer = Color(0xFF332B42),
-    surfaceContainerHigh = Color(0xFF3C334C),
-    surfaceContainerHighest = Color(0xFF463C58),
-)
+    /** @param strength how colorful it is at most. A color that has little to begin with never has more. */
+    fun at(lightness: Int, strength: Float = 120f): Color =
+        Color(ColorUtils.M3HCTToColor(hue, chroma.coerceAtMost(strength), lightness.toFloat()))
+
+    /** The shades on another side of the color wheel. */
+    fun turned(degrees: Float): Shades = Shades((hue + degrees).mod(360f), chroma)
+}
+
+/** The colors of the browser, all of which come from its water. */
+fun colorSchemeOf(water: WaterColors, isDark: Boolean, isBlack: Boolean = false): ColorScheme =
+    if (isDark) darkColors(water, isBlack) else lightColors(water)
+
+private fun lightColors(water: WaterColors): ColorScheme {
+    val deep = Shades(water.deep)
+    val middle = Shades(water.middle)
+    val sand = Shades(water.sand)
+    return lightColorScheme(
+        primary = middle.at(40, 66f),
+        onPrimary = Color.White,
+        primaryContainer = Shades(water.shallow).at(91, 28f),
+        onPrimaryContainer = deep.at(16, 36f),
+        inversePrimary = middle.at(80, 40f),
+        secondary = deep.at(32, 30f),
+        onSecondary = Color.White,
+        secondaryContainer = middle.at(92, 14f),
+        onSecondaryContainer = deep.at(18, 24f),
+        tertiary = sand.at(38, 48f),
+        onTertiary = Color.White,
+        tertiaryContainer = sand.at(91, 34f),
+        onTertiaryContainer = sand.at(18, 34f),
+        background = middle.at(97, 9f),
+        onBackground = deep.at(12, 14f),
+        surface = middle.at(97, 9f),
+        onSurface = deep.at(12, 14f),
+        surfaceVariant = middle.at(91, 9f),
+        onSurfaceVariant = deep.at(38, 12f),
+        surfaceTint = middle.at(97, 9f),
+        inverseSurface = deep.at(18, 16f),
+        inverseOnSurface = middle.at(95, 6f),
+        outline = deep.at(54, 10f),
+        outlineVariant = middle.at(85, 9f),
+        surfaceBright = Color.White,
+        surfaceDim = middle.at(88, 9f),
+        surfaceContainerLowest = Color.White,
+        surfaceContainerLow = middle.at(96, 10f),
+        surfaceContainer = middle.at(94, 11f),
+        surfaceContainerHigh = middle.at(92, 12f),
+        surfaceContainerHighest = middle.at(90, 13f),
+    )
+}
+
+private fun darkColors(water: WaterColors, isBlack: Boolean): ColorScheme {
+    val deep = Shades(water.deep)
+    val middle = Shades(water.middle)
+    val shallow = Shades(water.shallow)
+    val sand = Shades(water.sand)
+    val surface = if (isBlack) Color.Black else deep.at(7, 13f)
+    return darkColorScheme(
+        primary = shallow.at(82, 42f),
+        onPrimary = deep.at(14, 36f),
+        primaryContainer = middle.at(30, 42f),
+        onPrimaryContainer = shallow.at(93, 24f),
+        inversePrimary = middle.at(40, 66f),
+        secondary = shallow.at(78, 16f),
+        onSecondary = deep.at(16, 18f),
+        secondaryContainer = deep.at(25, 18f),
+        onSecondaryContainer = shallow.at(92, 10f),
+        tertiary = sand.at(84, 42f),
+        onTertiary = sand.at(16, 30f),
+        tertiaryContainer = sand.at(28, 36f),
+        onTertiaryContainer = sand.at(92, 28f),
+        background = surface,
+        onBackground = shallow.at(93, 6f),
+        surface = surface,
+        onSurface = shallow.at(93, 6f),
+        surfaceVariant = deep.at(24, 14f),
+        onSurfaceVariant = shallow.at(75, 9f),
+        surfaceTint = surface,
+        inverseSurface = shallow.at(92, 8f),
+        inverseOnSurface = deep.at(14, 14f),
+        outline = shallow.at(56, 9f),
+        outlineVariant = deep.at(26, 13f),
+        surfaceBright = deep.at(28, 16f),
+        surfaceDim = surface,
+        surfaceContainerLowest = if (isBlack) Color.Black else deep.at(4, 11f),
+        surfaceContainerLow = deep.at(if (isBlack) 6 else 11, 14f),
+        surfaceContainer = deep.at(if (isBlack) 9 else 14, 15f),
+        surfaceContainerHigh = deep.at(if (isBlack) 13 else 18, 16f),
+        surfaceContainerHighest = deep.at(if (isBlack) 17 else 23, 17f),
+    )
+}
+
+/** Private tabs are in the deep in every theme, so that nobody takes them for others. */
+val PrivateWater = WaterColors(Water.Abyss)
+val PrivateColors: ColorScheme = colorSchemeOf(PrivateWater, isDark = true)

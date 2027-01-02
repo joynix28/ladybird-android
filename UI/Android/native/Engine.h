@@ -52,7 +52,8 @@ private:
     ErrorOr<void> run();
     ErrorOr<Hub::InitialState> start_hub();
     ErrorOr<void> launch();
-    void restart();
+    void end_hub();
+    void restart(JsonObject const&);
 
     void execute(StringView name, JsonObject const& command);
     bool execute_for_tab(StringView name, Tab&, JsonObject const& command);
@@ -67,6 +68,7 @@ private:
     Mutex m_event_loop_mutex;
 
     JsonObject m_configuration;
+    Optional<pid_t> m_hub_pid;
     RefPtr<HubConnection> m_hub;
     // The pages that tabs without a view had, by the IDs that the application knows the tabs by.
     HashMap<u64, WebView::SessionHistorySnapshot> m_histories_of_sleeping_tabs;

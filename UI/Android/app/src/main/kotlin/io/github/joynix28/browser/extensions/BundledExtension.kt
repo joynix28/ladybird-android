@@ -1,13 +1,13 @@
 package io.github.joynix28.browser.extensions
 
-import java.io.File
-import java.io.IOException
-import java.util.zip.ZipException
-import java.util.zip.ZipFile
 import io.github.joynix28.browser.engine.jsonObjectOf
 import io.github.joynix28.browser.engine.objectAt
 import io.github.joynix28.browser.engine.text
 import io.github.joynix28.browser.readAtMost
+import java.io.File
+import java.io.IOException
+import java.util.zip.ZipException
+import java.util.zip.ZipFile
 
 /**
  * The extensions that the browser comes with. They are the packages that their authors publish, signed by Mozilla, which

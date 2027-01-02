@@ -8,7 +8,6 @@ import io.github.joynix28.browser.engine.jsonObjectOf
 import io.github.joynix28.browser.engine.text
 import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.tabs.TabsState
-import java.io.File
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,6 +17,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class ExtensionsTest {

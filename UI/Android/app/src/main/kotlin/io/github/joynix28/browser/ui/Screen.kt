@@ -50,7 +50,11 @@ sealed interface Screen : NavKey {
     data class Extension(val id: String) : Screen
 
     @Serializable
-    data object Reader : Screen
+    data class Reader(val isSpeaking: Boolean = false) : Screen
+
+    /** Reads a code with the camera. */
+    @Serializable
+    data object Scan : Screen
 
     @Serializable
     data object Welcome : Screen

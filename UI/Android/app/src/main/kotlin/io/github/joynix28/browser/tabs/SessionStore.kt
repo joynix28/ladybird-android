@@ -24,14 +24,16 @@ class SessionStore(file: File, private val dispatcher: CoroutineDispatcher = Dis
         val title: String,
         val lastUsed: Long = 0,
         val isDesktop: Boolean = false,
+        val group: Long? = null,
     )
 
     @Serializable
-    private data class SavedSession(val tabs: List<SavedTab>, val selectedId: Long? = null)
+    private data class SavedSession(val tabs: List<SavedTab>, val selectedId: Long? = null, val groups: List<TabGroup> = emptyList())
 
     suspend fun save(state: TabsState) = withContext(dispatcher) {
-        val tabs = state.regular.filterNot(Tab::isNewTab).map { SavedTab(it.id, it.url, it.title, it.lastUsed, it.isDesktop) }
-        val session = SavedSession(tabs, state.selectedId?.takeIf { id -> tabs.any { it.id == id } })
+        val tabs = state.regular.filterNot(Tab::isNewTab)
+            .map { SavedTab(it.id, it.url, it.title, it.lastUsed, it.isDesktop, it.group) }
+        val session = SavedSession(tabs, state.selectedId?.takeIf { id -> tabs.any { it.id == id } }, state.groups)
         val stream = try {
             file.startWrite()
         } catch (error: IOException) {
@@ -64,10 +66,12 @@ class SessionStore(file: File, private val dispatcher: CoroutineDispatcher = Dis
                     page = PageState(url = saved.url, displayedUrl = saved.url, title = saved.title),
                     lastUsed = saved.lastUsed,
                     isDesktop = saved.isDesktop,
+                    group = saved.group?.takeIf { id -> session.groups.any { it.id == id } },
                 )
             },
             selectedId = session.selectedId,
             isRestored = true,
+            groups = session.groups.distinctBy(TabGroup::id),
         )
     }
 

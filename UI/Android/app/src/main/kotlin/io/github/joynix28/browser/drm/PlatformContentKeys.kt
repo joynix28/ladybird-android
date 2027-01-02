@@ -10,12 +10,12 @@ import io.github.joynix28.browser.engine.jsonObjectOf
 import io.github.joynix28.browser.engine.objects
 import io.github.joynix28.browser.engine.text
 import io.github.joynix28.browser.readAtMost
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executor
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private const val TAG = "Keys"
 

@@ -5,17 +5,14 @@
  */
 
 #include <AK/HashMap.h>
-#include <AK/OwnPtr.h>
+#include <AK/JsonObject.h>
 #include <LibGfx/AndroidHardwareBuffer.h>
 #include <UI/Android/native/Engine.h>
+#include <UI/Android/native/JavaApplication.h>
 #include <UI/Android/native/PageSurface.h>
 
-#include <android/data_space.h>
 #include <android/native_window.h>
-#include <android/surface_control.h>
-#include <poll.h>
 #include <string.h>
-#include <unistd.h>
 
 namespace AndroidUI {
 
@@ -48,20 +45,12 @@ void PageSurface::set_window(ANativeWindow* window)
 {
     RefPtr<PresentedFrame> frame_that_left_the_screen;
     MutexLocker locker(m_mutex);
-    if (m_frames) {
-        auto* transaction = ASurfaceTransaction_create();
-        ASurfaceTransaction_reparent(transaction, m_frames, nullptr);
-        ASurfaceTransaction_apply(transaction);
-        ASurfaceTransaction_delete(transaction);
-        ASurfaceControl_release(m_frames);
-        m_frames = nullptr;
-    }
+    m_painter = nullptr;
     frame_that_left_the_screen = move(m_frame_on_screen);
     if (m_window)
         ANativeWindow_release(m_window);
     m_window = window;
     m_buffer_size = {};
-    m_painted_background_color = {};
 }
 
 bool PageSurface::has_window() const
@@ -74,105 +63,42 @@ void PageSurface::set_background_color(Gfx::Color color)
 {
     MutexLocker locker(m_mutex);
     m_background_color = color;
-    if (m_frames)
-        paint_background();
 }
 
-// NB: The system stretches the buffers of the window over all of it, so a few pixels are enough for a color.
-void PageSurface::paint_background()
+// Returns whether the frame is on its way to the screen.
+bool PageSurface::handle(FramePainter::Outcome outcome)
 {
-    static constexpr int side = 4;
-    if (!m_window || m_painted_background_color == m_background_color)
-        return;
-    if (m_buffer_size != Gfx::IntSize { side, side }) {
-        if (ANativeWindow_setBuffersGeometry(m_window, side, side, WINDOW_FORMAT_RGBX_8888) != 0)
-            return;
-        m_buffer_size = { side, side };
+    if (outcome == FramePainter::Outcome::Shown)
+        return true;
+    // NB: Once is enough, as the application starts the engine anew on hearing it.
+    static Atomic<bool> has_failed { false };
+    if (!has_failed.exchange(true)) {
+        JsonObject event;
+        event.set("event"sv, "displayFailed"sv);
+        event.set("reason"sv, outcome == FramePainter::Outcome::Empty ? "The GPU left a frame empty"sv : "A frame could not be copied into the window"sv);
+        JavaApplication::send(event);
     }
-    ANativeWindow_Buffer buffer;
-    if (ANativeWindow_lock(m_window, &buffer, nullptr) != 0)
-        return;
-    auto pixel = 0xff000000u | (static_cast<u32>(m_background_color.blue()) << 16) | (static_cast<u32>(m_background_color.green()) << 8) | m_background_color.red();
-    auto* pixels = static_cast<u32*>(buffer.bits);
-    for (int y = 0; y < buffer.height; ++y) {
-        for (int x = 0; x < min(buffer.width, buffer.stride); ++x)
-            pixels[y * buffer.stride + x] = pixel;
-    }
-    if (ANativeWindow_unlockAndPost(m_window) == 0)
-        m_painted_background_color = m_background_color;
-}
-
-// The frame that a newer one takes the place of on the screen.
-struct ReplacedFrame {
-    AK_ALLOC_WITH_KMALLOC;
-
-    ASurfaceControl* layer { nullptr };
-    RefPtr<PresentedFrame> frame;
-};
-
-static void wait_for_fence(int fence)
-{
-    // NB: No frame stays on the screen for this long once there is a newer one. This only keeps a driver that never lets
-    //     go of an image from holding up the frames after it for good.
-    static constexpr int timeout_in_milliseconds = 500;
-    pollfd descriptor { .fd = fence, .events = POLLIN, .revents = 0 };
-    while (poll(&descriptor, 1, timeout_in_milliseconds) < 0 && errno == EINTR) { }
-    close(fence);
-}
-
-// The system calls this on a thread of its own once the newer frame is on the screen.
-static void did_replace_frame(void* context, ASurfaceTransactionStats* stats)
-{
-    auto replaced = adopt_own(*static_cast<ReplacedFrame*>(context));
-    if (auto fence = ASurfaceTransactionStats_getPreviousReleaseFenceFd(stats, replaced->layer); fence >= 0)
-        wait_for_fence(fence);
-    ASurfaceControl_release(replaced->layer);
+    return false;
 }
 
 bool PageSurface::show(Gfx::AndroidHardwareBuffer const& buffer, Gfx::IntSize frame_size, RefPtr<PresentedFrame> frame)
 {
+    RefPtr<PresentedFrame> replaced_frame;
     MutexLocker locker(m_mutex);
     if (!m_window)
         return false;
     Gfx::IntSize size { min(frame_size.width(), buffer.size().width()), min(frame_size.height(), buffer.size().height()) };
     if (size.is_empty())
         return false;
-
-    paint_background();
-    if (!m_frames) {
-        m_frames = ASurfaceControl_createFromWindow(m_window, "Page");
-        if (!m_frames)
-            return false;
-    }
-
-    auto* transaction = ASurfaceTransaction_create();
-    ASurfaceTransaction_setBuffer(transaction, m_frames, buffer.buffer(), -1);
-    ASurfaceTransaction_setBufferDataSpace(transaction, m_frames, ADATASPACE_SRGB);
-    ASurfaceTransaction_setBufferTransparency(transaction, m_frames, ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE);
-    // NB: While the page changes its size, the frames still have the size from before for a moment. They stay as they are
-    //     in the corner then, rather than being stretched.
-    ARect area { 0, 0, size.width(), size.height() };
-    ASurfaceTransaction_setGeometry(transaction, m_frames, area, area, ANATIVEWINDOW_TRANSFORM_IDENTITY);
-    ASurfaceTransaction_setVisibility(transaction, m_frames, ASURFACE_TRANSACTION_VISIBILITY_SHOW);
-
-    auto replaced = make<ReplacedFrame>();
-    ASurfaceControl_acquire(m_frames);
-    replaced->layer = m_frames;
-    replaced->frame = exchange(m_frame_on_screen, move(frame));
-    ASurfaceTransaction_setOnComplete(transaction, replaced.leak_ptr(), did_replace_frame);
-    ASurfaceTransaction_apply(transaction);
-    ASurfaceTransaction_delete(transaction);
+    if (!m_painter)
+        m_painter = FramePainter::create(m_window);
+    if (!m_painter)
+        return handle(FramePainter::Outcome::Failed);
+    if (!handle(m_painter->paint(buffer, size, m_background_color)))
+        return false;
+    // NB: The painter waited until the frame before this one was read.
+    replaced_frame = exchange(m_frame_on_screen, move(frame));
     return true;
-}
-
-void PageSurface::hide_frames()
-{
-    if (!m_frames)
-        return;
-    auto* transaction = ASurfaceTransaction_create();
-    ASurfaceTransaction_setVisibility(transaction, m_frames, ASURFACE_TRANSACTION_VISIBILITY_HIDE);
-    ASurfaceTransaction_apply(transaction);
-    ASurfaceTransaction_delete(transaction);
 }
 
 // The engine paints blue, green, red and alpha in this order, and the buffers of the surface have red first.
@@ -195,6 +121,8 @@ bool PageSurface::show(Gfx::Bitmap const& bitmap, Gfx::IntSize frame_size)
     size.set_height(min(size.height(), bitmap.height()));
     if (size.is_empty())
         return false;
+    if (m_painter)
+        return handle(m_painter->paint(bitmap, size, m_background_color));
 
     if (m_buffer_size != size) {
         if (ANativeWindow_setBuffersGeometry(m_window, size.width(), size.height(), WINDOW_FORMAT_RGBX_8888) != 0)
@@ -218,11 +146,7 @@ bool PageSurface::show(Gfx::Bitmap const& bitmap, Gfx::IntSize frame_size)
         else
             copy_row_with_red_and_blue_swapped(destination_row, source, width);
     }
-    m_painted_background_color = {};
-    if (ANativeWindow_unlockAndPost(m_window) != 0)
-        return false;
-    hide_frames();
-    return true;
+    return ANativeWindow_unlockAndPost(m_window) == 0;
 }
 
 }

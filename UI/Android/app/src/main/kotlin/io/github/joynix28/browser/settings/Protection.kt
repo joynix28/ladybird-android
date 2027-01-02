@@ -7,25 +7,22 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** What pages may use, unless the user does not want them to. Each is turned off by rules of the engine. */
-enum class Technology(vararg val rules: String) {
-    /** Pages over a connection that anyone in between can read and change. */
-    UnencryptedPages("|http://\$document", "@@$LOCAL_ADDRESSES\$document"),
-    Scripts("*\$csp=$NO_SCRIPTS"),
-    OtherSitesScripts("*\$script,third-party"),
-    OtherSitesFrames("*\$subdocument,third-party"),
-    OtherSitesFonts("*\$font,third-party"),
-    Calls("*\$csp=webrtc 'block'"),
-    WebSockets("*\$websocket"),
-    Pings("*\$ping"),
+/**
+ * What pages may use, unless the user does not want them to.
+ *
+ * @param switch what `Libraries/LibFetch/Rust/src/site_rules.rs` calls it.
+ */
+enum class Technology(val switch: String) {
+    /** Pages over a connection that anyone in between can read and change, except for devices of the own network. */
+    UnencryptedPages("unencrypted"),
+    Scripts("scripts"),
+    OtherSitesScripts("scripts-of-others"),
+    OtherSitesFrames("frames-of-others"),
+    OtherSitesFonts("fonts-of-others"),
+    Calls("calls"),
+    WebSockets("websockets"),
+    Pings("pings"),
 }
-
-private const val NO_SCRIPTS = "script-src 'none'"
-
-/** Devices of the own network, which hardly ever have a certificate, as a regular expression. */
-private const val LOCAL_ADDRESSES =
-    "/^http:\\/\\/(localhost|127\\.|10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|\\[|[^.\\/]+(:|\\/|\$)|" +
-        "[^\\/]+\\.(local|home|lan|internal)(:|\\/|\$))/"
 
 /** In the order of `WebView::CookiePolicy`. */
 enum class CookiePolicy {
@@ -60,20 +57,14 @@ data class Protection(
     /** Whether the engine refuses the page at this address because its connection is not encrypted. */
     fun refusesUnencrypted(site: String): Boolean = Technology.UnencryptedPages in blocked && site !in unencryptedSites
 
-    /** The rules that these choices stand for, as the engine reads them. */
+    /** The rules that these choices stand for, one in each line, as the engine reads them. */
     fun rules(): String = buildList {
-        Technology.entries.filter(blocked::contains).forEach { addAll(it.rules) }
-        for (site in unencryptedSites.filter(::isSite)) add("@@|http://$site^\$document")
-        for ((site, mayRun) in scriptsOfSites) {
-            if (!isSite(site)) continue
-            val exception = if (mayRun) "@@" else ""
-            add("$exception||$site^\$csp=$NO_SCRIPTS")
-            // What other sites show on the page counts as part of it.
-            add("$exception*\$csp=$NO_SCRIPTS,domain=$site")
-        }
+        Technology.entries.filter(blocked::contains).forEach { add("${it.switch} off") }
+        unencryptedSites.filter(::isSite).forEach { add("${Technology.UnencryptedPages.switch} on $it") }
+        for ((site, mayRun) in scriptsOfSites) if (isSite(site)) add("${Technology.Scripts.switch} ${if (mayRun) "on" else "off"} $site")
     }.joinToString("\n")
 
-    /** What the blocker of the engine is to do, which the browser only uses for these rules. */
+    /** What the engine gets, which has rules for sites in the place of a blocker. Ads and trackers are up to the extensions. */
     fun toEngineSettings(): JsonObject = buildJsonObject {
         val rules = rules()
         put("enabled", rules.isNotEmpty())

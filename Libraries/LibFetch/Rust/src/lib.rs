@@ -21,7 +21,7 @@ mod rust_demangle;
 #[path = "../../../RustPanic.rs"]
 mod rust_panic;
 
-#[cfg(any(feature = "cpp", test))]
+#[cfg(all(any(feature = "cpp", test), not(target_os = "android")))]
 mod content_blocker;
 pub mod content_security_policy;
 #[cfg(feature = "cpp")]
@@ -34,6 +34,8 @@ pub mod infrastructure;
 mod memory_cache;
 #[cfg(any(feature = "cpp", test))]
 mod preflight_cache;
+#[cfg(any(all(feature = "cpp", target_os = "android"), test))]
+mod site_rules;
 pub mod sri;
 
 /// The objects of the embedder of Fetch that its records refer to.

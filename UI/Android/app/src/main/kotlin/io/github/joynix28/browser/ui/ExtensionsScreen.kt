@@ -4,10 +4,12 @@ import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -29,11 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.R
+import io.github.joynix28.browser.engine.ExtensionButton
 import io.github.joynix28.browser.engine.ExtensionRights
 import io.github.joynix28.browser.engine.InstalledExtension
 import io.github.joynix28.browser.engine.PngImage
 import io.github.joynix28.browser.extensions.BundledExtension
-import io.github.joynix28.browser.tabs.Tab
+import kotlinx.coroutines.flow.stateIn
 
 /** The extensions that are there, each with a switch. */
 @Composable
@@ -64,7 +67,7 @@ fun ExtensionsScreen(browser: Browser, onOpen: (String) -> Unit, onBack: () -> U
                 }
             }
         }
-        item { Separator() }
+        gap()
         item {
             ChoiceRow(stringResource(R.string.extension_add), icon = R.drawable.ic_file_open, detail = stringResource(R.string.extension_add_text)) {
                 pickPackage.launch(PACKAGE_TYPES)
@@ -102,29 +105,29 @@ private fun ExtensionRow(extension: InstalledExtension, icon: PngImage?, onChang
     onClick = onOpen,
 )
 
-/** The buttons of the extensions for the page of a tab, such as to see what was blocked there. */
+/** The button of an extension for the page in a view, such as to see what was blocked there. */
 @Composable
-fun ExtensionButtons(browser: Browser, tab: Tab, onPress: () -> Unit) {
-    val viewId = tab.viewId ?: return
-    val buttons by browser.extensions.buttons.collectAsStateWithLifecycle()
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < DARK
-    buttons.filter { !tab.isPrivate || it.runsInPrivateTabs }.forEach { button ->
-        val state = button.stateIn(viewId)
-        ChoiceRow(
-            button.name,
-            Modifier.testTag("extension_button_${button.id}"),
-            isEnabled = state.isEnabled,
-            leading = { ExtensionIcon(state.icon(isDark), 24.dp) },
-            trailing = if (state.badge.isNotEmpty()) {
-                { Text(state.badge, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            } else {
-                null
-            },
-        ) {
-            onPress()
-            browser.engine.commands.clickExtension(viewId, button)
-        }
-    }
+fun ExtensionButtonRow(extension: ExtensionButton, viewId: Long?, onPress: () -> Unit) {
+    val button = extension.stateIn(viewId)
+    ChoiceRow(
+        extension.name,
+        Modifier.testTag("extension_button_${extension.id}"),
+        isEnabled = button.isEnabled,
+        leading = { ExtensionIcon(button.icon(MaterialTheme.colorScheme.surface.luminance() < DARK), 28.dp) },
+        trailing = if (button.badge.isNotEmpty()) {
+            {
+                Text(
+                    button.badge,
+                    Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape).padding(horizontal = 12.dp, vertical = 5.dp),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        } else {
+            null
+        },
+        onClick = onPress,
+    )
 }
 
 private const val DARK = 0.5f
@@ -171,14 +174,13 @@ fun ExtensionScreen(browser: Browser, id: String, actions: SettingsActions) {
                 }
             }
         }
-        item { Separator() }
-        item { SectionTitle(stringResource(R.string.extension_rights)) }
+        title(R.string.extension_rights)
         items(extension.rights) { group -> RightsOfExtension(group) }
         if (bundled != null) {
-            item { Separator() }
+            gap()
             item { ChoiceRow(stringResource(R.string.extension_source), icon = R.drawable.ic_script, detail = bundled.license) { actions.openUrl(bundled.source) } }
         }
-        item { Separator() }
+        gap()
         item { ChoiceRow(stringResource(R.string.action_delete), icon = R.drawable.ic_delete) { isAskingToRemove = true } }
     }
     if (isAskingToRemove && extension != null) {

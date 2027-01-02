@@ -4,48 +4,37 @@ import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
@@ -57,21 +46,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.KeyboardType
@@ -79,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.joynix28.browser.R
+import io.github.joynix28.browser.settings.Tone
 
 /** An icon that only goes along with the text next to it needs no [description]. */
 @Composable
@@ -89,7 +77,7 @@ fun BrowserIcon(
     tint: Color = LocalContentColor.current,
 ) = Icon(painterResource(icon), description, modifier, tint)
 
-/** A page of the browser's own: a title, and what there is below it. */
+/** A page of the browser's own: a title that gets small as the page moves, and what there is below it. */
 @Composable
 fun BrowserPage(
     title: String,
@@ -101,21 +89,19 @@ fun BrowserPage(
     bottomBar: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val scrolling = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.nestedScroll(scrolling.nestedScrollConnection),
         topBar = {
-            TopAppBar(
+            MediumFlexibleTopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, Modifier.testTag("back")) {
-                        BrowserIcon(R.drawable.ic_arrow_left, stringResource(R.string.action_back))
-                    }
-                },
+                navigationIcon = { RoundButton(R.drawable.ic_arrow_left, stringResource(R.string.action_back), onBack, Modifier.testTag("back")) },
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     scrolledContainerColor = MaterialTheme.colorScheme.surface,
                 ),
+                scrollBehavior = scrolling,
             )
         },
         floatingActionButton = floatingActionButton,
@@ -126,16 +112,22 @@ fun BrowserPage(
     )
 }
 
-/** A page that is a list of choices, as most are. */
+/** A button that is only an icon, in a circle that says that it can be pressed. */
 @Composable
-fun ListPage(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) =
-    BrowserPage(title, onBack, modifier) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().testTag("list"),
-            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
-            content = content,
-        )
-    }
+fun RoundButton(
+    @DrawableRes icon: Int,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = cardColor,
+    isEnabled: Boolean = true,
+) = FilledTonalIconButton(
+    onClick = onClick,
+    modifier = modifier.padding(horizontal = 4.dp),
+    enabled = isEnabled,
+    shapes = IconButtonDefaults.shapes(),
+    colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = color, contentColor = MaterialTheme.colorScheme.onSurface),
+) { BrowserIcon(icon, description, Modifier.size(22.dp)) }
 
 /** What there is to say where there is nothing to show. */
 @Composable
@@ -183,36 +175,19 @@ fun SiteIconImage(icon: ByteArray?, host: String?, modifier: Modifier = Modifier
     }
 }
 
-/** The icon of a site in a square of its own, as on a home screen. */
+/** The icon of a site on a stone, or the first letter of its name on a stone of a color that the site always has. */
 @Composable
-fun SiteTile(icon: ByteArray?, host: String?, size: Dp, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(size * 0.22f)
-    Box(
-        modifier.size(size).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer),
-        contentAlignment = Alignment.Center,
-    ) { SiteIconImage(icon, host, size = size * 0.58f) }
-}
-
-/** What the rows below it are about. */
-@Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) = Text(
-    text,
-    modifier = modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 6.dp).semantics { heading() },
-    style = MaterialTheme.typography.titleSmall,
-)
-
-/** Keeps rows that belong together apart from the next ones. */
-@Composable
-fun Separator(modifier: Modifier = Modifier) =
-    HorizontalDivider(modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
-
-/** Rows that belong together, with a line below them. */
-@Composable
-fun RowGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth()) {
-        content()
-        Separator()
+fun SiteTile(icon: ByteArray?, host: String?, size: Dp, modifier: Modifier = Modifier, color: Color = cardColor) {
+    val letter = host?.removePrefix("www.")?.firstOrNull { it.isLetterOrDigit() }?.uppercase()
+    if (icon == null && letter != null) {
+        val (back, front) = Tone.entries[host.hashCode().mod(Tone.entries.size)].stoneColors()
+        Box(modifier.size(size).background(back, StoneShape), contentAlignment = Alignment.Center) {
+            val textSize = with(LocalDensity.current) { (size * 0.46f).toSp() }
+            Text(letter, color = front, style = MaterialTheme.typography.titleLargeEmphasized.copy(fontSize = textSize, lineHeight = textSize))
+        }
+        return
     }
+    Box(modifier.size(size).clip(StoneShape).background(color), contentAlignment = Alignment.Center) { SiteIconImage(icon, host, size = size * 0.58f) }
 }
 
 @Composable
@@ -220,118 +195,10 @@ fun BrowserSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> U
     onDismissRequest = onDismiss,
     modifier = Modifier.semantics { testTagsAsResourceId = true },
     sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
-    shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
     containerColor = MaterialTheme.colorScheme.surface,
     content = content,
 )
-
-/** A line of a list, which has the color of what the list is on. */
-@Composable
-fun ListRow(
-    headlineContent: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-    overlineContent: @Composable (() -> Unit)? = null,
-    supportingContent: @Composable (() -> Unit)? = null,
-    leadingContent: @Composable (() -> Unit)? = null,
-    trailingContent: @Composable (() -> Unit)? = null,
-) = ListItem(
-    modifier = modifier,
-    leadingContent = leadingContent,
-    trailingContent = trailingContent,
-    overlineContent = overlineContent,
-    supportingContent = supportingContent,
-    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    content = headlineContent,
-)
-
-/** A line of a list with an icon, a title, and what is chosen for now below it. */
-@Composable
-fun ChoiceRow(
-    title: String,
-    modifier: Modifier = Modifier,
-    @DrawableRes icon: Int? = null,
-    detail: String? = null,
-    isEnabled: Boolean = true,
-    leading: @Composable (() -> Unit)? = null,
-    trailing: @Composable (() -> Unit)? = null,
-    onClick: (() -> Unit)? = null,
-) {
-    val alpha = if (isEnabled) 1f else 0.4f
-    Row(
-        modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(enabled = isEnabled, onClick = onClick) else Modifier)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .alpha(alpha),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            BrowserIcon(icon, null, Modifier.padding(end = 20.dp).size(24.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-        } else if (leading != null) {
-            Box(Modifier.padding(end = 20.dp)) { leading() }
-        }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (!detail.isNullOrEmpty()) {
-                Text(
-                    detail,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        if (trailing != null) Box(Modifier.padding(start = 16.dp)) { trailing() }
-    }
-}
-
-/** A line of a list that is on or off. */
-@Composable
-fun SwitchRow(
-    title: String,
-    isOn: Boolean,
-    onChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    @DrawableRes icon: Int? = null,
-    detail: String? = null,
-    isEnabled: Boolean = true,
-) = ChoiceRow(
-    title = title,
-    modifier = modifier.toggleable(isOn, enabled = isEnabled, role = Role.Switch, onValueChange = onChange),
-    icon = icon,
-    detail = detail,
-    isEnabled = isEnabled,
-    trailing = { Switch(checked = isOn, onCheckedChange = null, enabled = isEnabled) },
-)
-
-/** One of several choices, of which the user has one at a time. */
-@Composable
-fun RadioRow(
-    title: String,
-    isSelected: Boolean,
-    onSelect: () -> Unit,
-    modifier: Modifier = Modifier,
-    detail: String? = null,
-    leading: @Composable (() -> Unit)? = null,
-    trailing: @Composable (() -> Unit)? = null,
-) = Row(
-    modifier
-        .fillMaxWidth()
-        .selectable(isSelected, role = Role.RadioButton, onClick = onSelect)
-        .heightIn(min = 52.dp)
-        .padding(horizontal = 16.dp, vertical = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    RadioButton(selected = isSelected, onClick = null)
-    if (leading != null) Box(Modifier.padding(start = 20.dp)) { leading() }
-    Column(Modifier.weight(1f).padding(start = if (leading == null) 20.dp else 16.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
-        if (detail != null) {
-            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-    if (trailing != null) trailing()
-}
 
 /** A line for text, without anything around it. */
 @Composable

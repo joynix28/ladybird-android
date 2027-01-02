@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.text.format.Formatter
 import androidx.activity.compose.LocalActivity
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,10 +62,12 @@ import kotlinx.coroutines.launch
 fun Notices(browser: Browser, tab: Tab?, actions: BrowserActions, modifier: Modifier = Modifier) {
     val download by browser.downloads.notice.collectAsStateWithLifecycle()
     val login by browser.logins.proposal.collectAsStateWithLifecycle()
+    val message by browser.message.collectAsStateWithLifecycle()
     Column(
         modifier.fillMaxWidth().widthIn(max = 560.dp).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        message?.let { Message(it) { browser.say(null) } }
         login?.let { proposal -> if (tab?.isPrivate != true) LoginNotice(browser, proposal) }
         download?.let { DownloadPopup(browser, it, actions) }
     }
@@ -77,6 +81,22 @@ private fun Notice(tag: String, content: @Composable ColumnScope.() -> Unit) = S
     shadowElevation = 6.dp,
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
 ) { Column(content = content) }
+
+/** Something that was done, which goes away by itself. */
+@Composable
+private fun ColumnScope.Message(@StringRes text: Int, onEnd: () -> Unit) {
+    LaunchedEffect(text) {
+        delay(MESSAGE_TIME_IN_MILLISECONDS)
+        onEnd()
+    }
+    Surface(
+        Modifier.align(Alignment.CenterHorizontally).semantics { liveRegion = LiveRegionMode.Polite }.testTag("message"),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        shadowElevation = 4.dp,
+    ) { Text(stringResource(text), Modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMediumEmphasized) }
+}
 
 /** How far a download is, and then the button that opens it. */
 @Composable
@@ -204,4 +224,5 @@ fun LoginSuggestions(browser: Browser, tab: Tab?) {
     }
 }
 
+private const val MESSAGE_TIME_IN_MILLISECONDS = 3_000L
 private const val NOTICE_TIME_IN_MILLISECONDS = 10_000L

@@ -11,7 +11,7 @@ object LauncherIcon {
         // NB: The new one comes first, as the launcher forgets an application that has none for a moment.
         AppIcon.entries.sortedByDescending { it == icon }.forEach { entry ->
             context.packageManager.setComponentEnabledSetting(
-                ComponentName(context, "io.github.joynix28.browser.Icon${entry.name}"),
+                ComponentName(context, "io.github.joynix28.browser.${entry.alias}"),
                 if (entry == icon) {
                     PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                 } else {

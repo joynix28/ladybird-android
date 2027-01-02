@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,14 +26,13 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,13 +40,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -59,12 +57,12 @@ import io.github.joynix28.browser.engine.Engine
 import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.settings.Protection
-import io.github.joynix28.browser.settings.ToolbarLayout
 import io.github.joynix28.browser.settings.ToolbarPosition
 import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.tabs.TabsState
 import io.github.joynix28.browser.ui.page.Page
 import io.github.joynix28.browser.ui.page.PageActions
+import io.github.joynix28.browser.ui.theme.LocalWater
 import kotlinx.coroutines.flow.flowOf
 import kotlin.math.roundToInt
 
@@ -90,6 +88,8 @@ fun BrowserScreen(
     settings: BrowserSettings,
     isFinding: Boolean,
     isOnTop: Boolean,
+    /** Whether the screen above this one begins with water. */
+    isUnderWater: Boolean,
     onEndFind: () -> Unit,
     actions: BrowserActions,
     modifier: Modifier = Modifier,
@@ -108,96 +108,110 @@ fun BrowserScreen(
 
     val look = settings.look
     val isAtTop = look.toolbarPosition == ToolbarPosition.Top
-    val isExpanded = look.toolbarLayout == ToolbarLayout.Expanded
     val colors = MaterialTheme.colorScheme
     val hasPage = tab != null && !tab.isNewTab && !tab.page.hasCrashed
     val top by animateColorAsState(tab?.edges?.takeIf { hasPage && !isAtTop }?.let { Color(it.top) } ?: colors.surface, label = "top")
-    SystemBarIcons(if (isOnTop) top else colors.surface, colors.surface)
+    val water = LocalWater.current.deep
+    val isHomeOnTop = isOnTop && (tab == null || tab.isNewTab)
+    SystemBarIcons(if (isHomeOnTop || isUnderWater) water else if (isOnTop) top else colors.surface, colors.surface)
 
     // NB: The page only makes room for the keyboard if the user types into the page itself. While the user types an address,
     //     the keyboard goes up and down without the page moving at all.
     val isTypingIntoPage = isOnTop && WindowInsets.isImeVisible
     var isToolbarAway by remember(tab?.id, tab?.url, look.gestures.hidesToolbar) { mutableStateOf(false) }
+    val isHome = tab == null || tab.isNewTab
 
-    Column(modifier.fillMaxSize().background(if (isFullscreen) Color.Black else colors.surface)) {
-        if (!isFullscreen) {
-            Box(Modifier.fillMaxWidth().background(if (isAtTop) colors.surface else top).windowInsetsTopHeight(WindowInsets.safeDrawing))
-            if (isAtTop && !isToolbarAway) {
-                ToolbarRows(browser, tabs, actions, hasAddress = true, hasButtons = false)
-                LoadingLine(tab?.page?.isLoading == true)
+    Box(modifier.fillMaxSize().background(if (isFullscreen) Color.Black else colors.surface)) {
+        Column(Modifier.fillMaxSize()) {
+            if (!isFullscreen) {
+                Box(Modifier.fillMaxWidth().background(if (isAtTop) colors.surface else top).windowInsetsTopHeight(WindowInsets.safeDrawing))
+                if (isAtTop && !isToolbarAway && !isHome) PageDock(browser, settings, tabs, actions)
             }
-        }
-        Box(
-            Modifier.weight(1f).fillMaxWidth().then(
-                if (isFullscreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-            ),
-        ) {
-            PageArea(browser, settings, tab, isOnTop, actions) { isDown -> isToolbarAway = isDown && look.gestures.hidesToolbar }
-            if (!isFullscreen && isOnTop) Notices(browser, tab, actions, Modifier.align(Alignment.BottomCenter))
-        }
-        when {
-            isFullscreen -> {}
-            isFinding && tab?.viewId != null -> Box(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom))) {
-                FindBar(browser, tab.viewId, onEndFind)
+            Box(
+                Modifier.weight(1f).fillMaxWidth().then(
+                    if (isFullscreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                ),
+            ) {
+                PageArea(browser, settings, tab, isOnTop, actions) { isDown -> isToolbarAway = isDown && look.gestures.hidesToolbar }
+                if (!isFullscreen && isOnTop && !isHome) Notices(browser, tab, actions, Modifier.align(Alignment.BottomCenter))
             }
-            isTypingIntoPage -> {
-                LoginSuggestions(browser, tab)
-                // The height that the keyboard ends up with, rather than all those on the way there.
-                Box(Modifier.windowInsetsBottomHeight(WindowInsets.imeAnimationTarget.union(WindowInsets.navigationBars)))
-            }
-            else -> {
-                if (!isAtTop) LoadingLine(tab?.page?.isLoading == true)
-                if (!isToolbarAway && (!isAtTop || isExpanded)) {
-                    ToolbarRows(browser, tabs, actions, hasAddress = !isAtTop, hasButtons = isExpanded)
+            when {
+                isFullscreen -> {}
+                isFinding && tab?.viewId != null ->
+                    Box(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom))) {
+                        FindBar(browser, tab.viewId, onEndFind)
+                    }
+                isTypingIntoPage -> {
+                    LoginSuggestions(browser, tab)
+                    // The height that the keyboard ends up with, rather than all those on the way there.
+                    Box(Modifier.windowInsetsBottomHeight(WindowInsets.imeAnimationTarget.union(WindowInsets.navigationBars)))
                 }
-                Box(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                else -> {
+                    if (!isToolbarAway && !isAtTop && !isHome) PageDock(browser, settings, tabs, actions)
+                    Box(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                }
             }
+        }
+        if (isHome && !isFullscreen) {
+            // The water of a new tab goes up to the edges of the screen, below the clock as well.
+            Home(browser, settings, tabs, isOnTop, actions, isAtTop)
         }
     }
 }
 
+/** A new tab: what it shows, and the toolbar in front of that. */
 @Composable
-private fun ToolbarRows(browser: Browser, tabs: TabsState, actions: BrowserActions, hasAddress: Boolean, hasButtons: Boolean) {
+private fun Home(
+    browser: Browser,
+    settings: BrowserSettings,
+    tabs: TabsState,
+    isOnTop: Boolean,
+    actions: BrowserActions,
+    isAtTop: Boolean,
+) = Box(Modifier.fillMaxSize()) {
+    var dockHeight by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    HomePage(
+        browser,
+        settings,
+        tabs.selected,
+        actions,
+        PaddingValues(
+            top = if (isAtTop) with(density) { dockHeight.toDp() } else 0.dp,
+            bottom = if (isAtTop) 0.dp else with(density) { dockHeight.toDp() },
+        ),
+    )
+    Column(
+        Modifier.align(if (isAtTop) Alignment.TopCenter else Alignment.BottomCenter).fillMaxWidth().onSizeChanged { dockHeight = it.height }
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(if (isAtTop) WindowInsetsSides.Top else WindowInsetsSides.Bottom)),
+    ) {
+        if (isOnTop) Notices(browser, tabs.selected, actions)
+        PageDock(browser, settings, tabs, actions)
+    }
+}
+
+/** The toolbar with what there is to know of the selected tab. */
+@Composable
+private fun PageDock(browser: Browser, settings: BrowserSettings, tabs: TabsState, actions: BrowserActions) {
     val tab = tabs.selected
     val hasPage = tab != null && !tab.isNewTab
     val isBookmarked by remember(tab?.url) {
         if (hasPage) browser.database.bookmarks().contains(tab.url) else flowOf(false)
     }.collectAsStateWithLifecycle(false)
-    val siblings = if (tab?.isPrivate == true) tabs.private else tabs.regular
-    val state = ToolbarState(
-        address = tab?.address?.takeIf { hasPage },
-        isLoading = tab?.page?.isLoading == true,
-        canGoBack = tab?.page?.canGoBack == true,
-        canGoForward = tab?.page?.canGoForward == true,
-        isBookmarked = isBookmarked,
-        tabCount = siblings.size,
+    val isPrivate = tab?.isPrivate == true
+    Dock(
+        ToolbarState(
+            address = tab?.address?.takeIf { hasPage },
+            isLoading = tab?.page?.isLoading == true,
+            canGoBack = tab?.page?.canGoBack == true,
+            canGoForward = tab?.page?.canGoForward == true,
+            isBookmarked = isBookmarked,
+            tabCount = if (isPrivate) tabs.private.size else tabs.regular.size,
+        ),
+        actions,
+        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        engine = settings.privateSearchEngine?.takeIf { isPrivate } ?: settings.searchEngine,
     )
-    Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
-        if (hasAddress) AddressRow(state, actions)
-        if (hasButtons) ButtonRow(state, actions)
-    }
-}
-
-/**
- * The line between the page and the toolbar, along which a light goes while a page loads.
- *
- * NB: The engine does not tell how much of a page is there, so this only shows that it loads.
- */
-@Composable
-private fun LoadingLine(isLoading: Boolean) {
-    Box(Modifier.fillMaxWidth().height(2.dp), contentAlignment = Alignment.Center) {
-        if (isLoading) {
-            val label = stringResource(R.string.page_loading)
-            LinearProgressIndicator(
-                Modifier.fillMaxSize().semantics { contentDescription = label },
-                trackColor = MaterialTheme.colorScheme.outlineVariant,
-                strokeCap = StrokeCap.Butt,
-                gapSize = 0.dp,
-            )
-        } else {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
-    }
 }
 
 @Composable
@@ -248,7 +262,8 @@ private fun PageArea(
             action = stringResource(R.string.engine_restart),
             onAction = browser.engine::restart,
         )
-        tab == null || tab.isNewTab -> HomePage(browser, settings, tab, actions)
+        // What a new tab shows lies above all of this.
+        tab == null || tab.isNewTab -> {}
         tab.page.hasCrashed -> MessagePage(
             stringResource(R.string.page_crashed_title),
             stringResource(if (tab.page.ranOutOfMemory) R.string.page_out_of_memory_text else R.string.page_crashed_text),

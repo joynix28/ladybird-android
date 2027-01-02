@@ -5,6 +5,7 @@ import io.github.joynix28.browser.engine.EngineCommands
 import io.github.joynix28.browser.engine.EngineEvent
 import io.github.joynix28.browser.engine.PageState
 import io.github.joynix28.browser.engine.Viewport
+import io.github.joynix28.browser.settings.Tone
 import io.github.joynix28.browser.settings.desktopUserAgent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
@@ -63,13 +64,14 @@ class TabManager(
 
     suspend fun restore(restoresTabs: Boolean) {
         val saved = if (restoresTabs) session.load() else TabsState(isRestored = true)
-        nextId = maxOf(nextId, (saved.tabs.maxOfOrNull(Tab::id) ?: 0) + 1)
+        nextId = maxOf(nextId, (saved.tabs.maxOfOrNull(Tab::id) ?: 0) + 1, (saved.groups.maxOfOrNull(TabGroup::id) ?: 0) + 1)
         // NB: A tab can be open by now, as when another application opened a page in the browser.
         _state.update { current ->
             TabsState(
                 tabs = saved.tabs + current.tabs,
                 selectedId = current.selectedId ?: saved.selectedId ?: saved.tabs.lastOrNull()?.id,
                 isRestored = true,
+                groups = saved.groups + current.groups,
             )
         }
         snapshotDirectory.listFiles().orEmpty().forEach { file ->
@@ -90,7 +92,7 @@ class TabManager(
         if (!savesTabs) return
         scope.launch {
             state.filter { it.isRestored }
-                .distinctUntilChangedBy { state -> state.selectedId to state.regular.map { Triple(it.id, it.url, it.title) } }
+                .distinctUntilChangedBy { state -> Triple(state.selectedId, state.groups, state.regular.map { listOf(it.id, it.url, it.title, it.group) }) }
                 .debounce(SAVE_DELAY_IN_MILLISECONDS)
                 .collect(session::save)
         }
@@ -185,6 +187,7 @@ class TabManager(
             page = event.state,
             lastUsed = now(),
             openedFrom = source?.id,
+            group = source?.group,
         )
         _state.value.findByView(event.viewId)?.let(::viewportOf)?.let { commands.setViewport(event.viewId, it) }
         _state.update { it.add(tab, select = false) }
@@ -229,8 +232,10 @@ class TabManager(
         select: Boolean = true,
         openedFrom: Long? = null,
         navigation: String? = null,
+        group: Long? = null,
     ): Long {
         val id = nextId++
+        val source = openedFrom?.let(_state.value::find)
         val tab = Tab(
             id = id,
             isPrivate = isPrivate,
@@ -238,7 +243,8 @@ class TabManager(
             lastUsed = now(),
             openedFrom = openedFrom,
             pendingUrl = url,
-            isDesktop = _state.value.find(openedFrom ?: 0)?.isDesktop ?: opensDesktopSites,
+            isDesktop = source?.isDesktop ?: opensDesktopSites,
+            group = (group ?: source?.group).takeUnless { isPrivate },
         )
         if (select) takeSnapshotOfSelectedTab()
         _state.update { it.add(tab, select = false) }
@@ -286,6 +292,22 @@ class TabManager(
         _closed.update { tabs -> tabs.filterNot { it.id == id } }
         open(tab.url)
     }
+
+    // --- Groups
+
+    fun addGroup(name: String, tone: Tone, tabId: Long? = null): Long {
+        val group = TabGroup(nextId++, name, tone)
+        _state.update { it.copy(groups = it.groups + group) }
+        if (tabId != null) putInGroup(tabId, group.id)
+        return group.id
+    }
+
+    fun changeGroup(group: TabGroup) =
+        _state.update { state -> state.copy(groups = state.groups.map { if (it.id == group.id) group else it }) }
+
+    fun removeGroup(id: Long) = _state.update { it.removeGroup(id) }
+
+    fun putInGroup(tabId: Long, group: Long?) = update(tabId) { it.copy(group = group) }
 
     fun move(id: Long, toIndex: Int) = _state.update { it.move(id, toIndex) }
 

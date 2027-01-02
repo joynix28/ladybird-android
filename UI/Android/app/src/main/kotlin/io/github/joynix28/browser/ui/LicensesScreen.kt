@@ -17,9 +17,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.extensions.BundledExtension
-import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /** Something that the browser is made with, by others. */
 private class Credit(val name: String, val license: String, val url: String)
@@ -81,6 +81,6 @@ private fun LicenseList(onOpen: (String) -> Unit, onShowText: () -> Unit, onBack
         }
     }
     item { ChoiceRow(BundledExtension.Ghostery.license, icon = R.drawable.ic_document, detail = stringResource(R.string.licenses_extensions), onClick = onShowText) }
-    item { Separator() }
+    gap()
     items(credits, key = Credit::name) { credit -> ChoiceRow(credit.name, detail = credit.license) { onOpen(credit.url) } }
 }

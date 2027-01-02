@@ -11,14 +11,15 @@
 #include <AK/Mutex.h>
 #include <AK/NeverDestroyed.h>
 #include <AK/Noncopyable.h>
+#include <AK/OwnPtr.h>
 #include <AK/RefPtr.h>
 #include <LibGfx/Bitmap.h>
 #include <LibGfx/Color.h>
 #include <LibGfx/Forward.h>
 #include <LibGfx/Size.h>
+#include <UI/Android/native/FramePainter.h>
 
 struct ANativeWindow;
-struct ASurfaceControl;
 
 namespace AndroidUI {
 
@@ -74,9 +75,9 @@ public:
     // These show a frame, which is in the top left of an image that can be larger, and return whether the frame is on its
     // way to the screen.
 
-    // Has the system show the image itself, for as long as it keeps the frame.
+    // Has the graphics chip copy the frame, and keeps the frame until the next one is there.
     bool show(Gfx::AndroidHardwareBuffer const&, Gfx::IntSize frame_size, RefPtr<PresentedFrame>);
-    // Copies the frame.
+    // Has the processor copy the frame, unless the graphics chip shows the others.
     bool show(Gfx::Bitmap const&, Gfx::IntSize frame_size);
 
     // What the surface shows where the frame does not reach, such as while the page grows.
@@ -87,17 +88,16 @@ private:
 
     PageSurface() = default;
 
-    void paint_background();
-    void hide_frames();
+    // Tells the application if the frames of the GPU do not get to the screen, which has the processor paint then.
+    static bool handle(FramePainter::Outcome);
 
     mutable Mutex m_mutex;
     ANativeWindow* m_window { nullptr };
-    // The size of the buffers of the window itself, which only have frames that were copied, or the background.
+    // The size of the buffers of the window while the processor copies frames into them.
     Gfx::IntSize m_buffer_size;
     Gfx::Color m_background_color { Gfx::Color::White };
-    Optional<Gfx::Color> m_painted_background_color;
-    // The layer above the window in which the system shows the images of the Compositor, and the frame in it.
-    ASurfaceControl* m_frames { nullptr };
+    // Copies frames into the window from the first one of the GPU on. The processor cannot draw into the window any more then.
+    OwnPtr<FramePainter> m_painter;
     RefPtr<PresentedFrame> m_frame_on_screen;
 };
 

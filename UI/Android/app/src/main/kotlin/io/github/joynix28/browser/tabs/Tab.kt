@@ -35,6 +35,8 @@ data class Tab(
     val window: Int = BROWSER_WINDOW,
     /** The address that the user asked for, until the page of another one is there. */
     val pendingUrl: String? = null,
+    /** The group that the user put the tab in, if any. */
+    val group: Long? = null,
 ) {
     val url: String
         get() = pendingUrl ?: page.displayedUrl.ifEmpty { page.url }
@@ -59,6 +61,7 @@ data class TabsState(
     val selectedId: Long? = null,
     /** Whether the tabs of the last session are known by now. */
     val isRestored: Boolean = false,
+    val groups: List<TabGroup> = emptyList(),
 ) {
     val selected: Tab?
         get() = tabs.find { it.id == selectedId }
@@ -96,6 +99,12 @@ data class TabsState(
             ?: remaining.filter { it.window == BROWSER_WINDOW }.maxByOrNull(Tab::lastUsed)
         return copy(tabs = remaining, selectedId = next?.id)
     }
+
+    fun groupOf(tab: Tab): TabGroup? = tab.group?.let { id -> groups.find { it.id == id } }
+
+    /** The state without a group. Its tabs stay. */
+    fun removeGroup(id: Long): TabsState =
+        copy(groups = groups.filterNot { it.id == id }, tabs = tabs.map { if (it.group == id) it.copy(group = null) else it })
 
     /** The state with a tab added, next to the one that it was opened from. */
     fun add(tab: Tab, select: Boolean): TabsState {
