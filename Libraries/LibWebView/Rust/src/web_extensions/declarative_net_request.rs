@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+mod rule_index;
 mod static_rules;
 mod transform;
 
@@ -25,6 +26,7 @@ use super::manifest::Permissions;
 use super::parse_url;
 use super::profile_files::{self, MissingDirectory};
 use super::web_request::{self, Header};
+use rule_index::RuleIndex;
 use static_rules::{
     DISABLED_RULE_LIMIT, DisabledRules, ENABLED_RULESET_LIMIT, RULESET_LIMIT, STATIC_RULE_LIMIT, StaticRuleset,
 };
@@ -810,6 +812,8 @@ pub struct Rules {
     disabled_static: DisabledRules,
     file: Option<PathBuf>,
     order: Vec<(Source, usize)>,
+    /// By the places of the rules in `order`. Nothing asks for it while an extension sets up its rules.
+    index: OnceCell<RuleIndex>,
     observations: OnceCell<Observations>,
 }
 
@@ -1003,6 +1007,15 @@ impl Rules {
         self.order.iter().map(|&index| self.rule(index))
     }
 
+    /// The rules that a request can match, in the order that they are evaluated in.
+    fn candidates(&self, request: &Request) -> impl Iterator<Item = &Rule> + Clone {
+        let index = self.index.get_or_init(|| RuleIndex::new(self.all()));
+        index
+            .candidates(request)
+            .into_iter()
+            .map(|number| self.rule(self.order[number as usize]))
+    }
+
     fn rule(&self, (source, index): (Source, usize)) -> &Rule {
         match source {
             Source::Session => &self.session[index],
@@ -1035,6 +1048,7 @@ impl Rules {
             (Reverse(rule.priority), rule.kind, source, rule.id)
         });
         self.order = order;
+        self.index.take();
         self.observations.take();
     }
 
@@ -1111,8 +1125,9 @@ impl Rules {
         result.extension += 1;
         let mut threshold = 0;
         let mut last_filter = None;
-        if let Some(rule) = self
-            .all()
+        let candidates = self.candidates(request);
+        if let Some(rule) = candidates
+            .clone()
             .find(|rule| rule.kind != Kind::Headers && rule.matches(request, &mut last_filter))
         {
             match rule.kind {
@@ -1143,7 +1158,7 @@ impl Rules {
             } else {
                 "requestHeaders"
             };
-            for rule in self.all().take_while(|rule| rule.priority > threshold) {
+            for rule in candidates.take_while(|rule| rule.priority > threshold) {
                 if rule.kind == Kind::Headers
                     && let Some(ops) = rule.raw["action"][key].as_array()
                     && rule.matches(request, &mut last_filter)
