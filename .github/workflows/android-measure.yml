@@ -1,0 +1,70 @@
+# Says where the time goes in the browser, in a virtual phone. It runs by hand, on the APK of an earlier run:
+# Documentation/Android/Building.md describes how.
+name: Android measure
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The run of the workflow Android whose APK to measure
+        required: true
+      engine:
+        description: What to start the engine with, instead of what measure.py has
+        required: false
+        default: ""
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  measure:
+    name: Measure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: UI/Android
+
+      - name: Take the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
+        run: |
+          gh run download "${RUN}" --repo "${GITHUB_REPOSITORY}" --name apk-debug --dir apk
+          gh run download "${RUN}" --repo "${GITHUB_REPOSITORY}" --name engine-symbols-x86_64 --dir symbols || rm -rf symbols
+          find apk -name '*.apk'
+          echo "${ANDROID_HOME}/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Start a phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          UI/Android/device-test/start-emulator.sh 36 emulator.log
+
+      - name: Measure
+        env:
+          ENGINE: ${{ inputs.engine }}
+        run: |
+          apk=$(find apk -name '*x86_64*.apk' | head -n 1)
+          arguments=("${apk:-$(find apk -name '*.apk' | head -n 1)}" results)
+          [[ -n "${ENGINE}" ]] && arguments+=(--engine "${ENGINE}")
+          [[ -d symbols ]] && arguments+=(--symbols symbols)
+          python3 UI/Android/device-test/measure.py "${arguments[@]}"
+
+      - name: Keep the traces of crashes
+        if: always()
+        run: |
+          timeout 120 adb pull /data/tombstones results/tombstones || true
+          tail -n 60 results/busy-*.txt || true
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: measure
+          path: |
+            results
+            emulator.log
+          retention-days: 7
