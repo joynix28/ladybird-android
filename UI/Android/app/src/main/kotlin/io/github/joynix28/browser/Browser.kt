@@ -12,6 +12,7 @@ import android.system.Os
 import android.util.Base64
 import android.util.Log
 import android.view.accessibility.AccessibilityManager
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import io.github.joynix28.browser.data.Bookmark
 import io.github.joynix28.browser.data.BookmarkFile
@@ -54,6 +55,8 @@ import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.tabs.TabManager
 import io.github.joynix28.browser.ui.ClearableData
 import io.github.joynix28.browser.ui.Period
+import io.github.joynix28.browser.ui.theme.colorOfWallpaper
+import io.github.joynix28.browser.ui.theme.colorSchemeOf
 import io.github.joynix28.browser.updates.Updater
 import io.github.joynix28.browser.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
@@ -173,6 +176,10 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         engine.start(
             environment = { environment(settingsRepository.settings.first()) },
             arguments = { engineOptions() ?: ENGINE_ARGUMENTS },
+            accent = {
+                val color = settingsRepository.settings.first().look.accentColor ?: colorOfWallpaper(context)
+                colorSchemeOf(color, isDark = false).primary.toArgb() to colorSchemeOf(color, isDark = true).primary.toArgb()
+            },
         )
     }
 

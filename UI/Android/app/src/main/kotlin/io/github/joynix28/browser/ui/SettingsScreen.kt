@@ -166,8 +166,15 @@ private fun MainSettings(settings: BrowserSettings, actions: SettingsActions) {
     }
 }
 
+/** What tests know a row by. The names of classes are others in the builds that they look at. */
 private val Screen.tag: String
-    get() = if (this is Screen.Settings) page.name.lowercase() else this::class.simpleName.orEmpty().lowercase()
+    get() = when (this) {
+        is Screen.Settings -> page.name.lowercase()
+        Screen.Protection -> "protection"
+        Screen.Passwords -> "passwords"
+        Screen.Updates -> "updates"
+        else -> ""
+    }
 
 private val BrowserSettings.searchTitle: String
     get() = if (searchEngine == SearchEngine.Own) {

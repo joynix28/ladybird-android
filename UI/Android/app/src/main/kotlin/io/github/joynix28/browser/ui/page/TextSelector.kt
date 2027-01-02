@@ -197,11 +197,7 @@ fun SelectionOverlay(selector: TextSelector, viewId: Long, view: View, onAction:
     if (!selector.isWanted) return
     val selection = selector.selection
     val isMoving = selector.isMoving
-    if (selection != null && !isMoving) {
-        Handle(selector, viewId, EngineCommands.SelectionHandle.Start, selection.start)
-        Handle(selector, viewId, EngineCommands.SelectionHandle.End, selection.end)
-    } else if (selection != null) {
-        // The one that the finger has stays there, as it would lose the finger otherwise.
+    if (selection != null) {
         Handle(selector, viewId, EngineCommands.SelectionHandle.Start, selection.start)
         Handle(selector, viewId, EngineCommands.SelectionHandle.End, selection.end)
     }

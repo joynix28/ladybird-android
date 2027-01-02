@@ -61,4 +61,13 @@ class EngineFilesTest {
         EngineFiles.unpack(archive(), destination)
         assertTrue(destination.listFiles().orEmpty().isEmpty())
     }
+
+    @Test
+    fun `pages show selected text in the color of the browser`() {
+        val theme = "[Colors]\nAccent=#ab6e4a\nBase=white\nSelection=#84351a\nDarkSelection=#3daee980\n\n[Flags]\nIsDark=false\n"
+        assertEquals(
+            "[Colors]\nAccent=#00663a\nBase=white\nSelection=#00663a59\nDarkSelection=#00663a59\n\n[Flags]\nIsDark=false\n",
+            EngineFiles.withAccent(theme, 0xff00663a.toInt()),
+        )
+    }
 }

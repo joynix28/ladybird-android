@@ -61,9 +61,11 @@ class Device:
         self.output = output
         self.step = 0
 
-    def nodes(self) -> list[Node]:
+    def nodes(self, all_windows: bool = False) -> list[Node]:
+        """What is on the screen. What floats above the browser, such as the buttons for text, is in a window of its own."""
+        options = ["--windows"] if all_windows else []
         for _ in range(3):
-            shell("uiautomator", "dump", "/sdcard/window.xml", check=False, timeout=60)
+            shell("uiautomator", "dump", *options, "/sdcard/window.xml", check=False, timeout=60)
             text = shell("cat", "/sdcard/window.xml", check=False)
             start = text.find("<?xml")
             if start >= 0:
@@ -74,8 +76,8 @@ class Device:
             time.sleep(1)
         return []
 
-    def find(self, wanted: str, by: str = "any") -> Node | None:
-        for node in self.nodes():
+    def find(self, wanted: str, by: str = "any", all_windows: bool = False) -> Node | None:
+        for node in self.nodes(all_windows):
             if by in ("any", "tag") and node.tag == wanted:
                 return node
             if by in ("any", "text") and (wanted in node.text or wanted in node.description):
@@ -84,10 +86,10 @@ class Device:
                 return node
         return None
 
-    def wait_for(self, wanted: str, seconds: float = 30, by: str = "any") -> Node:
+    def wait_for(self, wanted: str, seconds: float = 30, by: str = "any", all_windows: bool = False) -> Node:
         deadline = time.monotonic() + seconds
         while True:
-            node = self.find(wanted, by)
+            node = self.find(wanted, by, all_windows)
             if node:
                 return node
             if time.monotonic() > deadline:
@@ -251,7 +253,7 @@ class Tests:
         device.swipe((ex, ey), (width * 8 // 10, ey + height // 12), 900)
         time.sleep(1.5)
         device.screenshot("selection-larger")
-        device.tap(device.wait_for("Copy", 10, by="label"))
+        device.tap(device.wait_for("Copy", 15, by="label", all_windows=True))
         device.wait_for("The page saw something copied", 15)
 
     def test_download(self) -> None:
@@ -297,7 +299,7 @@ class Tests:
             time.sleep(1)
             device.screenshot("french-home")
             device.tap(device.wait_for("toolbar_menu", 15, by="tag"))
-            device.wait_for("bookmark", 15, by="tag")
+            device.wait_for("menu_settings", 15, by="tag")
             time.sleep(1)
             device.screenshot("french-menu")
             device.tap(device.wait_for("menu_settings", 15, by="tag"))

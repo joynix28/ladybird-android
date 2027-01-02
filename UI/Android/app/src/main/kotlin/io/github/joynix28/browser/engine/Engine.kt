@@ -92,8 +92,13 @@ class Engine(
      *
      * @param environment what the engine has to know of the device and of its user, as [EngineCommands.updateEnvironment]
      *     takes it.
+     * @param accent the color that the user chose, for light and for dark pages.
      */
-    fun start(environment: suspend () -> JsonObject, arguments: suspend () -> List<String>) {
+    fun start(
+        environment: suspend () -> JsonObject,
+        arguments: suspend () -> List<String>,
+        accent: suspend () -> Pair<Int, Int>,
+    ) {
         if (hasStarted) return
         hasStarted = true
         scope.launch {
@@ -105,8 +110,9 @@ class Engine(
         }
         scope.launch {
             try {
+                val colors = accent()
                 withContext(Dispatchers.IO) {
-                    files.prepare()
+                    files.prepare(colors)
                     exportEnvironmentVariables()
                     NativeEngine.load()
                 }
