@@ -42,6 +42,8 @@ public:
     Tab* find_tab(u64 view_id);
     Tab* picture_in_picture() { return m_hub ? m_hub->picture_in_picture() : nullptr; }
     Tab* tab_shown_in(u32 window);
+    void show_in_window(u32 window, Tab&);
+    void forget_shown_view(u64 view_id);
     void release_backing_store(u64 page_id, i32 bitmap_id);
 
 private:
@@ -60,7 +62,6 @@ private:
     bool execute_for_download(StringView name, JsonObject const& command);
     void open_tab(JsonObject const& command);
     void update_ui_info(JsonObject const& configuration);
-    void forget_shown_view(u64 view_id);
     void fetch_search_suggestions(JsonObject const& command);
     void report_tabs(JsonObject const& command);
 

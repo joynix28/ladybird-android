@@ -237,6 +237,7 @@ ErrorOr<void> Engine::launch()
     event.set("event"sv, "engineStarted"sv);
     event.set("settings"sv, String::from_utf8_with_replacement_character(state.settings_json));
     event.set("userAgent"sv, state.user_agent);
+    event.set("compatibleUserAgent"sv, Web::compatible_user_agent);
     event.set("isSandboxDisabled"sv, state.sandbox_is_disabled);
     event.set("paintsWithGpu"sv, state.gpu_painting_enabled);
     JavaApplication::send(event);
@@ -308,6 +309,21 @@ Tab* Engine::tab_shown_in(u32 window)
 {
     auto view_id = m_shown_view_ids.get(window);
     return view_id.has_value() ? find_tab(*view_id) : nullptr;
+}
+
+// Shows a view in a window, in place of the one that it showed.
+void Engine::show_in_window(u32 window, Tab& tab)
+{
+    if (auto* previous = tab_shown_in(window); previous && previous != &tab) {
+        previous->set_shown(false);
+        m_hub->async_view_set_has_system_focus(previous->view_id(), false);
+        m_hub->async_view_set_system_visibility_state(previous->view_id(), Web::HTML::VisibilityState::Hidden);
+    }
+    m_shown_view_ids.set(window, tab.view_id());
+    // NB: A page that is hidden as far as it knows paints nothing new.
+    m_hub->async_view_set_system_visibility_state(tab.view_id(), Web::HTML::VisibilityState::Visible);
+    m_hub->async_view_set_has_system_focus(tab.view_id(), true);
+    tab.set_shown(true);
 }
 
 void Engine::forget_shown_view(u64 view_id)
@@ -597,17 +613,8 @@ bool Engine::execute_for_tab(StringView name, Tab& tab, JsonObject const& comman
     if (name == "load"sv) {
         hub.async_view_load(view_id, parse_url(text(command, "url"sv)), Web::Bindings::NavigationHistoryBehavior::Auto);
     } else if (name == "showTab"sv) {
-        auto window = command.get_u32("window"sv).value_or(PageSurface::browser_window);
-        if (auto* previous = tab_shown_in(window); previous && previous != &tab) {
-            previous->set_shown(false);
-            hub.async_view_set_has_system_focus(previous->view_id(), false);
-            hub.async_view_set_system_visibility_state(previous->view_id(), Web::HTML::VisibilityState::Hidden);
-        }
-        m_shown_view_ids.set(window, view_id);
-        hub.async_view_set_system_visibility_state(view_id, Web::HTML::VisibilityState::Visible);
-        hub.async_view_set_has_system_focus(view_id, true);
+        show_in_window(command.get_u32("window"sv).value_or(PageSurface::browser_window), tab);
         hub.async_active_view_changed(view_id);
-        tab.set_shown(true);
     } else if (name == "hideTab"sv) {
         tab.set_shown(false);
         hub.async_view_set_has_system_focus(view_id, false);

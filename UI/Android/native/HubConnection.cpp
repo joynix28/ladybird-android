@@ -11,6 +11,7 @@
 #include <LibGfx/ImageFormats/PNGWriter.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/CaptureAuthorizer.h>
+#include <UI/Android/native/Engine.h>
 #include <UI/Android/native/HubConnection.h>
 #include <UI/Android/native/JavaApplication.h>
 #include <UI/Android/native/PageSurface.h>
@@ -1269,7 +1270,9 @@ void HubConnection::extension_popup_open(u64 view_id, u64 owner_view_id, String 
         async_extension_popup_dismissed(view_id);
         return;
     }
-    add_tab(view_id, Hub::ViewState {}, PageSurface::extension_popup).set_shown(true);
+    // NB: The page paints its first frame before its sheet is there. The surface of the sheet then asks for it.
+    auto& tab = add_tab(view_id, Hub::ViewState {}, PageSurface::extension_popup);
+    Engine::the().show_in_window(PageSurface::extension_popup, tab);
     JsonObject details;
     details.set("owner"sv, owner_view_id);
     details.set("extension"sv, move(extension_id));
@@ -1292,6 +1295,7 @@ void HubConnection::extension_popup_show(u64 view_id)
 
 void HubConnection::extension_popup_close(u64 view_id)
 {
+    Engine::the().forget_shown_view(view_id);
     remove_tab(view_id);
     send_view_event("extensionPopupClosed"sv, view_id, {});
 }
