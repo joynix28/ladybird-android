@@ -476,6 +476,22 @@ public:
     }
 
     // https://html.spec.whatwg.org/multipage/semantics.html#attr-meta-http-equiv-content-security-policy
+    static void did_enter_autofill_field(Node* document, size_t name)
+    {
+        document->document().page().client().page_did_enter_autofill_field(document->document().id(), Utf16String::from_raw(name));
+    }
+
+    static void will_submit_autofill_fields(Node* document, RustFFI::SubmittedField const* fields, size_t count)
+    {
+        Vector<Utf16String> names;
+        Vector<Utf16String> values;
+        for (auto const& field : ReadonlySpan<RustFFI::SubmittedField> { fields, count }) {
+            names.append(Utf16String::from_raw(field.name));
+            values.append(Utf16String::from_raw(field.value));
+        }
+        document->document().page().client().page_will_submit_autofill_fields(document->document().id(), move(names), move(values));
+    }
+
     static void enforce_meta_content_security_policy(Node* document_node, size_t raw_input)
     {
         auto& document = as<Document>(*document_node);
@@ -634,6 +650,8 @@ static constexpr RustFFI::DomHooks s_rust_dom_hooks {
         .accessibility_tree_changed = RustDOMHooks::accessibility_tree_changed,
         .format_date_time_parts = HTML::format_date_time_parts,
         .did_focus_web_authentication_field = [](Node* document) { document->document().page().client().page_did_focus_web_authentication_field(document->document().id()); },
+        .did_enter_autofill_field = RustDOMHooks::did_enter_autofill_field,
+        .will_submit_autofill_fields = RustDOMHooks::will_submit_autofill_fields,
         .show_validation_message = RustDOMHooks::show_validation_message,
         .plan_form_navigation = RustDOMHooks::plan_form_navigation,
         .focus_action = RustDOMHooks::focus_action,

@@ -173,6 +173,13 @@ pub struct EditingHooks {
 /// of their interfaces that Rust has, reach the systems that C++ keeps.
 ///
 /// Only a ScriptHook can run script, or update style or layout.
+/// An autofill field name and a value for a field that has it, as raw words of strings that the caller keeps.
+#[repr(C)]
+pub struct SubmittedField {
+    pub name: usize,
+    pub value: usize,
+}
+
 #[repr(C)]
 pub struct ElementStepHooks {
     pub document_title_changed: extern "C" fn(document: RawNodeRef),
@@ -189,6 +196,10 @@ pub struct ElementStepHooks {
         on_part: unsafe extern "C" fn(context: *mut c_void, sample: usize, kind: DateTimePartKind, value: usize),
     ),
     pub did_focus_web_authentication_field: extern "C" fn(document: RawNodeRef),
+    /// `name` is the raw word of a string that the caller keeps.
+    pub did_enter_autofill_field: extern "C" fn(document: RawNodeRef, name: usize),
+    pub will_submit_autofill_fields:
+        unsafe extern "C" fn(document: RawNodeRef, fields: *const SubmittedField, count: usize),
     pub show_validation_message: ScriptHook<extern "C" fn(control: RawNodeRef) -> bool>,
     pub plan_form_navigation:
         unsafe extern "C" fn(form: RawNodeRef, navigation: &FormNavigation, submitter: RawNodeRef) -> u64,
@@ -353,6 +364,21 @@ pub(crate) fn format_date_time_parts(
 /// Runs no script, and leaves the tree as it is.
 pub(crate) fn did_focus_web_authentication_field(main_thread: &mut MainThread<'_>, document: NodeRef) {
     (hooks(main_thread).element_steps.did_focus_web_authentication_field)(document);
+}
+
+/// Tells the page of `document` that the user went into a field that takes what the autofill field name `name` says.
+///
+/// Runs no script, and leaves the tree as it is.
+pub(crate) fn did_enter_autofill_field(main_thread: &mut MainThread<'_>, document: NodeRef, name: &ak::Utf16String) {
+    (hooks(main_thread).element_steps.did_enter_autofill_field)(document, name.raw_identity());
+}
+
+/// Tells the page of `document` what the user is about to submit of who they are.
+///
+/// Runs no script, and leaves the tree as it is.
+pub(crate) fn will_submit_autofill_fields(main_thread: &mut MainThread<'_>, document: NodeRef, fields: &[SubmittedField]) {
+    // SAFETY: The callback is called on the main thread with a live document, and reads the fields only during the call.
+    unsafe { (hooks(main_thread).element_steps.will_submit_autofill_fields)(document, fields.as_ptr(), fields.len()) }
 }
 
 /// Reports the problems with the constraints of `control` to the user, and answers whether it did.

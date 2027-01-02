@@ -1564,6 +1564,16 @@ void PageClient::page_did_focus_web_authentication_field(Web::HTML::CrossProcess
     client().async_did_focus_web_authentication_field(m_id, document_id);
 }
 
+void PageClient::page_did_enter_autofill_field(Web::HTML::CrossProcessId document_id, Utf16String name)
+{
+    client().async_did_enter_autofill_field(m_id, document_id, move(name));
+}
+
+void PageClient::page_will_submit_autofill_fields(Web::HTML::CrossProcessId document_id, Vector<Utf16String> names, Vector<Utf16String> values)
+{
+    client().async_will_submit_autofill_fields(m_id, document_id, move(names), move(values));
+}
+
 bool PageClient::page_did_request_is_user_verifying_platform_authenticator_available()
 {
     return client().did_request_is_user_verifying_platform_authenticator_available(m_id);

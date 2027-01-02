@@ -3133,6 +3133,22 @@ NonnullRefPtr<Core::Promise<ByteString>> ViewImplementation::selected_text()
     return promise;
 }
 
+void ViewImplementation::fill_in_fields(Web::HTML::CrossProcessId document_id, URL::Origin const& origin, Vector<Utf16String> names, Vector<Utf16String> values)
+{
+    traversable().for_each_hosting_page([&](WebContentPage& page) {
+        auto document = page.hosted_document_with_id(document_id);
+        if (document && !document->origin().is_opaque() && document->origin().is_same_origin(origin))
+            page.async_fill_in_fields(document_id, names, values);
+    });
+}
+
+NonnullRefPtr<Core::Promise<Optional<URL::URL>>> ViewImplementation::address_of_manifest()
+{
+    auto promise = Core::Promise<Optional<URL::URL>>::construct();
+    page().async_get_address_of_manifest(m_page_requests.track(IPC::settling(promise)));
+    return promise;
+}
+
 // The selected text with its white space collapsed, or none where nothing is left.
 static Optional<String> selection_with_whitespace_collapsed(StringView selection)
 {

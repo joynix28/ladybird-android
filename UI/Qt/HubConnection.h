@@ -273,6 +273,8 @@ private:
     virtual void view_picture_in_picture_control_activated(u64 view_id, Compositing::PictureInPictureControl control) override;
     virtual void view_find_in_page(u64 view_id, size_t current_match_index, Optional<size_t> total_match_count) override;
     virtual void view_page_background_color_change(u64 view_id, Gfx::Color color) override;
+    virtual void view_enter_autofill_field(u64, Web::HTML::CrossProcessId, URL::Origin, Utf16String) override { }
+    virtual void view_submit_autofill_fields(u64, URL::Origin, Vector<Utf16String>, Vector<Utf16String>) override { }
     virtual void view_screen_wake_lock_state_changed(u64 view_id, Web::ScreenWakeLockState state) override;
     virtual void view_web_content_crashed(u64 view_id, WebView::ViewImplementation::WebContentCrashReason reason) override;
     virtual void view_crash_overlay_state_change(u64 view_id, bool active) override;

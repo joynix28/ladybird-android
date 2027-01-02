@@ -588,6 +588,11 @@ void hub_view_request_selected_text(View* view, PendingReply* reply)
     view->selected_text()->when_resolved([reply = Answer { reply }](ByteString& text) mutable { reply(text); });
 }
 
+void hub_view_request_address_of_manifest(View* view, PendingReply* reply)
+{
+    view->address_of_manifest()->when_resolved([reply = Answer { reply }](Optional<URL::URL>& url) mutable { reply(url); });
+}
+
 void hub_view_request_close_preflight(View* view, PendingReply* reply)
 {
     view->request_close_preflight(Answer { reply });

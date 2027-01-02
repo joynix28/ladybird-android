@@ -68,6 +68,7 @@ use crate::html::dialog;
 use crate::html::form_controls::is_disabled_form_control;
 use crate::html::form_controls::is_submit_button;
 use crate::html::form_controls::reset_resettable_elements;
+use crate::html::autofill;
 use crate::html::form_owner::associated_elements;
 use crate::html::form_owner::default_button;
 use crate::html::form_owner::form_owner;
@@ -591,6 +592,9 @@ pub(crate) fn submit_form(
             return;
         }
 
+        // NB: Scripts that hear of the event often send the fields themselves, and empty them.
+        autofill::will_submit(main_thread, form);
+
         // 5. Let submitterButton be null if submitter is form. Otherwise, let submitterButton be submitter.
         let submitter_button = (submitter != form).then_some(submitter);
 
@@ -612,6 +616,8 @@ pub(crate) fn submit_form(
         if cannot_navigate(form) {
             return;
         }
+    } else {
+        autofill::will_submit(main_thread, form);
     }
 
     // 6. Let encoding be the result of picking an encoding for the form.

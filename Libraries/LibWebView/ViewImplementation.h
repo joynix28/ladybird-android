@@ -551,6 +551,10 @@ public:
     void inspect_indexed_databases(Web::IndexedDB::InspectionRequest, String const& host, JsonValue names, JsonValue options, DevTools::DevToolsDelegate::OnIndexedDBInspectionComplete);
 
     NonnullRefPtr<Core::Promise<ByteString>> selected_text();
+    // Fills in the fields around the one that has the focus in the document, if it still is there and of the origin that
+    // the values are for.
+    void fill_in_fields(Web::HTML::CrossProcessId document_id, URL::Origin const&, Vector<Utf16String> names, Vector<Utf16String> values);
+    NonnullRefPtr<Core::Promise<Optional<URL::URL>>> address_of_manifest();
     bool look_up_selected_text_at(Gfx::IntPoint widget_position);
     // The editing commands do nothing once the focused navigable shows another document than only_document.
     void select_all(Optional<Web::HTML::CrossProcessId> only_document = {});
@@ -949,6 +953,8 @@ public:
     Function<void(JsonValue)> on_reference_test_metadata;
     Function<void(size_t current_match_index, Optional<size_t> const& total_match_count)> on_find_in_page;
     Function<void(Gfx::Color)> on_theme_color_change;
+    Function<void(Web::HTML::CrossProcessId document_id, URL::Origin const&, Utf16String const& name)> on_enter_autofill_field;
+    Function<void(URL::Origin const&, Vector<Utf16String> const& names, Vector<Utf16String> const& values)> on_submit_autofill_fields;
     Function<void(Gfx::Color)> on_page_background_color_change;
     Function<void(Web::ScreenWakeLockState)> on_screen_wake_lock_state_changed;
     enum class WebContentCrashReason {

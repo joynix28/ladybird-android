@@ -57,6 +57,7 @@ use crate::html::text_control::relevant_value;
 use crate::html::text_control::reveal_cursor_after_edit;
 use crate::html::text_control::selection_was_changed;
 use crate::html::text_control::set_value_was_last_changed_by_user_edit;
+use crate::html::autofill;
 use crate::html::text_control::text_control_core;
 use crate::html::text_control::text_node;
 use crate::html::window_hooks::window_inner_height;
@@ -99,6 +100,7 @@ fn user_typed_in_web_authentication_field(main_thread: &mut MainThread<'_>, cont
 /// the credentials for it when the user interacts with a form control that has the "webauthn" token.
 pub(crate) fn user_interacted_with_web_authentication_field(main_thread: &mut MainThread<'_>, control: NodeRef) {
     text_control_core(&control).set(TEXT_CONTROL_USER_INTERACTED_SINCE_FOCUS, true);
+    autofill::did_enter_field(main_thread, control);
     if !credential_type_is_webauthn(main_thread, control) {
         return;
     }

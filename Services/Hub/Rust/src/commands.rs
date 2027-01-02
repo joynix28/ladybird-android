@@ -271,6 +271,17 @@ impl Handler for Rc<Service> {
         Ok(())
     }
 
+    fn view_request_address_of_manifest(
+        &mut self,
+        message: messages::ViewRequestAddressOfManifest,
+        reply: Reply<messages::ViewRequestAddressOfManifestResponse>,
+    ) -> Result<(), Misbehavior> {
+        if let Some(view) = self.browser.find(message.view_id) {
+            message.apply(view, reply);
+        }
+        Ok(())
+    }
+
     fn view_request_page_dumps(
         &mut self,
         message: messages::ViewRequestPageDumps,
@@ -677,6 +688,7 @@ impl Handler for Rc<Service> {
         view_exit_fullscreen => ViewExitFullscreen,
         view_set_is_fullscreen => ViewSetIsFullscreen,
         view_reset_site_permissions => ViewResetSitePermissions,
+        view_fill_in_fields => ViewFillInFields,
     }}
 
     view_commands! { with_traversable {

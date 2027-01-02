@@ -440,6 +440,8 @@ void View::forward_callbacks_to_ui(bool is_tab)
     on_activate_tab_and_window = forward_event<Messages::HubClient::ViewActivateTabAndWindow>(*this);
     on_close = forward_event<Messages::HubClient::ViewClose>(*this);
     on_link_hover = forward_event<Messages::HubClient::ViewLinkHover>(*this);
+    on_enter_autofill_field = forward_event<Messages::HubClient::ViewEnterAutofillField>(*this);
+    on_submit_autofill_fields = forward_event<Messages::HubClient::ViewSubmitAutofillFields>(*this);
     on_link_unhover = forward_event<Messages::HubClient::ViewLinkUnhover>(*this);
     on_title_change = forward_event<Messages::HubClient::ViewTitleChange>(*this);
     on_url_change = forward_event<Messages::HubClient::ViewUrlChange>(*this);

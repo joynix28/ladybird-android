@@ -3047,6 +3047,25 @@ void WebContentPage::did_focus_web_authentication_field(Web::HTML::CrossProcessI
     Passkeys::did_focus_field(*this, document_id);
 }
 
+void WebContentPage::did_enter_autofill_field(Web::HTML::CrossProcessId document_id, Utf16String name)
+{
+    // NB: What the browser has for a site is only for documents of its origin, which a renderer has no say in.
+    auto document = hosted_document_with_id(document_id);
+    if (document && !document->origin().is_opaque() && view().on_enter_autofill_field)
+        view().on_enter_autofill_field(document_id, document->origin(), name);
+}
+
+void WebContentPage::will_submit_autofill_fields(Web::HTML::CrossProcessId document_id, Vector<Utf16String> names, Vector<Utf16String> values)
+{
+    if (names.size() != values.size()) {
+        client().did_misbehave("will_submit_autofill_fields"sv, "as many names as values are needed"sv);
+        return;
+    }
+    auto document = hosted_document_with_id(document_id);
+    if (document && !document->origin().is_opaque() && view().on_submit_autofill_fields)
+        view().on_submit_autofill_fields(document->origin(), names, values);
+}
+
 void WebContentPage::did_request_show_notification(u64 notification_id, Web::HTML::CrossProcessId document_id, Web::NotificationsAPI::NotificationData data, Optional<Gfx::ShareableBitmap> icon, IPC::Reply<bool> reply)
 {
     // The UI process shows a notification only for a document it knows the user let notify, read from its own store

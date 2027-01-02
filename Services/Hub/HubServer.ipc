@@ -228,6 +228,10 @@ endpoint HubServer
     view_reset_compositor_layer_raster_counts(u64 view_id) =|
     view_save_screenshot(u64 view_id, Gfx::ShareableBitmap bitmap) =|
     view_request_selected_text(u64 view_id) => async (ByteString text)
+    // Fills in the fields around the one that the user is in, each with the value for its autofill field name, as long as
+    // the document is one of the origin.
+    view_fill_in_fields(u64 view_id, Web::HTML::CrossProcessId document_id, URL::Origin origin, Vector<Utf16String> names, Vector<Utf16String> values) =|
+    view_request_address_of_manifest(u64 view_id) => async (Optional<URL::URL> url)
     view_request_close_preflight(u64 view_id) => async (bool may_close)
     view_request_page_dumps(u64 view_id) => async (String dumps)
     request_platform_features_description() => async (ByteString description)

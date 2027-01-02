@@ -682,6 +682,8 @@ endpoint HubClient
     view_picture_in_picture_control_activated(u64 view_id, Compositing::PictureInPictureControl control) =|
     view_find_in_page(u64 view_id, size_t current_match_index, Optional<size_t> total_match_count) =|
     view_page_background_color_change(u64 view_id, Gfx::Color color) =|
+    view_enter_autofill_field(u64 view_id, Web::HTML::CrossProcessId document_id, URL::Origin origin, Utf16String name) =|
+    view_submit_autofill_fields(u64 view_id, URL::Origin origin, Vector<Utf16String> names, Vector<Utf16String> values) =|
     view_screen_wake_lock_state_changed(u64 view_id, Web::ScreenWakeLockState state) =|
     view_web_content_crashed(u64 view_id, WebView::ViewImplementation::WebContentCrashReason reason) =|
     view_crash_overlay_state_change(u64 view_id, bool active) =|

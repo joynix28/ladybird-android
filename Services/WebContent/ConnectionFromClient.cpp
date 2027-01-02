@@ -2701,6 +2701,36 @@ void ConnectionFromClient::get_selected_text(Web::PageId page_id, IPC::Reply<Byt
     reply(selection);
 }
 
+void ConnectionFromClient::fill_in_fields(Web::PageId page_id, Web::HTML::CrossProcessId document_id, Vector<Utf16String> names, Vector<Utf16String> values)
+{
+    auto page = this->page(page_id);
+    if (!page.has_value() || names.size() != values.size())
+        return;
+    for (auto const& navigable : page->page().hosted_navigables()) {
+        auto document = navigable->active_document();
+        if (!document || document->optional_id() != document_id)
+            continue;
+        Vector<Web::DOM::RustFFI::SubmittedField> fields;
+        for (size_t i = 0; i < names.size(); ++i)
+            fields.append({ .name = names[i].raw_identity(), .value = values[i].raw_identity() });
+        Web::DOM::RustFFI::rust_html_fill_in_fields(document.ptr(), fields.data(), fields.size());
+        return;
+    }
+}
+
+void ConnectionFromClient::get_address_of_manifest(Web::PageId page_id, IPC::Reply<Optional<URL::URL>> reply)
+{
+    Optional<URL::URL> url;
+    if (auto page = this->page(page_id); page.has_value()) {
+        if (auto document = page->page().local_top_level_document()) {
+            auto address = Utf16String::adopt_raw(Web::DOM::RustFFI::rust_html_address_of_manifest(document.ptr()));
+            if (!address.is_empty())
+                url = document->encoding_parse_url(address);
+        }
+    }
+    reply(url);
+}
+
 void ConnectionFromClient::generate_text_fragment_url(Web::PageId page_id, u64 generation_id, IPC::Reply<Optional<URL::URL>> reply)
 {
     Optional<URL::URL> generated_url;

@@ -962,6 +962,10 @@ public:
     virtual void page_did_cancel_web_authentication_requests_of_document(HTML::CrossProcessId) { }
     virtual void page_did_cancel_web_authentication_request([[maybe_unused]] u64 request_id) { }
     virtual void page_did_focus_web_authentication_field([[maybe_unused]] HTML::CrossProcessId document_id) { }
+    // The user went into a field that takes what an autofill field name says, which the browser may have for the user.
+    virtual void page_did_enter_autofill_field([[maybe_unused]] HTML::CrossProcessId document_id, [[maybe_unused]] Utf16String name) { }
+    // The user is about to submit who they are on the site, which the browser may keep for the user.
+    virtual void page_will_submit_autofill_fields([[maybe_unused]] HTML::CrossProcessId document_id, [[maybe_unused]] Vector<Utf16String> names, [[maybe_unused]] Vector<Utf16String> values) { }
     virtual bool page_did_request_is_user_verifying_platform_authenticator_available() { return false; }
 
     virtual void page_did_finish_test([[maybe_unused]] Utf16String const& text) { }
