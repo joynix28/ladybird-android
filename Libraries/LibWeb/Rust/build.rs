@@ -867,6 +867,7 @@ pub fn generate_ffi_headers(manifest_dir: &Path, out_dir: &Path) -> Result<(), B
             manifest_dir.join("src/html/worker_global_scope.rs"),
             manifest_dir.join("src/html/dedicated_worker_global_scope.rs"),
             manifest_dir.join("src/service_worker/service_worker_global_scope.rs"),
+            manifest_dir.join("src/html/autofill.rs"),
             manifest_dir.join("src/html/button.rs"),
             manifest_dir.join("src/html/close_watcher.rs"),
             manifest_dir.join("src/html/constraint_validation.rs"),

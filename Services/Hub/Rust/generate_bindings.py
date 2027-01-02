@@ -127,6 +127,7 @@ CUSTOM_VIEW_CALLS = {
     "enqueue_pinch_event",
     "save_screenshot",
     "request_selected_text",
+    "request_address_of_manifest",
     "request_page_dumps",
     "request_close_preflight",
     "take_frame_snapshot",
