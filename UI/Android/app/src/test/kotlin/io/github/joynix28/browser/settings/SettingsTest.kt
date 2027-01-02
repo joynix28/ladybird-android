@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.settings
 
 import kotlinx.serialization.json.Json
@@ -52,10 +55,16 @@ class EngineSettingsTest {
         assertEquals("block-audio", settings.textAt("autoplay", "policy"))
     }
 
-    /** The extensions that come with the browser do that. Two blockers at once only make pages slow. */
+    /** NB: Ads and trackers are up to the extensions. */
     @Test
-    fun `the engine has no blocker of its own to run`() =
-        assertEquals("false", BrowserSettings().toEngineSettings().textAt("contentBlockers", "enabled"))
+    fun `the engine gets the rules of the user, and those for dangerous sites`() {
+        fun rules(settings: BrowserSettings, dangers: List<String> = emptyList()) =
+            settings.toEngineSettings(dangers).let { it.textAt("contentBlockers", "enabled") to it.textAt("contentBlockers", "customFilters") }
+        assertEquals("true" to "unencrypted-in-private off", rules(BrowserSettings()))
+        val settings = BrowserSettings(protection = Protection().withHttpsOnly(HttpsOnly.Nowhere))
+        assertEquals("false" to "", rules(settings))
+        assertEquals("true" to "underlined-links on\ndangers /a/b", rules(settings.copy(readingHelp = setOf(ReadingHelp.UnderlinedLinks)), listOf("dangers /a/b")))
+    }
 
     @Test
     fun `the DNS of the system needs no server`() {

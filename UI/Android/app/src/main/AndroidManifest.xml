@@ -207,6 +207,12 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- Draws PDFs. An isolated process has no rights at all, so a harmful one gets nowhere. -->
+        <service
+            android:name=".documents.PdfService"
+            android:exported="false"
+            android:isolatedProcess="true" />
+
         <receiver
             android:name=".downloads.DownloadActionReceiver"
             android:exported="false" />

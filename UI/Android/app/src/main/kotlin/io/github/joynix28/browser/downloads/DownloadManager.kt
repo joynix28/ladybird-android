@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.downloads
 
 import android.util.Log
@@ -30,7 +33,16 @@ data class DownloadNotice(
     val progress: Float? = null,
     val hasFailed: Boolean = false,
     val finished: FinishedDownload? = null,
-)
+    /** Whether the browser refused it, as a list warns of where it comes from. */
+    val isBlocked: Boolean = false,
+) {
+    /** Whether opening the file can bring an application onto the device. */
+    val mayInstall: Boolean get() = fileName.substringAfterLast('.').lowercase() in PACKAGES
+
+    private companion object {
+        val PACKAGES = setOf("apk", "apks", "apkm", "xapk")
+    }
+}
 
 /** Follows the downloads of the engine, and hands each over to the system once all of it is there. */
 class DownloadManager(
@@ -41,6 +53,10 @@ class DownloadManager(
     private val notifications: DownloadNotifications,
     private val scope: CoroutineScope,
     private val settings: () -> BrowserSettings,
+    /** Hears of each file that is there. */
+    private val onFinished: (FinishedDownload) -> Unit,
+    /** Whether a list warns of an address. */
+    private val isDangerous: (url: String) -> Boolean,
     /** Hands an address to another application that downloads, and returns whether there is one. */
     private val downloadElsewhere: (url: String) -> Boolean,
 ) {
@@ -98,6 +114,12 @@ class DownloadManager(
 
     private fun follow(download: DownloadState) {
         val isNew = download.id !in announced && download.status == DownloadState.Status.InProgress
+        if (isNew && isDangerous(download.url)) {
+            announced += download.id
+            _notice.value = DownloadNotice(download.id, download.fileName, isBlocked = true)
+            commands.cancelDownload(download.id)
+            return
+        }
         if (isNew && settings().downloadsElsewhere && !download.isPrivate && downloadElsewhere(download.url)) {
             announced += download.id
             commands.cancelDownload(download.id)
@@ -149,6 +171,7 @@ class DownloadManager(
             forget(download.id)
             commands.removeDownload(download.id)
             notifications.showFinished(download.id, finished)
+            onFinished(kept)
         } catch (error: IOException) {
             Log.w("DownloadManager", "A download could not be handed over to the system", error)
             val failed = download.copy(status = DownloadState.Status.Failed, canRetry = false, canResume = false)

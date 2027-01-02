@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.ui
 
 import android.app.role.RoleManager
@@ -66,7 +69,8 @@ private val GENERAL = listOf(
     ),
     Place(
         R.string.settings_accessibility, R.drawable.ic_accessibility, Screen.Settings(SettingsPage.Accessibility), "accessibility",
-        R.string.accessibility_size, R.string.accessibility_buttons,
+        R.string.accessibility_size, R.string.accessibility_buttons, R.string.reading_links, R.string.reading_spaced, R.string.reading_font,
+        R.string.reading_still, R.string.accessibility_dark,
     ),
     Place(
         R.string.settings_languages, R.drawable.ic_language, Screen.Settings(SettingsPage.Languages), "languages",
@@ -77,9 +81,17 @@ private val GENERAL = listOf(
 private val PRIVACY = listOf(
     Place(
         R.string.protection, R.drawable.ic_shield, Screen.Protection, "protection",
-        R.string.protection_blockers, R.string.protection_technologies, R.string.protection_connection,
+        R.string.protection_blockers, R.string.protection_technologies, R.string.protection_connection, R.string.https_only,
     ),
     Place(R.string.extensions, R.drawable.ic_extension, Screen.Extensions, "extensions"),
+    Place(
+        R.string.dangers, R.drawable.ic_danger, Screen.Settings(SettingsPage.Dangers), "dangers",
+        R.string.dangers_warn, R.string.dangers_lists,
+    ),
+    Place(
+        R.string.settings_data, R.drawable.ic_history, Screen.Settings(SettingsPage.Data), "data",
+        R.string.data_clear_now, R.string.data_history, R.string.data_on_exit, R.string.sites_kept,
+    ),
     Place(
         R.string.settings_sites, R.drawable.ic_sliders, Screen.Settings(SettingsPage.Sites), "sites",
         R.string.permission_camera, R.string.permission_microphone, R.string.permission_location, R.string.permission_notifications,

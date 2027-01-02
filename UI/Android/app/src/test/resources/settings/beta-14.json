@@ -25,7 +25,7 @@
     "tabLifetime": "Week",
     "downloadRemoval": "DeleteFile",
     "savesPasswords": false,
-    "clearsSiteDataOnExit": true,
+    "clearedOnExit": "[SiteData]",
     "requestsDesktopSites": true,
     "hidesPrivateTabsInRecents": false,
     "getsBetas": true,

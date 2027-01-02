@@ -534,7 +534,9 @@ class EngineCommands(private val send: (String) -> Unit) {
 
     /** Removes what sites left, and the files that the engine keeps to show pages faster. */
     /** @param since in milliseconds since 1970. */
-    fun clearBrowsingData(cachedFiles: Boolean, siteData: Boolean, since: Long = 0) = command("clearBrowsingData") {
+    /** @param keptSites the sites whose data stays. */
+    fun clearBrowsingData(cachedFiles: Boolean, siteData: Boolean, since: Long = 0, keptSites: Set<String> = emptySet()) = command("clearBrowsingData") {
+        put("keptSites", JsonArray(keptSites.map(::JsonPrimitive)))
         put("cachedFiles", cachedFiles)
         put("siteData", siteData)
         put("since", since)

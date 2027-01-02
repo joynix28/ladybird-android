@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.ui
 
 import androidx.annotation.StringRes
@@ -20,15 +23,27 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.joynix28.browser.R
+import io.github.joynix28.browser.settings.ClearableData
 
-/** What the browser keeps of where the user was. */
-enum class ClearableData(@param:StringRes val label: Int, @param:StringRes val text: Int) {
-    History(R.string.history, R.string.clear_history_text),
-    SiteData(R.string.clear_site_data, R.string.clear_site_data_text),
-    CachedFiles(R.string.clear_cached_files, R.string.clear_cached_files_text),
-    ClosedTabs(R.string.history_closed_tabs, R.string.clear_closed_tabs_text),
-    DownloadList(R.string.clear_downloads, R.string.clear_downloads_text),
-}
+@get:StringRes
+val ClearableData.label: Int
+    get() = when (this) {
+        ClearableData.History -> R.string.history
+        ClearableData.SiteData -> R.string.clear_site_data
+        ClearableData.CachedFiles -> R.string.clear_cached_files
+        ClearableData.ClosedTabs -> R.string.history_closed_tabs
+        ClearableData.DownloadList -> R.string.clear_downloads
+    }
+
+@get:StringRes
+val ClearableData.text: Int
+    get() = when (this) {
+        ClearableData.History -> R.string.clear_history_text
+        ClearableData.SiteData -> R.string.clear_site_data_text
+        ClearableData.CachedFiles -> R.string.clear_cached_files_text
+        ClearableData.ClosedTabs -> R.string.clear_closed_tabs_text
+        ClearableData.DownloadList -> R.string.clear_downloads_text
+    }
 
 /** How far back something is cleared. */
 enum class Period(@param:StringRes val label: Int, private val milliseconds: Long?) {

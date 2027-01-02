@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,6 +20,7 @@ import io.github.joynix28.browser.extensions.BundledExtension
 import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.settings.Command
 import io.github.joynix28.browser.settings.DownloadRemoval
+import io.github.joynix28.browser.settings.HttpsOnly
 import io.github.joynix28.browser.settings.Labels
 import io.github.joynix28.browser.settings.LinkOpening
 import io.github.joynix28.browser.settings.Look
@@ -161,7 +165,7 @@ class SettingsScreensTest {
                             isFinished = true
                         }
 
-                        override fun clearSiteData() {}
+                        override fun open(screen: Screen) {}
                     },
                     onBack = {},
                 )
@@ -174,9 +178,10 @@ class SettingsScreensTest {
         assertEquals(listOf(BundledExtension.Ghostery.id to false), changes)
         compose.onNodeWithTag("ghostery_start").performClick()
         assertTrue(isFinished)
-        scrollTo("refuse_unencrypted")
-        compose.onNodeWithTag("refuse_unencrypted").performClick()
-        assertTrue(Technology.UnencryptedPages in settings.protection.blocked)
+        scrollTo("https_only")
+        compose.onNodeWithTag("https_only").performClick()
+        compose.onNodeWithText("In all tabs").performClick()
+        assertEquals(HttpsOnly.Everywhere, settings.protection.httpsOnly)
     }
 
     @Test

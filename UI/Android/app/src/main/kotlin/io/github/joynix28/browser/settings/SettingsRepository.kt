@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.settings
 
 import android.content.Context
@@ -125,13 +128,22 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val tabLifetime = stringPreferencesKey("tab_lifetime")
         val downloadFolder = stringPreferencesKey("download_folder")
         val downloadRemoval = stringPreferencesKey("download_removal")
+        val openPdfs = booleanPreferencesKey("open_pdfs")
         val downloadElsewhere = booleanPreferencesKey("download_elsewhere")
         val pageLanguages = stringPreferencesKey("page_languages")
         val reader = stringPreferencesKey("reader")
         val savePasswords = booleanPreferencesKey("save_passwords")
         val fillPasswords = booleanPreferencesKey("fill_passwords")
         val sitesWithoutPasswords = stringSetPreferencesKey("sites_without_passwords")
+        val clearedOnExit = stringSetPreferencesKey("cleared_on_exit")
+
+        /** What there was until beta 14, in the place of [clearedOnExit]. */
         val clearSiteDataOnExit = booleanPreferencesKey("clear_site_data_on_exit")
+        val clearHistoryOnExit = booleanPreferencesKey("clear_history_on_exit")
+        val keptSites = stringSetPreferencesKey("kept_sites")
+        val historyLifetime = stringPreferencesKey("history_lifetime")
+        val warnOfDangers = booleanPreferencesKey("warn_of_dangers")
+        val readingHelp = stringSetPreferencesKey("reading_help")
         val privacySignal = booleanPreferencesKey("privacy_signal")
         val preferHttps = booleanPreferencesKey("prefer_https")
         val dnsProvider = stringPreferencesKey("dns_provider")
@@ -140,7 +152,6 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val darkenPages = booleanPreferencesKey("darken_pages")
         val desktopSites = booleanPreferencesKey("desktop_sites")
         val restoreTabs = booleanPreferencesKey("restore_tabs")
-        val clearHistoryOnExit = booleanPreferencesKey("clear_history_on_exit")
         val hidePrivateTabs = booleanPreferencesKey("hide_private_tabs")
         val seenWelcome = intPreferencesKey("seen_welcome")
         val painting = stringPreferencesKey("painting")
@@ -168,13 +179,21 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             tabLifetime = preferences.choice(Keys.tabLifetime, default.tabLifetime),
             downloadFolder = preferences[Keys.downloadFolder] ?: default.downloadFolder,
             downloadRemoval = preferences.choice(Keys.downloadRemoval, default.downloadRemoval),
+            opensPdfs = preferences[Keys.openPdfs] ?: default.opensPdfs,
             downloadsElsewhere = preferences[Keys.downloadElsewhere] ?: default.downloadsElsewhere,
             pageLanguages = preferences[Keys.pageLanguages]?.split(',')?.filter(String::isNotBlank) ?: default.pageLanguages,
             reader = preferences[Keys.reader]?.let(::readReader) ?: default.reader,
             savesPasswords = preferences[Keys.savePasswords] ?: default.savesPasswords,
             fillsPasswords = preferences[Keys.fillPasswords] ?: default.fillsPasswords,
             sitesWithoutPasswords = preferences[Keys.sitesWithoutPasswords] ?: default.sitesWithoutPasswords,
-            clearsSiteDataOnExit = preferences[Keys.clearSiteDataOnExit] ?: default.clearsSiteDataOnExit,
+            clearedOnExit = preferences.choices<ClearableData>(Keys.clearedOnExit) ?: setOfNotNull(
+                ClearableData.SiteData.takeIf { preferences[Keys.clearSiteDataOnExit] == true },
+                ClearableData.History.takeIf { preferences[Keys.clearHistoryOnExit] == true },
+            ),
+            keptSites = preferences[Keys.keptSites] ?: default.keptSites,
+            historyLifetime = preferences.choice(Keys.historyLifetime, default.historyLifetime),
+            warnsOfDangers = preferences[Keys.warnOfDangers] ?: default.warnsOfDangers,
+            readingHelp = preferences.choices<ReadingHelp>(Keys.readingHelp) ?: default.readingHelp,
             sendsPrivacySignal = preferences[Keys.privacySignal] ?: default.sendsPrivacySignal,
             prefersHttps = preferences[Keys.preferHttps] ?: default.prefersHttps,
             dnsProvider = preferences.choice(Keys.dnsProvider, default.dnsProvider),
@@ -184,7 +203,6 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             darkensPages = preferences[Keys.darkenPages] ?: default.darkensPages,
             requestsDesktopSites = preferences[Keys.desktopSites] ?: default.requestsDesktopSites,
             restoresTabs = preferences[Keys.restoreTabs] ?: default.restoresTabs,
-            clearsHistoryOnExit = preferences[Keys.clearHistoryOnExit] ?: default.clearsHistoryOnExit,
             hidesPrivateTabsInRecents = preferences[Keys.hidePrivateTabs] ?: default.hidesPrivateTabsInRecents,
             looksForUpdates = preferences[Keys.lookForUpdates] ?: default.looksForUpdates,
             getsBetas = preferences[Keys.getBetas] ?: default.getsBetas,
@@ -213,13 +231,18 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         preferences[Keys.tabLifetime] = settings.tabLifetime.name
         preferences[Keys.downloadFolder] = settings.downloadFolder
         preferences[Keys.downloadRemoval] = settings.downloadRemoval.name
+        preferences[Keys.openPdfs] = settings.opensPdfs
         preferences[Keys.downloadElsewhere] = settings.downloadsElsewhere
         preferences[Keys.pageLanguages] = settings.pageLanguages.joinToString(",")
         preferences[Keys.reader] = Json.encodeToString(settings.reader)
         preferences[Keys.savePasswords] = settings.savesPasswords
         preferences[Keys.fillPasswords] = settings.fillsPasswords
         preferences[Keys.sitesWithoutPasswords] = settings.sitesWithoutPasswords
-        preferences[Keys.clearSiteDataOnExit] = settings.clearsSiteDataOnExit
+        preferences[Keys.clearedOnExit] = settings.clearedOnExit.map(ClearableData::name).toSet()
+        preferences[Keys.keptSites] = settings.keptSites
+        preferences[Keys.historyLifetime] = settings.historyLifetime.name
+        preferences[Keys.warnOfDangers] = settings.warnsOfDangers
+        preferences[Keys.readingHelp] = settings.readingHelp.map(ReadingHelp::name).toSet()
         preferences[Keys.privacySignal] = settings.sendsPrivacySignal
         preferences[Keys.preferHttps] = settings.prefersHttps
         preferences[Keys.dnsProvider] = settings.dnsProvider.name
@@ -229,7 +252,6 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         preferences[Keys.darkenPages] = settings.darkensPages
         preferences[Keys.desktopSites] = settings.requestsDesktopSites
         preferences[Keys.restoreTabs] = settings.restoresTabs
-        preferences[Keys.clearHistoryOnExit] = settings.clearsHistoryOnExit
         preferences[Keys.hidePrivateTabs] = settings.hidesPrivateTabsInRecents
         preferences[Keys.lookForUpdates] = settings.looksForUpdates
         preferences[Keys.getBetas] = settings.getsBetas
@@ -266,6 +288,9 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     } catch (_: SerializationException) {
         null
     }
+
+    private inline fun <reified T : Enum<T>> Preferences.choices(key: Preferences.Key<Set<String>>): Set<T>? =
+        this[key]?.let { names -> enumValues<T>().filter { it.name in names }.toSet() }
 
     /** A choice that a later version made, and that this one does not know, counts as none. */
     private inline fun <reified T : Enum<T>> Preferences.choice(key: Preferences.Key<String>, default: T): T =

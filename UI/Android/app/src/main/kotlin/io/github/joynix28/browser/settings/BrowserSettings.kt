@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.settings
 
 import io.github.joynix28.browser.BuildConfig
@@ -25,6 +28,12 @@ enum class Autoplay(val engineName: String) {
 
 /** How long a tab that nobody looks at stays open. */
 enum class TabLifetime(val days: Int?) { Forever(null), Day(1), Week(7), Month(30) }
+
+/** How long the browser remembers where the user was. */
+enum class HistoryLifetime(val days: Int?) { Forever(null), Year(365), Quarter(90), Month(30), Week(7), Day(1), Nothing(0) }
+
+/** What the browser keeps of where the user was. */
+enum class ClearableData { History, SiteData, CachedFiles, ClosedTabs, DownloadList }
 
 /** What becomes of the file when the user takes a download off the list. */
 enum class DownloadRemoval { Ask, DeleteFile, KeepFile }
@@ -63,7 +72,14 @@ data class BrowserSettings(
     /** What sites do not even get to ask for. */
     val refusedPermissions: Set<Permission> = emptySet(),
     val linkOpening: LinkOpening = LinkOpening.Ask,
-    val clearsSiteDataOnExit: Boolean = false,
+    /** What the browser forgets each time that it is closed. */
+    val clearedOnExit: Set<ClearableData> = emptySet(),
+    /** The sites whose data stays when that of the others goes. */
+    val keptSites: Set<String> = emptySet(),
+    val historyLifetime: HistoryLifetime = HistoryLifetime.Forever,
+    /** Whether the browser refuses sites and files that lists warn of. */
+    val warnsOfDangers: Boolean = true,
+    val readingHelp: Set<ReadingHelp> = emptySet(),
     val sendsPrivacySignal: Boolean = true,
     val prefersHttps: Boolean = true,
     val dnsProvider: DnsProvider = DnsProvider.System,
@@ -81,6 +97,8 @@ data class BrowserSettings(
     /** The folder that downloads go to, or nothing for that of the device. */
     val downloadFolder: String = "",
     val downloadRemoval: DownloadRemoval = DownloadRemoval.Ask,
+    /** Whether a PDF is shown as soon as it is downloaded. */
+    val opensPdfs: Boolean = true,
     /** Whether another application takes care of downloads. */
     val downloadsElsewhere: Boolean = false,
     /** The languages that the user reads pages in, the preferred one first, or nothing for those of the device. */
@@ -90,7 +108,6 @@ data class BrowserSettings(
     val fillsPasswords: Boolean = true,
     /** The origins of which the user does not want the browser to keep the password. */
     val sitesWithoutPasswords: Set<String> = emptySet(),
-    val clearsHistoryOnExit: Boolean = false,
     val hidesPrivateTabsInRecents: Boolean = true,
     /** Whether the browser looks for later versions of itself once a day. */
     val looksForUpdates: Boolean = true,
@@ -123,13 +140,20 @@ data class BrowserSettings(
 
     /**
      * These choices as the engine keeps them, in `Libraries/LibWebView/Rust/src/settings/json.rs`.
+     *
+     * @param dangerRules what [io.github.joynix28.browser.danger.Dangers] has to say.
      */
-    fun toEngineSettings(): JsonObject = buildJsonObject {
+    fun toEngineSettings(dangerRules: List<String> = emptyList()): JsonObject = buildJsonObject {
         putJsonObject("searchEngine") {
             if (searchEngine.isKnownToEngine) put("engine", searchEngine.title)
             put("suggestions", showsSearchSuggestions)
         }
-        put("contentBlockers", protection.toEngineSettings())
+        // NB: Ads and trackers are up to the extensions. In the place of a blocker, the engine has rules for what sites may do.
+        putJsonObject("contentBlockers") {
+            val rules = (protection.rules() + readingHelp.map { "${it.switch} on" } + dangerRules).joinToString("\n")
+            put("enabled", rules.isNotEmpty())
+            put("customFilters", rules)
+        }
         Permission.entries.forEach { permission ->
             putJsonObject(permission.engineName) { put("policy", if (permission in refusedPermissions) "block" else "ask") }
         }

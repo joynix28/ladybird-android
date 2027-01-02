@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.data
 
 import android.content.Context
@@ -103,6 +106,9 @@ interface HistoryDao {
 
     @Query("DELETE FROM history WHERE lastVisit >= :time")
     suspend fun removeSince(time: Long)
+
+    @Query("DELETE FROM history WHERE lastVisit < :time")
+    suspend fun removeBefore(time: Long)
 
     @Query("DELETE FROM history WHERE url LIKE '%://' || :host || '/%' ESCAPE '\\'")
     suspend fun removeSite(host: String)

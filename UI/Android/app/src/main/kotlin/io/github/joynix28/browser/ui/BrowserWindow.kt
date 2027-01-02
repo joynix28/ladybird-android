@@ -1,5 +1,9 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.ui
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.fadeIn
@@ -24,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -65,6 +70,7 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
             if (screen != Screen.Page) backStack.add(screen)
         }
     }
+    LaunchedEffect(browser) { browser.documents.collect { backStack.add(it) } }
     LaunchedEffect(settings.hasSeenWelcome) {
         if (!settings.hasSeenWelcome && Screen.Welcome !in backStack) backStack.add(Screen.Welcome)
     }
@@ -143,6 +149,7 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                     entry<Screen.Passwords> { PasswordsScreen(browser, settings, { screen -> backStack.add(screen) }, ::goBack) }
                     entry<Screen.PasswordCheck> { PasswordCheckScreen(browser, ::goBack) }
                     entry<Screen.Transfer> { TransferScreen(browser, ::goBack) }
+                    entry<Screen.Sites> { screen -> SiteListScreen(screen.list, settings, browser::changeSettings, ::goBack) }
                     entry<Screen.Settings> { screen -> SettingsScreen(browser, settings, screen.page, settingsActions) }
                     entry<Screen.Updates> { UpdateScreen(browser.updater, settings, browser::changeSettings, ::openPage, ::goBack) }
                     entry<Screen.Certificate> { screen -> CertificateScreen(screen.host, screen.port, ::goBack) }
@@ -161,13 +168,13 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                                     backStack.add(Screen.Extension(id))
                                 }
 
+                                override fun open(screen: Screen) {
+                                    backStack.add(screen)
+                                }
+
                                 override fun finishGhostery() {
                                     backStack.popToPage()
                                     browser.finishGhostery()
-                                }
-
-                                override fun clearSiteData() {
-                                    scope.launch { browser.clearBrowsingData(siteData = true) }
                                 }
                             },
                             onBack = ::goBack,
@@ -180,6 +187,10 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                     entry<Screen.Extension> { screen -> ExtensionScreen(browser, screen.id, settingsActions) }
                     entry<Screen.Reader> { screen ->
                         if (selected != null) ReaderScreen(browser, selected, screen.isSpeaking, ::openPage, ::goBack)
+                    }
+                    entry<Screen.Document> { screen ->
+                        val file = screen.uri.toUri()
+                        DocumentScreen(file, screen.name, browser.clipboard::copy, { browser.pageFiles.print(context, file, screen.name) }, ::goBack)
                     }
                     entry<Screen.Scan> {
                         ScanScreen(
@@ -305,6 +316,7 @@ private class WindowActions(
             Command.Passwords -> open(Screen.Passwords)
             Command.Extensions -> open(Screen.Extensions)
             Command.Settings -> open(Screen.Settings())
+            Command.Quit -> browser.quit { (context as? Activity)?.finishAndRemoveTask() }
             else -> tab?.let { press(command, it) }
         }
     }

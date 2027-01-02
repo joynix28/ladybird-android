@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.settings
 
 import kotlinx.serialization.KSerializer
@@ -88,6 +91,9 @@ enum class Command {
     Passwords,
     Extensions,
     Settings,
+
+    /** Closes the browser, which forgets what the user wants to be forgotten then. */
+    Quit,
 }
 
 /** What there is to see of a button. */

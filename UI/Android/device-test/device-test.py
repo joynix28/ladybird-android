@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2027-present, the Ladybird developers.
+# Copyright (c) 2027-present, joynix28.
 #
 # SPDX-License-Identifier: BSD-2-Clause
 

@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.settings
 
 import androidx.datastore.core.DataStore
@@ -6,14 +9,16 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import kotlinx.coroutines.flow.Flow
+import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.descriptors.elementNames
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.booleanOrNull
@@ -22,10 +27,10 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 /**
  * That whoever updates the browser finds it the way it was.
@@ -39,6 +44,10 @@ class SettingsOfOldVersionsTest {
 
     private fun JsonObject.toPreferences(): Preferences = mutablePreferencesOf().apply {
         for ((name, value) in this@toPreferences) {
+            if (value is JsonArray) {
+                this[stringSetPreferencesKey(name)] = value.map { it.jsonPrimitive.content }.toSet()
+                continue
+            }
             val text = value.jsonPrimitive
             when {
                 text.isString -> this[stringPreferencesKey(name)] = text.content
@@ -48,10 +57,10 @@ class SettingsOfOldVersionsTest {
         }
     }
 
-    private class Kept(private var preferences: Preferences) : DataStore<Preferences> {
-        override val data: Flow<Preferences> get() = flowOf(preferences)
+    private class Kept(preferences: Preferences) : DataStore<Preferences> {
+        override val data = MutableStateFlow(preferences)
 
-        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = transform(preferences).also { preferences = it }
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = transform(data.value).also { data.value = it }
     }
 
     /** What the settings are, by the names that they have in the browser. */
@@ -75,6 +84,27 @@ class SettingsOfOldVersionsTest {
         for ((key, value) in expected - "look") assertEquals("$key of $name", value.jsonPrimitive.content, settings.valueOf(key).toString())
         val look = expected["look"] ?: return
         assertEquals("look of $name", Json.decodeFromJsonElement<Look>(look), settings.look)
+    }
+
+    @Test
+    fun `another device gets everything but what is about this one`() = runBlocking {
+        val sample = Json.parseToJsonElement(samples.last { it.name.startsWith("beta-") }.readText()).jsonObject
+        val theirs = SettingsRepository(Kept(sample.getValue("preferences").jsonObject.toPreferences()))
+        val ours = SettingsRepository(Kept(mutablePreferencesOf()))
+        assertTrue(ours.import(theirs.export()))
+        val default = BrowserSettings()
+        val expected = theirs.settings.first().copy(
+            seenWelcome = default.seenWelcome, painting = default.painting, privateLock = default.privateLock, privatePin = default.privatePin,
+        )
+        assertEquals(expected, ours.settings.first())
+    }
+
+    @Test
+    fun `settings of another kind are refused as a whole`() = runBlocking {
+        val repository = SettingsRepository(Kept(mutablePreferencesOf()))
+        val before = repository.settings.first()
+        assertFalse(repository.import(Json.parseToJsonElement("""{"theme":"Dark","zoom_percent":"large"}""").jsonObject))
+        assertEquals(before, repository.settings.first())
     }
 
     /** A change to how a look is written needs a sample of the version before it. */

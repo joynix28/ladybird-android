@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.ui
 
 import androidx.activity.compose.BackHandler
@@ -276,6 +279,8 @@ private fun PageArea(
         modifier = Modifier.fillMaxSize(),
     )
     val failure = status as? Engine.Status.Failed
+    val dangers by browser.dangers.state.collectAsStateWithLifecycle()
+    val danger = remember(tab?.url, dangers) { tab?.takeUnless(Tab::isNewTab)?.let { dangers.listFor(it.url) } }
     when {
         failure != null -> MessagePage(
             stringResource(R.string.engine_failed_title),
@@ -295,6 +300,12 @@ private fun PageArea(
             stringResource(if (tab.page.ranOutOfMemory) R.string.page_out_of_memory_text else R.string.page_crashed_text),
             action = stringResource(R.string.action_reload),
             onAction = { browser.tabs.load(tab.id, tab.url) },
+        )
+        danger != null -> DangerPage(
+            danger,
+            tab.address.site,
+            onLeave = { browser.leaveDangerous(tab) },
+            onOpen = { browser.openDangerous(tab) },
         )
         isRefused(tab, settings.protection) -> MessagePage(
             stringResource(R.string.refused_title),
@@ -317,7 +328,7 @@ private fun PageArea(
 private fun isRefused(tab: Tab, protection: Protection): Boolean {
     val address = tab.address
     val host = address.host ?: return false
-    return address.connection == PageAddress.Connection.Insecure && !address.isOnLocalNetwork && protection.refusesUnencrypted(host)
+    return address.connection == PageAddress.Connection.Insecure && !address.isOnLocalNetwork && protection.refusesUnencrypted(host, tab.isPrivate)
 }
 
 /** Comes down from the top as the finger pulls the page. Letting go after enough of that loads the page again. */

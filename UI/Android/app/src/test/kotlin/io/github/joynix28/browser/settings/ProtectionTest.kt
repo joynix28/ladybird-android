@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.settings
 
 import org.junit.Assert.assertEquals
@@ -36,10 +39,11 @@ class ProtectionTest {
     @Test
     fun `the name of a site cannot write a rule of its own`() {
         val protection = Protection(
+            blocked = emptySet(),
             scriptsOfSites = mapOf("example.com\nscripts on evil.example" to true, "" to false, "a,b" to true),
             unencryptedSites = setOf("*", "a^\$important"),
         )
-        assertEquals("", protection.rules())
+        assertEquals(emptyList<String>(), protection.rules())
     }
 
     /** What `Libraries/LibFetch/Rust/src/site_rules.rs` reads. */
@@ -51,30 +55,30 @@ class ProtectionTest {
             unencryptedSites = setOf("old.example"),
         )
         val expected = listOf(
-            "unencrypted off", "scripts off", "calls off", "unencrypted on old.example", "scripts on example.com", "scripts off other.example",
+            "unencrypted off", "scripts off", "calls off", "unencrypted on old.example", "unencrypted-in-private on old.example",
+            "scripts on example.com", "scripts off other.example",
         )
-        assertEquals(expected, protection.rules().lines())
+        assertEquals(expected, protection.rules())
     }
 
     @Test
-    fun `pages without encryption are refused only when asked to`() {
-        assertFalse(Protection().refusesUnencrypted("example.com"))
-        val strict = Protection().withBlocked(Technology.UnencryptedPages, isBlocked = true)
-        assertTrue(strict.refusesUnencrypted("example.com"))
-        assertFalse(strict.copy(unencryptedSites = setOf("example.com")).refusesUnencrypted("example.com"))
+    fun `pages without encryption are refused where the user wants that`() {
+        assertEquals(HttpsOnly.PrivateTabs, Protection().httpsOnly)
+        for (choice in HttpsOnly.entries) {
+            val protection = Protection().withHttpsOnly(choice)
+            assertEquals(choice, protection.httpsOnly)
+            assertEquals(choice == HttpsOnly.Everywhere, protection.refusesUnencrypted("example.com", isPrivate = false))
+            assertEquals(choice != HttpsOnly.Nowhere, protection.refusesUnencrypted("example.com", isPrivate = true))
+        }
+        val strict = Protection().withHttpsOnly(HttpsOnly.Everywhere).copy(unencryptedSites = setOf("example.com"))
+        assertFalse(strict.refusesUnencrypted("example.com", isPrivate = false))
+        assertFalse(strict.refusesUnencrypted("old.example.com", isPrivate = true))
+        assertTrue(strict.refusesUnencrypted("notexample.com", isPrivate = false))
     }
 
     @Test
     fun `what an earlier version kept of its filters is left out`() {
         val kept = """{"isOn":true,"shields":["Ads"],"ownRules":"||ads.example^","blocked":["Calls"],"cookies":"None"}"""
         assertEquals(Protection(blocked = setOf(Technology.Calls), cookies = CookiePolicy.None), Protection.fromJson(kept))
-    }
-
-    @Test
-    fun `the engine only blocks what sites may not use`() {
-        assertEquals("false", Protection().toEngineSettings()["enabled"].toString())
-        val strict = Protection(blocked = setOf(Technology.WebSockets)).toEngineSettings()
-        assertEquals("true", strict["enabled"].toString())
-        assertEquals("\"websockets off\"", strict["customFilters"].toString())
     }
 }

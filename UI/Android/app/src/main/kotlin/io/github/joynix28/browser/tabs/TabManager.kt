@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.tabs
 
 import io.github.joynix28.browser.engine.BROWSER_WINDOW
@@ -52,7 +55,8 @@ class TabManager(
     var opensDesktopSites = false
     private var prefersDark = false
     private var isEngineRunning = false
-    private var isInForeground = false
+    var isInForeground = false
+        private set
     private var nextId = 1L
 
     /** What the engine was asked to open in a view that it is still making. */

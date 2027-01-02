@@ -192,8 +192,8 @@ class EngineCommandsTest(
                 it.fetchSearchSuggestions(1, "Qwant", "a", isPrivate = false)
             },
             case("""{"command":"endPrivateSession"}""") { it.endPrivateSession() },
-            case("""{"command":"clearBrowsingData","cachedFiles":true,"siteData":false,"since":5}""") {
-                it.clearBrowsingData(cachedFiles = true, siteData = false, since = 5)
+            case("""{"command":"clearBrowsingData","keptSites":["example.com"],"cachedFiles":true,"siteData":false,"since":5}""") {
+                it.clearBrowsingData(cachedFiles = true, siteData = false, since = 5, keptSites = setOf("example.com"))
             },
             case("""{"command":"restart"}""") { it.restart() },
             // Tabs without a page

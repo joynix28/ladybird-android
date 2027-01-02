@@ -1,6 +1,10 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.logins
 
 import io.github.joynix28.browser.data.Login
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -8,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PasswordCheckTest {
     private fun login(origin: String, password: String, userName: String = "ada@example.com") =
         OpenLogin(Login(id = origin.hashCode().toLong(), origin = origin, userName = userName, sealedPassword = "", createdAt = 0), password)

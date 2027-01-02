@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.settings
 
 import java.net.URI
@@ -25,9 +28,11 @@ enum class SearchEngine(
     val hasSuggestions: Boolean = isKnownToEngine,
 ) {
     DuckDuckGo("DuckDuckGo", "https://duckduckgo.com/?q=%s", "US", setOf(SearchTrait.NoProfile), isKnownToEngine = true),
+    Google("Google", "https://www.google.com/search?q=%s", "US", setOf(SearchTrait.OwnIndex), isKnownToEngine = true),
+    Bing("Bing", "https://www.bing.com/search?q=%s", "US", setOf(SearchTrait.OwnIndex), isKnownToEngine = true),
     Qwant("Qwant", "https://www.qwant.com/?q=%s&t=web", "FR", setOf(SearchTrait.NoProfile), isKnownToEngine = true),
-    Ecosia("Ecosia", "https://ecosia.org/search?q=%s", "DE", setOf(SearchTrait.GoodCause), isKnownToEngine = true),
     Startpage("Startpage", "https://startpage.com/search?q=%s", "NL", setOf(SearchTrait.NoProfile), isKnownToEngine = true),
+    Ecosia("Ecosia", "https://ecosia.org/search?q=%s", "DE", setOf(SearchTrait.GoodCause), isKnownToEngine = true),
     Brave(
         "Brave",
         "https://search.brave.com/search?q=%s",
@@ -35,6 +40,7 @@ enum class SearchEngine(
         setOf(SearchTrait.NoProfile, SearchTrait.OwnIndex),
         isKnownToEngine = true,
     ),
+    Lilo("Lilo", "https://search.lilo.org/?q=%s", "FR", setOf(SearchTrait.GoodCause)),
     Mojeek(
         "Mojeek",
         "https://www.mojeek.com/search?q=%s",
@@ -44,9 +50,6 @@ enum class SearchEngine(
         hasSuggestions = false,
     ),
     Swisscows("Swisscows", "https://swisscows.com/web?query=%s", "CH", setOf(SearchTrait.NoProfile, SearchTrait.Family)),
-    Lilo("Lilo", "https://search.lilo.org/?q=%s", "FR", setOf(SearchTrait.GoodCause)),
-    Google("Google", "https://www.google.com/search?q=%s", "US", setOf(SearchTrait.OwnIndex), isKnownToEngine = true),
-    Bing("Bing", "https://www.bing.com/search?q=%s", "US", setOf(SearchTrait.OwnIndex), isKnownToEngine = true),
     Yahoo("Yahoo", "https://search.yahoo.com/search?p=%s", "US", isKnownToEngine = true),
     Kagi("Kagi", "https://kagi.com/search?q=%s", "US", setOf(SearchTrait.NoProfile, SearchTrait.Paid), isKnownToEngine = true),
     Marginalia(

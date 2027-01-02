@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.ui
 
 import androidx.navigation3.runtime.NavKey
@@ -32,6 +35,10 @@ sealed interface Screen : NavKey {
     @Serializable
     data object PasswordCheck : Screen
 
+    /** Sites that are an exception to a setting. */
+    @Serializable
+    data class Sites(val list: SiteList) : Screen
+
     /** What the user takes to another device, or brings from another browser. */
     @Serializable
     data object Transfer : Screen
@@ -64,6 +71,10 @@ sealed interface Screen : NavKey {
     @Serializable
     data class Reader(val isSpeaking: Boolean = false) : Screen
 
+    /** A PDF, at an address that the system gives to the browser. */
+    @Serializable
+    data class Document(val uri: String, val name: String) : Screen
+
     /** Reads a code with the camera. */
     @Serializable
     data object Scan : Screen
@@ -84,6 +95,8 @@ enum class SettingsPage {
     Accessibility,
     Languages,
     Sites,
+    Data,
+    Dangers,
     Dns,
     Proxy,
     PrivateTabs,

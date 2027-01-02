@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser
 
 import android.Manifest
@@ -5,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.ConnectivityManager
 import android.net.Proxy
 import android.net.Uri
 import android.os.Build
@@ -16,9 +20,11 @@ import android.view.accessibility.AccessibilityManager
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
+import io.github.joynix28.browser.danger.Dangers
 import io.github.joynix28.browser.data.Bookmark
 import io.github.joynix28.browser.data.BookmarkFile
 import io.github.joynix28.browser.data.BrowserDatabase
+import io.github.joynix28.browser.data.FinishedDownload
 import io.github.joynix28.browser.data.SiteIcon
 import io.github.joynix28.browser.downloads.DownloadManager
 import io.github.joynix28.browser.downloads.DownloadNotifications
@@ -67,6 +73,8 @@ import io.github.joynix28.browser.pages.TrialPage
 import io.github.joynix28.browser.privacy.PrivateLock
 import io.github.joynix28.browser.privacy.PrivateLockSettings
 import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.settings.ClearableData
+import io.github.joynix28.browser.settings.HistoryLifetime
 import io.github.joynix28.browser.settings.LinkOpening
 import io.github.joynix28.browser.settings.Painting
 import io.github.joynix28.browser.settings.Protection
@@ -77,8 +85,10 @@ import io.github.joynix28.browser.tabs.SessionStore
 import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.tabs.TabManager
 import io.github.joynix28.browser.transfer.Mover
-import io.github.joynix28.browser.ui.ClearableData
+import io.github.joynix28.browser.ui.PDF_TYPE
 import io.github.joynix28.browser.ui.Period
+import io.github.joynix28.browser.ui.Screen
+import io.github.joynix28.browser.ui.openElsewhere
 import io.github.joynix28.browser.ui.theme.colorSchemeOf
 import io.github.joynix28.browser.ui.theme.waterColors
 import io.github.joynix28.browser.updates.Updater
@@ -87,9 +97,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -132,6 +145,8 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         notifications = DownloadNotifications(context, notifier),
         scope = scope,
         settings = { settings.value ?: BrowserSettings() },
+        onFinished = ::showFinished,
+        isDangerous = { url -> dangers.state.value.listFor(url) != null },
         downloadElsewhere = { url -> AppLinks.download(context, url) },
     )
     val location = LocationSource(context, engine.commands)
@@ -194,6 +209,14 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         removed = RemovedExtensions(File(context.filesDir, "extensions-removed")),
     )
 
+    /** What the browser warns of. */
+    val dangers = Dangers(
+        directory = File(context.noBackupFilesDir, "dangers"),
+        scope = scope,
+        isMetered = { context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered },
+        isWanted = settingsRepository.settings.map { it.warnsOfDangers },
+    )
+
     val catalogue = Catalogue(File(context.cacheDir, "extensions"))
 
     val updater = Updater(context, settingsRepository, scope)
@@ -229,8 +252,8 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         }
         scope.launch {
             val settings = settingsRepository.settings.first()
-            if (settings.clearsHistoryOnExit) database.history().removeSince(0)
-            if (settings.clearsSiteDataOnExit) clearSiteDataOnceRunning()
+            forgetOldHistory(settings)
+            clearAfterExit(settings)
             tabs.setPrefersDark(prefersDark(settings))
             tabs.restore(settings.restoresTabs)
             localFiles.removeUnused(tabs.state.value.tabs.map { it.url })
@@ -246,6 +269,7 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         homePicture.start()
         passkeySecret.setUsable(UserVerifier.canVerify(context))
         updater.start()
+        dangers.start()
         scope.launch { applySettings() }
         scope.launch { widgets.follow() }
         engine.start(
@@ -323,8 +347,9 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         combine(
             settingsRepository.settings,
             engine.status.filterIsInstance<Engine.Status.Running>(),
-        ) { settings, status -> settings to status }.collect { (settings, status) ->
-            engine.commands.updateSettings(settings.toEngineSettings())
+            dangers.state,
+        ) { settings, status, dangers -> Triple(settings, status, dangers.rules()) }.distinctUntilChanged().collect { (settings, status, dangerRules) ->
+            engine.commands.updateSettings(settings.toEngineSettings(dangerRules))
             engine.commands.updateEnvironment(environment(settings))
             tabs.opensDesktopSites = settings.requestsDesktopSites
             tabs.setUserAgent(status.userAgent)
@@ -416,6 +441,7 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         when (event) {
             is EngineEvent.PageVisited -> {
                 if (isPrivate(event.viewId) || !isWorthKeeping(event.url) || event.isReload) return
+                if (settings.value?.historyLifetime == HistoryLifetime.Nothing) return
                 database.history().record(event.url, event.title.orEmpty(), System.currentTimeMillis())
             }
             is EngineEvent.PageTitleChanged ->
@@ -448,6 +474,22 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
     fun changeProtection(tab: Tab, change: (Protection) -> Protection) {
         scope.launch {
             settingsRepository.update { it.copy(protection = change(it.protection)) }
+            delay(ENGINE_SETTINGS_DELAY_IN_MILLISECONDS)
+            tab.viewId?.let { engine.commands.reload(it) }
+        }
+    }
+
+    /** Goes back to where the user was before a page that a list warns of. */
+    fun leaveDangerous(tab: Tab) {
+        val viewId = tab.viewId
+        if (viewId != null && tab.page.canGoBack) engine.commands.goBack(viewId) else tabs.close(tab.id)
+    }
+
+    /** Opens a page although a list warns of it. */
+    fun openDangerous(tab: Tab) {
+        val host = tab.address.host ?: return
+        scope.launch {
+            dangers.open(host)
             delay(ENGINE_SETTINGS_DELAY_IN_MILLISECONDS)
             tab.viewId?.let { engine.commands.reload(it) }
         }
@@ -513,9 +555,34 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         scope.launch { if (extensions.isGhosteryWaiting.first()) finishGhostery() }
     }
 
-    /** Opens a document of the device in a tab of its own. */
+    private val mutableDocuments = MutableSharedFlow<Screen.Document>(extraBufferCapacity = 1)
+
+    /** The PDFs that the user opens, each of which gets a screen of its own. */
+    val documents: SharedFlow<Screen.Document> = mutableDocuments.asSharedFlow()
+
+    /** Opens a document of the device: a PDF in a screen of its own, and what the engine shows in a tab. */
     fun openDocument(document: Uri) {
-        scope.launch { localFiles.import(document)?.let { url -> tabs.open(url) } }
+        scope.launch {
+            if (context.contentResolver.getType(document) == PDF_TYPE) {
+                mutableDocuments.emit(Screen.Document(document.toString(), localFiles.nameOf(document)))
+            } else {
+                localFiles.import(document)?.let { url -> tabs.open(url) }
+            }
+        }
+    }
+
+    /** Opens what was downloaded, in the browser if it can show that. Returns false if nothing on the device can. */
+    fun openDownload(activity: Context, download: FinishedDownload): Boolean {
+        if (download.mimeType != PDF_TYPE) return openElsewhere(activity, download)
+        scope.launch { mutableDocuments.emit(Screen.Document(download.contentUri, download.fileName)) }
+        return true
+    }
+
+    /** NB: The engine downloads a PDF where others would show it, so the user gets to see it as soon as it is there. */
+    private fun showFinished(download: FinishedDownload) {
+        if (download.mimeType != PDF_TYPE || settings.value?.opensPdfs != true || !tabs.isInForeground) return
+        downloads.dismissNotice()
+        scope.launch { mutableDocuments.emit(Screen.Document(download.contentUri, download.fileName)) }
     }
 
     /** Adds the bookmarks in a file of another browser to a folder. Returns how many there were that are new. */
@@ -570,7 +637,7 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
     }
 
     /** Forgets what the user chose, as far back as the user wants. */
-    suspend fun clear(choices: Set<ClearableData>, period: Period) {
+    suspend fun clear(choices: Set<ClearableData>, period: Period, keptSites: Set<String> = emptySet()) {
         val since = period.since(System.currentTimeMillis())
         if (ClearableData.History in choices) database.history().removeSince(since)
         if (ClearableData.History in choices && period == Period.All) database.icons().removeAll()
@@ -579,7 +646,7 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         val hasSiteData = ClearableData.SiteData in choices
         val hasCachedFiles = ClearableData.CachedFiles in choices
         if (hasSiteData || hasCachedFiles) {
-            engine.commands.clearBrowsingData(cachedFiles = hasCachedFiles, siteData = hasSiteData, since = since)
+            engine.commands.clearBrowsingData(cachedFiles = hasCachedFiles, siteData = hasSiteData, since = since, keptSites = keptSites)
         }
     }
 
@@ -590,11 +657,36 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
     }
 
     // NB: The system can end an application at any time, so this is done before pages load rather than at the end.
-    private fun clearSiteDataOnceRunning() {
+    /** NB: Android can end the browser at any time without a word, so what had to go then goes when it starts again. */
+    private suspend fun clearAfterExit(settings: BrowserSettings) {
+        val (ofEngine, ofBrowser) = settings.clearedOnExit.partition { it == ClearableData.SiteData || it == ClearableData.CachedFiles }
+        clear(ofBrowser.toSet(), Period.All)
+        if (ofEngine.isEmpty()) return
         scope.launch {
             engine.status.filterIsInstance<Engine.Status.Running>().first()
-            clearBrowsingData(siteData = true)
+            clear(ofEngine.toSet(), Period.All, settings.keptSites)
         }
+    }
+
+    /** Forgets what the user chose, even if what asked for it is gone before that is done. */
+    fun clearNow(choices: Set<ClearableData>, period: Period) {
+        scope.launch { clear(choices, period) }
+    }
+
+    /** Closes the browser as the user wants it, with what is to be forgotten then. */
+    fun quit(closeWindow: () -> Unit) {
+        scope.launch {
+            closePrivateTabs()
+            val settings = settingsRepository.settings.first()
+            clear(settings.clearedOnExit, Period.All, settings.keptSites)
+            closeWindow()
+        }
+    }
+
+    /** Forgets the pages that the user was on longer ago than the browser should remember. */
+    private suspend fun forgetOldHistory(settings: BrowserSettings) {
+        val days = settings.historyLifetime.days ?: return
+        database.history().removeBefore(System.currentTimeMillis() - days * DAY_IN_MILLISECONDS)
     }
 
     /** The regular tabs, be they open or only kept from the last time, as for a widget while the browser does not run. */

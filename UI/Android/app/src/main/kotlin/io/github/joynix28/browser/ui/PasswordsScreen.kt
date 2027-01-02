@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.ui
 
 import android.view.WindowManager
@@ -191,6 +194,7 @@ fun PasswordList(state: PasswordListState, actions: PasswordListActions, onBack:
                 Separator()
                 SwitchRow(stringResource(R.string.passwords_offer), state.isOfferingToKeep, { isOn -> actions.change { it.copy(savesPasswords = isOn) } })
                 SwitchRow(stringResource(R.string.passwords_fill), state.isFilling, { isOn -> actions.change { it.copy(fillsPasswords = isOn) } })
+                ChoiceRow(stringResource(SiteList.WithoutPasswords.title)) { actions.show(Screen.Sites(SiteList.WithoutPasswords)) }
                 PageNote(stringResource(if (state.canHavePasskeys) R.string.passkeys_text else R.string.passkeys_need_lock))
             }
         }

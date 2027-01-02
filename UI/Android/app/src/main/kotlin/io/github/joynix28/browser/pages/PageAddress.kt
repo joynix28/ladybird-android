@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.pages
 
 import java.net.URI
@@ -41,6 +44,8 @@ data class PageAddress(val url: String) {
 
     /** Whether the site is a device in the same network, such as a router, a printer or a NAS. */
     val isOnLocalNetwork: Boolean = (scheme == "http" || scheme == "https") && host != null && isLocalNetworkHost(host)
+
+    val isIpAddress: Boolean get() = host != null && (ipv4Pattern.matches(host) || host.startsWith("["))
 
     val isNewTab: Boolean = url.isEmpty() || url == "about:blank" || url == NEW_TAB
 

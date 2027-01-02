@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.ui
 
 import android.content.Context
@@ -170,7 +173,7 @@ fun DownloadsScreen(browser: Browser, settings: BrowserSettings, onShowPage: () 
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
             items(active, key = { "active ${it.id}" }) { ActiveDownloadRow(browser, it, Modifier.animateItem()) }
-            items(files, key = { "file ${it.id}" }) { FinishedDownloadRow(it, Modifier.animateItem(), onRemove = { remove(it) }) }
+            items(files, key = { "file ${it.id}" }) { FinishedDownloadRow(browser, it, Modifier.animateItem(), onRemove = { remove(it) }) }
         }
     }
     removing?.let { download ->
@@ -238,12 +241,12 @@ private fun ActiveDownloadRow(browser: Browser, download: DownloadState, modifie
 }
 
 @Composable
-private fun FinishedDownloadRow(download: FinishedDownload, modifier: Modifier, onRemove: () -> Unit) {
+private fun FinishedDownloadRow(browser: Browser, download: FinishedDownload, modifier: Modifier, onRemove: () -> Unit) {
     val context = LocalContext.current
     var cannotOpen by remember { mutableStateOf(false) }
     ListRow(
         headlineContent = { Text(download.fileName, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
-        modifier = modifier.clickable { cannotOpen = !openDownload(context, download) },
+        modifier = modifier.clickable { cannotOpen = !browser.openDownload(context, download) },
         supportingContent = {
             Text(
                 if (cannotOpen) {

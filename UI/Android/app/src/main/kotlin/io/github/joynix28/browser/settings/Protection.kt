@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.settings
 
 import kotlinx.serialization.Serializable
@@ -15,6 +18,9 @@ import kotlinx.serialization.json.put
 enum class Technology(val switch: String) {
     /** Pages over a connection that anyone in between can read and change, except for devices of the own network. */
     UnencryptedPages("unencrypted"),
+
+    /** The same, in private tabs alone. */
+    UnencryptedPrivatePages("unencrypted-in-private"),
     Scripts("scripts"),
     OtherSitesScripts("scripts-of-others"),
     OtherSitesFrames("frames-of-others"),
@@ -22,6 +28,23 @@ enum class Technology(val switch: String) {
     Calls("calls"),
     WebSockets("websockets"),
     Pings("pings"),
+}
+
+/** Where pages have to be encrypted. */
+enum class HttpsOnly(val refused: Technology?) {
+    Everywhere(Technology.UnencryptedPages),
+    PrivateTabs(Technology.UnencryptedPrivatePages),
+    Nowhere(null),
+}
+
+/** What makes every site easier to read. */
+enum class ReadingHelp(val switch: String) {
+    UnderlinedLinks("underlined-links"),
+    SpacedText("spaced-text"),
+    SystemFont("system-font"),
+
+    /** Nothing moves by itself. */
+    Stillness("stillness"),
 }
 
 /** In the order of `WebView::CookiePolicy`. */
@@ -37,7 +60,7 @@ enum class CookiePolicy {
 /** What sites may do. Ads and trackers are up to the extensions. */
 @Serializable
 data class Protection(
-    val blocked: Set<Technology> = emptySet(),
+    val blocked: Set<Technology> = setOf(Technology.UnencryptedPrivatePages),
     /** The sites that may run scripts although others may not, or the other way round. */
     val scriptsOfSites: Map<String, Boolean> = emptyMap(),
     /** The sites that the user opens without encryption although others are not. */
@@ -54,21 +77,25 @@ data class Protection(
         return copy(scriptsOfSites = if (isAsOthers) scriptsOfSites - site else scriptsOfSites + (site to mayRun))
     }
 
-    /** Whether the engine refuses the page at this address because its connection is not encrypted. */
-    fun refusesUnencrypted(site: String): Boolean = Technology.UnencryptedPages in blocked && site !in unencryptedSites
+    val httpsOnly: HttpsOnly get() = HttpsOnly.entries.first { it.refused == null || it.refused in blocked }
 
-    /** The rules that these choices stand for, one in each line, as the engine reads them. */
-    fun rules(): String = buildList {
+    fun withHttpsOnly(choice: HttpsOnly): Protection = copy(blocked = blocked - HttpsOnly.entries.mapNotNull(HttpsOnly::refused).toSet() + setOfNotNull(choice.refused))
+
+    /** Whether the engine refuses the page of a site because its connection is not encrypted. */
+    fun refusesUnencrypted(site: String, isPrivate: Boolean): Boolean {
+        val isRefused = Technology.UnencryptedPages in blocked || isPrivate && Technology.UnencryptedPrivatePages in blocked
+        // What goes for a site goes for everything that is a part of it, as in the engine.
+        return isRefused && generateSequence(site) { it.substringAfter('.', "").ifEmpty { null } }.none(unencryptedSites::contains)
+    }
+
+    /** The rules that these choices stand for, as the engine reads them. */
+    fun rules(): List<String> = buildList {
         Technology.entries.filter(blocked::contains).forEach { add("${it.switch} off") }
-        unencryptedSites.filter(::isSite).forEach { add("${Technology.UnencryptedPages.switch} on $it") }
+        for (site in unencryptedSites.filter(::isSite)) {
+            add("${Technology.UnencryptedPages.switch} on $site")
+            add("${Technology.UnencryptedPrivatePages.switch} on $site")
+        }
         for ((site, mayRun) in scriptsOfSites) if (isSite(site)) add("${Technology.Scripts.switch} ${if (mayRun) "on" else "off"} $site")
-    }.joinToString("\n")
-
-    /** What the engine gets, which has rules for sites in the place of a blocker. Ads and trackers are up to the extensions. */
-    fun toEngineSettings(): JsonObject = buildJsonObject {
-        val rules = rules()
-        put("enabled", rules.isNotEmpty())
-        put("customFilters", rules)
     }
 
     fun toJson(): String = json.encodeToString(this)

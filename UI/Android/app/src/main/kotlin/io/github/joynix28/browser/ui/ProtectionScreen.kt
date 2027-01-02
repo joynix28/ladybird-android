@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.ui
 
 import androidx.annotation.StringRes
@@ -18,6 +21,7 @@ import io.github.joynix28.browser.engine.InstalledExtension
 import io.github.joynix28.browser.extensions.BundledExtension
 import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.settings.CookiePolicy
+import io.github.joynix28.browser.settings.HttpsOnly
 import io.github.joynix28.browser.settings.Protection
 import io.github.joynix28.browser.settings.Technology
 
@@ -30,7 +34,7 @@ interface ProtectionActions {
 
     fun finishGhostery()
 
-    fun clearSiteData()
+    fun open(screen: Screen)
 }
 
 /** Where the user decides what to be kept from, and what sites may do. */
@@ -43,7 +47,7 @@ fun ProtectionScreen(
     onBack: () -> Unit,
 ) {
     val protection = settings.protection
-    var isAskingToClear by rememberSaveable { mutableStateOf(false) }
+    var isChoosingHttps by rememberSaveable { mutableStateOf(false) }
     var isChoosingCookies by rememberSaveable { mutableStateOf(false) }
 
     fun change(change: (Protection) -> Protection) = actions.change { it.copy(protection = change(it.protection)) }
@@ -58,19 +62,25 @@ fun ProtectionScreen(
             if (isGhosteryWaiting) item { NoticeRow(stringResource(R.string.ghostery_waits), stringResource(R.string.ghostery_start), R.drawable.ic_extension, "ghostery_start", actions::finishGhostery) }
             gap()
         }
+        title(R.string.protection_dangers)
+        item {
+            ChoiceRow(
+                stringResource(R.string.dangers),
+                Modifier.testTag("protection_dangers"),
+                detail = stringResource(if (settings.warnsOfDangers) R.string.is_on else R.string.is_off),
+            ) { actions.open(Screen.Settings(SettingsPage.Dangers)) }
+        }
         title(R.string.protection_connection)
+        item {
+            ChoiceRow(stringResource(R.string.https_only), Modifier.testTag("https_only"), detail = stringResource(protection.httpsOnly.label)) {
+                isChoosingHttps = true
+            }
+        }
+        if (protection.httpsOnly != HttpsOnly.Nowhere) item { SiteListRow(SiteList.Unencrypted, settings, actions::open) }
         item {
             SwitchRow(stringResource(R.string.settings_https), settings.prefersHttps, { isOn ->
                 actions.change { it.copy(prefersHttps = isOn) }
             })
-        }
-        item {
-            SwitchRow(
-                stringResource(Technology.UnencryptedPages.label),
-                Technology.UnencryptedPages in protection.blocked,
-                { isBlocked -> change { it.withBlocked(Technology.UnencryptedPages, isBlocked) } },
-                Modifier.testTag("refuse_unencrypted"),
-            )
         }
         item {
             SwitchRow(stringResource(R.string.settings_privacy_signal), settings.sendsPrivacySignal, { isOn ->
@@ -82,14 +92,13 @@ fun ProtectionScreen(
             ChoiceRow(stringResource(R.string.cookies_policy), detail = stringResource(protection.cookies.label)) { isChoosingCookies = true }
         }
         item {
-            SwitchRow(stringResource(R.string.cookies_clear_on_exit), settings.clearsSiteDataOnExit, { isOn ->
-                actions.change { it.copy(clearsSiteDataOnExit = isOn) }
-            })
+            ChoiceRow(stringResource(R.string.settings_data), Modifier.testTag("protection_data"), detail = stringResource(R.string.settings_data_text)) {
+                actions.open(Screen.Settings(SettingsPage.Data))
+            }
         }
-        item { ChoiceRow(stringResource(R.string.cookies_clear)) { isAskingToClear = true } }
         title(R.string.protection_technologies)
-        items(Technology.entries - Technology.UnencryptedPages) { technology ->
-            SwitchRow(stringResource(technology.label), technology !in protection.blocked, { isAllowed ->
+        items(Technology.entries.filter { it.label != null }) { technology ->
+            SwitchRow(stringResource(checkNotNull(technology.label)), technology !in protection.blocked, { isAllowed ->
                 change { it.withBlocked(technology, !isAllowed) }
             })
         }
@@ -103,26 +112,30 @@ fun ProtectionScreen(
             { isChoosingCookies = false },
         ) { policy -> change { it.copy(cookies = policy) } }
     }
-    if (isAskingToClear) {
-        AlertDialog(
-            onDismissRequest = { isAskingToClear = false },
-            confirmButton = {
-                TextButton({
-                    isAskingToClear = false
-                    actions.clearSiteData()
-                }) { Text(stringResource(R.string.action_clear)) }
-            },
-            dismissButton = { TextButton({ isAskingToClear = false }) { Text(stringResource(R.string.action_cancel)) } },
-            title = { Text(stringResource(R.string.cookies_clear)) },
-            text = { Text(stringResource(R.string.cookies_clear_question)) },
-        )
+    if (isChoosingHttps) {
+        ChoiceDialog(
+            stringResource(R.string.https_only),
+            HttpsOnly.entries,
+            protection.httpsOnly,
+            { stringResource(it.label) },
+            { isChoosingHttps = false },
+        ) { choice -> change { it.withHttpsOnly(choice) } }
     }
 }
 
 @get:StringRes
-private val Technology.label: Int
+private val HttpsOnly.label: Int
     get() = when (this) {
-        Technology.UnencryptedPages -> R.string.technology_http
+        HttpsOnly.Everywhere -> R.string.https_everywhere
+        HttpsOnly.PrivateTabs -> R.string.https_private
+        HttpsOnly.Nowhere -> R.string.https_nowhere
+    }
+
+/** What a switch says, for what has one. */
+@get:StringRes
+private val Technology.label: Int?
+    get() = when (this) {
+        Technology.UnencryptedPages, Technology.UnencryptedPrivatePages -> null
         Technology.Scripts -> R.string.technology_scripts
         Technology.OtherSitesScripts -> R.string.technology_other_scripts
         Technology.OtherSitesFrames -> R.string.technology_other_frames

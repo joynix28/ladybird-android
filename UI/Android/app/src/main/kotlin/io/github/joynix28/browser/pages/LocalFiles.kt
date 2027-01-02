@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.pages
 
 import android.content.Context
@@ -43,7 +46,7 @@ class LocalFiles(
         }
     }
 
-    private fun nameOf(document: Uri): String {
+    fun nameOf(document: Uri): String {
         val name = context.contentResolver.query(document, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
         } ?: document.lastPathSegment.orEmpty()

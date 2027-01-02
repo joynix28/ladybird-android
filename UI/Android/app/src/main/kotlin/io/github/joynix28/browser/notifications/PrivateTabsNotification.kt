@@ -1,5 +1,9 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.notifications
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -11,6 +15,8 @@ import io.github.joynix28.browser.R
 
 /** Says that there are private tabs for as long as there are, and closes them all with one press. */
 class PrivateTabsNotification(private val context: Context, private val notifier: Notifier) {
+    /** NB: Pressing the notification closes the tabs, after which there is no window to open. */
+    @SuppressLint("LaunchActivityFromNotification")
     fun update(count: Int) {
         if (count == 0) return notifier.cancel(TAG, ID)
         val close = PendingIntent.getBroadcast(

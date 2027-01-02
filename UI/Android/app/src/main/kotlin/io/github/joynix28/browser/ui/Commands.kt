@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.ui
 
 import androidx.annotation.DrawableRes
@@ -62,6 +65,7 @@ val Command.shortLabel: Int
         Command.Passwords -> R.string.passwords_short
         Command.Extensions -> R.string.extensions
         Command.Settings -> R.string.settings
+        Command.Quit -> R.string.action_quit
     }
 
 /** What a button does, for whoever does not see it, and for where there is room. */
@@ -115,6 +119,7 @@ val Command.icon: Int
         Command.Passwords -> R.drawable.ic_key
         Command.Extensions -> R.drawable.ic_extension
         Command.Settings -> R.drawable.ic_settings
+        Command.Quit -> R.drawable.ic_quit
     }
 
 /** Whether a button is about the page, which a new tab has none of. */

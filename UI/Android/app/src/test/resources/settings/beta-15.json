@@ -7,12 +7,23 @@
     "private_pin": "c2FsdA==.bWFyaw==",
     "painting": "Graphics",
     "extension_catalogue": true,
+    "cleared_on_exit": ["History", "SiteData"],
+    "kept_sites": ["example.com"],
+    "history_lifetime": "Month",
+    "warn_of_dangers": false,
+    "reading_help": ["UnderlinedLinks"],
+    "protection": "{\"blocked\":[\"UnencryptedPages\"],\"unencryptedSites\":[\"old.example\"]}",
     "seen_welcome": 2
   },
   "expected": {
     "theme": "System",
     "painting": "Graphics",
     "hasExtensionCatalogue": true,
+    "clearedOnExit": "[History, SiteData]",
+    "keptSites": "[example.com]",
+    "historyLifetime": "Month",
+    "warnsOfDangers": "false",
+    "readingHelp": "[UnderlinedLinks]",
     "privatePin": "c2FsdA==.bWFyaw==",
     "seenWelcome": 2,
     "look": {

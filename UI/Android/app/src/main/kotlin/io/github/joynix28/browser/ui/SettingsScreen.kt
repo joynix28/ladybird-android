@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.ui
 
 import android.content.ActivityNotFoundException
@@ -59,6 +62,7 @@ import io.github.joynix28.browser.settings.CookiePolicy
 import io.github.joynix28.browser.settings.DownloadRemoval
 import io.github.joynix28.browser.settings.LinkOpening
 import io.github.joynix28.browser.settings.OwnSearchEngine
+import io.github.joynix28.browser.settings.ReadingHelp
 import io.github.joynix28.browser.settings.SearchEngine
 import io.github.joynix28.browser.settings.SettingsRepository
 import io.github.joynix28.browser.settings.TabLifetime
@@ -97,6 +101,8 @@ fun SettingsScreen(browser: Browser, settings: BrowserSettings, page: SettingsPa
     SettingsPage.Accessibility -> AccessibilitySettings(settings, actions)
     SettingsPage.Languages -> LanguageSettings(settings, actions)
     SettingsPage.Sites -> SiteSettings(settings, actions)
+    SettingsPage.Data -> DataSettings(settings, actions, browser::clearNow)
+    SettingsPage.Dangers -> DangerSettings(settings, browser.dangers.state.collectAsStateWithLifecycle().value, actions)
     SettingsPage.Dns -> DnsSettings(settings, actions)
     SettingsPage.Proxy -> ProxyScreen(settings, actions)
     SettingsPage.PrivateTabs -> PrivateTabSettings(settings, actions)
@@ -270,6 +276,15 @@ private fun AccessibilitySettings(settings: BrowserSettings, actions: SettingsAc
                 actions.change { it.copy(darkensPages = isOn) }
             }, detail = stringResource(R.string.accessibility_dark_text))
         }
+        items(ReadingHelp.entries, key = { it.name }) { help ->
+            SwitchRow(
+                stringResource(help.label),
+                help in settings.readingHelp,
+                { isOn -> actions.change { it.copy(readingHelp = if (isOn) it.readingHelp + help else it.readingHelp - help) } },
+                Modifier.testTag("reading_${help.name}"),
+            )
+        }
+        title(R.string.accessibility_browser)
         item {
             SwitchRow(stringResource(R.string.accessibility_buttons), settings.look.buttonSize == ButtonSize.Large, { isOn ->
                 actions.change { it.copy(look = it.look.copy(buttonSize = if (isOn) ButtonSize.Large else ButtonSize.Normal)) }
@@ -285,6 +300,15 @@ private fun AccessibilitySettings(settings: BrowserSettings, actions: SettingsAc
         }
     }
 }
+
+@get:StringRes
+private val ReadingHelp.label: Int
+    get() = when (this) {
+        ReadingHelp.UnderlinedLinks -> R.string.reading_links
+        ReadingHelp.SpacedText -> R.string.reading_spaced
+        ReadingHelp.SystemFont -> R.string.reading_font
+        ReadingHelp.Stillness -> R.string.reading_still
+    }
 
 /** How large pages are, with text that shows it. */
 @Composable
@@ -587,6 +611,9 @@ private fun DownloadSettings(settings: BrowserSettings, actions: SettingsActions
             )
         }
         gap()
+        item {
+            SwitchRow(stringResource(R.string.downloads_pdf), settings.opensPdfs, { isOn -> actions.change { it.copy(opensPdfs = isOn) } })
+        }
         item {
             SwitchRow(stringResource(R.string.downloads_elsewhere), settings.downloadsElsewhere, { isOn ->
                 actions.change { it.copy(downloadsElsewhere = isOn) }

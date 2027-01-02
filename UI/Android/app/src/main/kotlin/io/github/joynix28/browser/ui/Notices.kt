@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.ui
 
 import android.content.ActivityNotFoundException
@@ -104,7 +107,8 @@ private fun DownloadPopup(browser: Browser, notice: DownloadNotice, actions: Bro
     val context = LocalContext.current
     val finished = notice.finished
     LaunchedEffect(notice.id, finished != null) {
-        if (finished == null) return@LaunchedEffect
+        // What the user should not open at once stays until the user has read that.
+        if (finished == null || notice.mayInstall) return@LaunchedEffect
         delay(NOTICE_TIME_IN_MILLISECONDS)
         browser.downloads.dismissNotice()
     }
@@ -114,6 +118,8 @@ private fun DownloadPopup(browser: Browser, notice: DownloadNotice, actions: Bro
                 Text(notice.fileName, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, style = MaterialTheme.typography.bodyLarge)
                 Text(
                     when {
+                        notice.isBlocked -> stringResource(R.string.download_danger)
+                        finished != null && notice.mayInstall -> stringResource(R.string.download_installs)
                         finished != null -> stringResource(R.string.download_done, Formatter.formatShortFileSize(context, finished.size))
                         notice.hasFailed -> stringResource(R.string.download_failed)
                         notice.totalSize != null -> stringResource(
@@ -130,9 +136,9 @@ private fun DownloadPopup(browser: Browser, notice: DownloadNotice, actions: Bro
             if (finished != null) {
                 TextButton({
                     browser.downloads.dismissNotice()
-                    if (!openDownload(context, finished)) actions.open(Screen.Downloads)
+                    if (!browser.openDownload(context, finished)) actions.open(Screen.Downloads)
                 }, Modifier.testTag("download_open")) { Text(stringResource(R.string.action_open)) }
-            } else {
+            } else if (!notice.isBlocked) {
                 TextButton({
                     browser.downloads.dismissNotice()
                     actions.open(Screen.Downloads)
@@ -140,7 +146,7 @@ private fun DownloadPopup(browser: Browser, notice: DownloadNotice, actions: Bro
             }
             IconButton(browser.downloads::dismissNotice) { BrowserIcon(R.drawable.ic_close, stringResource(R.string.action_close)) }
         }
-        if (finished == null && !notice.hasFailed) {
+        if (finished == null && !notice.hasFailed && !notice.isBlocked) {
             val progress = notice.progress
             if (progress != null) {
                 LinearProgressIndicator({ progress }, Modifier.fillMaxWidth(), drawStopIndicator = {})
@@ -152,7 +158,7 @@ private fun DownloadPopup(browser: Browser, notice: DownloadNotice, actions: Bro
 }
 
 /** Opens a file in the application that the user has for it. Returns whether there is one, and whether the file still is there. */
-fun openDownload(context: Context, download: FinishedDownload): Boolean = try {
+fun openElsewhere(context: Context, download: FinishedDownload): Boolean = try {
     context.startActivity(DownloadNotifications.viewIntent(download.contentUri.toUri(), download.mimeType))
     true
 } catch (_: ActivityNotFoundException) {

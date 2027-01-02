@@ -1,6 +1,9 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.extensions
 
-import android.net.Uri
+import androidx.core.net.toUri
 import io.github.joynix28.browser.engine.long
 import io.github.joynix28.browser.engine.objectAt
 import io.github.joynix28.browser.engine.objects
@@ -42,7 +45,7 @@ data class CataloguePage(val entries: List<CatalogueEntry>, val next: Int?)
 class Catalogue(private val directory: File, private val read: (url: String, maximumSize: Int) -> ByteArray = ::readSecurely) {
     /** @throws IOException if the catalogue does not answer. */
     suspend fun search(query: String, page: Int, language: String): CataloguePage = withContext(Dispatchers.IO) {
-        val address = Uri.parse("https://$HOST/api/v5/addons/search/").buildUpon()
+        val address = "https://$HOST/api/v5/addons/search/".toUri().buildUpon()
             .appendQueryParameter("app", "android").appendQueryParameter("type", "extension")
             .appendQueryParameter("lang", language).appendQueryParameter("page", page.toString()).appendQueryParameter("page_size", "25")
             .apply { if (query.isBlank()) appendQueryParameter("sort", "recommended,users") else appendQueryParameter("q", query.trim()) }

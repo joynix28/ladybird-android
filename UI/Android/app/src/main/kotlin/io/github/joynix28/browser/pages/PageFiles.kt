@@ -1,3 +1,6 @@
+// Copyright (c) 2027-present, joynix28.
+// SPDX-License-Identifier: BSD-2-Clause
+
 package io.github.joynix28.browser.pages
 
 import android.content.Context
@@ -6,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
 import android.graphics.pdf.PdfDocument
+import android.net.Uri
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
@@ -29,6 +33,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import kotlin.math.roundToInt
 
 /** Turns pages into files, which stay the way that the page is now. */
@@ -114,13 +119,19 @@ class PageFiles(private val context: Context, private val engine: Engine, privat
     }
 
     /** Opens the preview of the system, from which the user prints. */
-    fun print(activity: Context, file: File) {
-        val manager = activity.getSystemService(PrintManager::class.java)
-        manager.print(file.nameWithoutExtension, PrintedFile(file), PrintAttributes.Builder().build())
+    fun print(activity: Context, file: File) = print(activity, file.nameWithoutExtension, file::inputStream)
+
+    /** Opens that preview for a PDF that the system lets the browser read. */
+    fun print(activity: Context, file: Uri, name: String) = print(activity, name.removeSuffix(".pdf")) {
+        context.contentResolver.openInputStream(file) ?: throw IOException("The document is gone")
+    }
+
+    private fun print(activity: Context, name: String, open: () -> InputStream) {
+        activity.getSystemService(PrintManager::class.java).print(name, PrintedFile(name, open), PrintAttributes.Builder().build())
     }
 
     /** A PDF that is there already, whatever paper the user has. */
-    private class PrintedFile(private val file: File) : PrintDocumentAdapter() {
+    private class PrintedFile(private val name: String, private val open: () -> InputStream) : PrintDocumentAdapter() {
         override fun onLayout(
             before: PrintAttributes?,
             after: PrintAttributes,
@@ -128,13 +139,13 @@ class PageFiles(private val context: Context, private val engine: Engine, privat
             callback: LayoutResultCallback,
             extras: Bundle?,
         ) {
-            val info = PrintDocumentInfo.Builder(file.name).setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build()
+            val info = PrintDocumentInfo.Builder("$name.pdf").setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build()
             callback.onLayoutFinished(info, before != after)
         }
 
         override fun onWrite(pages: Array<PageRange>, target: ParcelFileDescriptor, cancellation: CancellationSignal, callback: WriteResultCallback) {
             try {
-                FileOutputStream(target.fileDescriptor).use { output -> file.inputStream().use { it.copyTo(output) } }
+                FileOutputStream(target.fileDescriptor).use { output -> open().use { it.copyTo(output) } }
                 callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
             } catch (error: IOException) {
                 callback.onWriteFailed(error.message)
