@@ -688,6 +688,10 @@ public:
     void select_dropdown_closed(Optional<u32> const& selected_item_id);
 
     void copy_selection(Optional<Web::HTML::CrossProcessId> only_document = {});
+    // Moves an end of what the user selected to a position in the view.
+    void move_selection_handle(Web::SelectionHandle, Web::DevicePixelPoint);
+    // Asks for the state of the input method, which moves with the page as that scrolls.
+    void report_input_method_state();
     void cut_selection(Optional<Web::HTML::CrossProcessId> only_document = {});
     void paste_from_clipboard(Web::Clipboard::PasteMode, Optional<Web::HTML::CrossProcessId> only_document = {});
 
@@ -705,6 +709,9 @@ public:
         Utf16String text_before_cursor;
         Utf16String text_after_cursor;
         Optional<Web::DevicePixelRect> caret_rect;
+        // The carets at the two ends of what the user selected, if that is anything.
+        Optional<Web::DevicePixelRect> selection_start;
+        Optional<Web::DevicePixelRect> selection_end;
         // The kind of virtual keyboard the focused field asks for.
         Web::HTML::InputMode input_mode { Web::HTML::InputMode::Text };
     };

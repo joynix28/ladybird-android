@@ -122,6 +122,14 @@ enum class ScrollGesturePhase : u8 {
     Ended,
 };
 
+// An end of what the user selected, which a finger moves by its handle.
+enum class SelectionHandle : u8 {
+    Start,
+    End,
+    // The end that moved last, which can have passed the other one since.
+    Moving,
+};
+
 enum class PointerType : u8 {
     Mouse,
     Pen,

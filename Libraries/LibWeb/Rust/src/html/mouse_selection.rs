@@ -16,12 +16,12 @@ use core::ptr::NonNull;
 use libgc_api::{Trace, Visitor};
 
 use crate::css::css_enums::user_select;
-use crate::css::css_pixels::{CssPixelPoint, CssPixelRect, CssPixels, FfiCssPixelRect};
+use crate::css::css_pixels::{CssPixelPoint, CssPixelRect, CssPixelSize, CssPixels, FfiCssPixelPoint, FfiCssPixelRect};
 use crate::css::style::bridge::ElementBoxKind;
 use crate::css::style::reaction_application::{DisplayListInvalidation, request_document_repaint};
 use crate::css::style::tree::StyleNodeID;
 use crate::dom::bindings::main_thread_and_node;
-use crate::dom::bindings::{OnMainThread, may_run_script_and_node};
+use crate::dom::bindings::{OnMainThread, OnMainThreadByContract, may_run_script_and_node};
 use crate::dom::box_description::{describe_box, describe_node};
 use crate::dom::cssom_view::{
     ClientRect, document_element, forced_read, page_scales, range_get_bounding_client_rect, range_get_client_rects,
@@ -29,6 +29,7 @@ use crate::dom::cssom_view::{
 };
 use crate::dom::dispatch::{EVENT_INIT_BUBBLES, EVENT_INIT_CANCELABLE, fire_an_event, retarget_node};
 use crate::dom::document::{self, UpdateLayoutReason, update_layout_that_sizes_viewport_of};
+use crate::dom::entry_node::EntryNode;
 use crate::dom::editability::{editing_host, is_editable, is_editable_or_editing_host, is_editing_host};
 use crate::dom::element_steps::element_box_kind;
 use crate::dom::flat_tree::{BoundaryPlace, Document, FlatRange};
@@ -40,6 +41,7 @@ use crate::dom::node_ref::NodeRef;
 use crate::dom::queries::is_shadow_including_inclusive_descendant_of;
 use crate::dom::range::{RangeCell, RangeMember, range_boundary_points};
 use crate::dom::user_select::box_user_select_used_value;
+use crate::dom::visual_viewport::map_from_layout_viewport;
 use crate::dom::view_transition_tree::{rendering_is_suppressed_for_view_transitions, view_transition_tree_root};
 use crate::editing::spelling::spelling_marker_containing;
 use crate::html::focus::{
@@ -1460,6 +1462,53 @@ impl<'a, 'm> MouseSelector<'a, 'm> {
         caret.boundary
     }
 
+    /// See [`rust_html_move_selection_handle`].
+    fn move_handle(&mut self, handle: SelectionHandle, point: CssPixelPoint) -> Option<()> {
+        if !self.update_layout() {
+            return None;
+        }
+        let point = map_from_layout_viewport(
+            OnMainThreadByContract::of(self.main_thread),
+            self.document.cell(),
+            CssPixelRect::from_location_and_size(point, CssPixelSize::default()),
+        )
+        .location();
+        let target = active_input_events_target(self.main_thread, self.document, None);
+        let (start, end) = match target.filter(|target| target.kind == InputEventsTargetKind::TextControl) {
+            Some(target) => {
+                let text = text_node(&target.node)?;
+                let core = text_control_core(&target.node);
+                ((text, core.selection_start()), (text, core.selection_end()))
+            }
+            None => get_selection(self.document)?.composed_points(self.main_thread)?,
+        };
+        let anchor = match handle {
+            SelectionHandle::Start => end,
+            SelectionHandle::End => start,
+            SelectionHandle::Moving => get_selection(self.document)?.composed_anchor_point(self.main_thread)?,
+        };
+
+        let scope = target.and_then(|target| target.mouse_selection_scope(self.main_thread));
+        let caret = self.caret_position_from_point(point, scope)?;
+        let boundary = self.caret_boundary_for_selection_focus(&caret, anchor);
+        let focus = self.resolve_boundary(boundary)?;
+        // NB: A finger that is over the other end would take away the selection, and the handles with it.
+        if focus == anchor {
+            return None;
+        }
+        if let Some(target) = target {
+            if handle != SelectionHandle::Moving {
+                target.set_selection_anchor(self.main_thread, anchor.0, anchor.1, false);
+            }
+            target.set_selection_focus(self.main_thread, focus.0, focus.1, caret.affinity_is_upstream);
+        } else {
+            let user_select = self.user_select_at(&caret);
+            self.set_user_selection(anchor, focus, user_select);
+        }
+        self.request_repaint();
+        Some(())
+    }
+
     fn extend(&mut self, input: &MouseSelectionInput<'_>) {
         let point = input.point;
         if self.state.mode.get() == MouseSelectionMode::None {
@@ -2065,6 +2114,29 @@ pub(super) fn focus_for_press(main_thread: &mut MayRunScript<'_>, document: Node
 pub fn pressed_position(cx: impl OnMainThread, document: &NodeCell, point: CssPixelPoint) -> Option<PressedPosition> {
     let (mut main_thread, document) = may_run_script_and_node(cx, document);
     MouseSelector::new(&mut main_thread, &MouseSelection::idle(), document).pressed_position(point)
+}
+
+/// Which end of what the user selected follows a finger.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelectionHandle {
+    Start,
+    End,
+    /// The end that moved last, which can have passed the other one since.
+    Moving,
+}
+
+/// Moves the end of what the user selected in `document` that `handle` names to `point`, in the layout viewport of the
+/// document, and leaves the other end where it is. Runs script.
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_html_move_selection_handle(
+    document: EntryNode<'_>,
+    handle: SelectionHandle,
+    point: FfiCssPixelPoint,
+) {
+    let (mut main_thread, document) = document.enter_to_run_script();
+    let state = MouseSelection::idle();
+    MouseSelector::new(&mut main_thread, &state, document).move_handle(handle, point.into());
 }
 
 /// Takes `step` of the selection `state` that follows the mouse in `document`, the active document of the navigable whose

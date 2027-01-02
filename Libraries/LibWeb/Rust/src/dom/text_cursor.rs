@@ -180,6 +180,56 @@ pub extern "C" fn rust_dom_document_caret_rect(document: EntryNode<'_>, out: &mu
     true
 }
 
+/// Brings layout up to date, and leaves the bounds of the carets at the start and the end of what the user selected in
+/// `document` in `start` and `end`, in its viewport. Answers false when nothing is selected, or when layout isn't ready.
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_dom_document_selection_ends(
+    document: EntryNode<'_>,
+    start: &mut FfiCssPixelRect,
+    end: &mut FfiCssPixelRect,
+) -> bool {
+    let (mut main_thread, document) = document.enter_to_run_script();
+    let Some((start_point, end_point)) = selection_ends(&main_thread, document) else {
+        return false;
+    };
+    update_layout(&mut main_thread, document, UpdateLayoutReason::InputCaretRect);
+
+    let Some(host) = host_if_made(document) else {
+        return false;
+    };
+    let viewport_mapping = viewport_mapping_of(&main_thread, host, document);
+    // NB: Where a line wraps at the start of the selection, the selected text is on the line below.
+    for ((node, offset), downstream, out) in [(start_point, true, start), (end_point, false, end)] {
+        let position = CursorPosition {
+            node,
+            offset,
+            downstream,
+        };
+        let Some(caret) = caret_at(&main_thread, host, position, &viewport_mapping) else {
+            return false;
+        };
+        *out = caret.viewport_rect.into();
+    }
+    true
+}
+
+/// The start and the end of what the user selected in `document`, or in its text control that has the focus, if that is
+/// not nothing.
+fn selection_ends(main_thread: &MainThread<'_>, document: NodeRef) -> Option<((NodeRef, u32), (NodeRef, u32))> {
+    if let Some(control) = focused_area(document).filter(text_control::is_text_control) {
+        let core = text_control::text_control_core(&control);
+        let (start, end) = (core.selection_start(), core.selection_end());
+        if is_text_entry_control(control)
+            && start != end
+            && let Some(text) = text_control::text_node(&control)
+        {
+            return Some(((text, start), (text, end)));
+        }
+    }
+    let selection = get_selection(document).filter(|selection| !selection.is_composed_collapsed(main_thread))?;
+    selection.composed_points(main_thread)
+}
+
 /// Has `document` paint its cursor where it is now, and no longer where it was.
 pub(crate) fn cursor_moved(main_thread: &mut MainThread<'_>, document: NodeRef) {
     let node = cursor_position(main_thread, document).map(|position| position.node);

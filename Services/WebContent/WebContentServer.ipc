@@ -277,6 +277,8 @@ endpoint WebContentServer routed by Web::PageId page_id
     generate_text_fragment_url(Web::PageId page_id, u64 generation_id) => async (Optional<URL::URL> url)
     get_dictionary_lookup(Web::PageId page_id, Optional<Web::DevicePixelPoint> position) => async (Optional<WebView::DictionaryLookup> lookup)
     copy_selection(Web::PageId page_id, Optional<Web::HTML::CrossProcessId> only_document) =|
+    move_selection_handle(Web::PageId page_id, Web::SelectionHandle handle, Web::DevicePixelPoint position) =|
+    report_input_method_state(Web::PageId page_id) =|
     cut_selection(Web::PageId page_id, Optional<Web::HTML::CrossProcessId> only_document) =|
     select_all(Web::PageId page_id, Optional<Web::HTML::CrossProcessId> only_document) =|
     undo(Web::PageId page_id, Optional<Web::HTML::CrossProcessId> only_document) =|

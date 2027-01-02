@@ -3174,7 +3174,7 @@ void WebContentPage::relay_finished_input_event(WebContentPage const& reporting_
     }
 }
 
-void WebContentPage::did_update_input_method_state(Optional<Web::DevicePixelRect> caret_rect, bool is_enabled, bool is_sensitive, i32 cursor_position, i32 anchor_position, Utf16String text_before_cursor, Utf16String text_after_cursor, Web::HTML::InputMode input_mode)
+void WebContentPage::did_update_input_method_state(Optional<Web::DevicePixelRect> caret_rect, Optional<Web::DevicePixelRect> selection_start, Optional<Web::DevicePixelRect> selection_end, bool is_enabled, bool is_sensitive, i32 cursor_position, i32 anchor_position, Utf16String text_before_cursor, Utf16String text_after_cursor, Web::HTML::InputMode input_mode)
 {
     if (max(text_before_cursor.length_in_code_units(), text_after_cursor.length_in_code_units()) > ViewImplementation::InputMethodState::MAX_SURROUNDING_TEXT_LENGTH) {
         client().did_misbehave("did_update_input_method_state"sv, "surrounding text is too long"sv);
@@ -3186,9 +3186,11 @@ void WebContentPage::did_update_input_method_state(Optional<Web::DevicePixelRect
     auto host = traversable.focused_navigable_host();
     if (host != *this)
         return;
-    if (caret_rect.has_value())
-        caret_rect->translate_by(traversable.focused_navigable_host_offset());
-    view().set_input_method_state({}, { is_enabled, is_sensitive, cursor_position, anchor_position, move(text_before_cursor), move(text_after_cursor), caret_rect, input_mode });
+    for (auto* rect : { &caret_rect, &selection_start, &selection_end }) {
+        if (rect->has_value())
+            (*rect)->translate_by(traversable.focused_navigable_host_offset());
+    }
+    view().set_input_method_state({}, { is_enabled, is_sensitive, cursor_position, anchor_position, move(text_before_cursor), move(text_after_cursor), caret_rect, selection_start, selection_end, input_mode });
 }
 
 void WebContentPage::did_change_theme_color(Gfx::Color color)

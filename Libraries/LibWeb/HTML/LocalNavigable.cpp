@@ -2125,6 +2125,22 @@ void LocalNavigable::copy_selection()
         DOM::RustFFI::rust_html_copy_or_cut_selection(document.ptr(), DOM::RustFFI::ClipboardAction::Copy);
 }
 
+void LocalNavigable::move_selection_handle(SelectionHandle handle, CSSPixelPoint position_in_page)
+{
+    auto document = active_document();
+    if (!document)
+        return;
+    // NB: The frames between the page and this one can move and scale it, as the zoom of two fingers does.
+    static constexpr int side = 1000;
+    auto square_in_page = to_page_rect({ {}, { side, side } });
+    if (square_in_page.is_empty())
+        return;
+    auto x = (position_in_page.x() - square_in_page.x()).to_double() * side / square_in_page.width().to_double();
+    auto y = (position_in_page.y() - square_in_page.y()).to_double() * side / square_in_page.height().to_double();
+    CSSPixelPoint position { CSSPixels::nearest_value_for(x), CSSPixels::nearest_value_for(y) };
+    DOM::RustFFI::rust_html_move_selection_handle(document.ptr(), static_cast<DOM::RustFFI::SelectionHandle>(to_underlying(handle)), position);
+}
+
 void LocalNavigable::cut_selection()
 {
     if (auto document = active_document())

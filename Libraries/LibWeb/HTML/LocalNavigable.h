@@ -251,6 +251,8 @@ public:
 
     Utf16String selected_text() const;
     void copy_selection();
+    // Moves an end of what the user selected to a position in the page.
+    void move_selection_handle(SelectionHandle, CSSPixelPoint);
     void cut_selection();
     void select_all();
     void paste(Utf16View);

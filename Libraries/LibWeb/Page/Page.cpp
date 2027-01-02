@@ -267,9 +267,17 @@ InputMethodState Page::input_method_state()
     if (!document)
         return {};
     auto caret_rect = document->current_caret_rect();
+    Optional<DevicePixelRect> selection_start;
+    Optional<DevicePixelRect> selection_end;
+    if (CSSPixelRect start, end; Layout::RustFFI::rust_dom_document_selection_ends(document.ptr(), &start, &end)) {
+        selection_start = enclosing_device_rect(navigable->to_page_rect(start));
+        selection_end = enclosing_device_rect(navigable->to_page_rect(end));
+    }
     auto state = DOM::RustFFI::rust_editing_input_method_state(document.ptr());
     return {
         .caret_rect = caret_rect.map([&](auto const& rect) { return enclosing_device_rect(rect); }),
+        .selection_start = selection_start,
+        .selection_end = selection_end,
         .is_enabled = state.is_enabled,
         .is_sensitive = state.is_sensitive,
         .input_mode = static_cast<HTML::InputMode>(state.input_mode),

@@ -163,6 +163,9 @@ enum class HubWillReply : u8 {
 // What the input method of the platform needs to know of the page.
 struct InputMethodState {
     Optional<DevicePixelRect> caret_rect {};
+    // The carets at the two ends of what the user selected, which is nothing if these are missing.
+    Optional<DevicePixelRect> selection_start {};
+    Optional<DevicePixelRect> selection_end {};
     bool is_enabled { false };
     bool is_sensitive { false };
     HTML::InputMode input_mode { HTML::InputMode::Text };

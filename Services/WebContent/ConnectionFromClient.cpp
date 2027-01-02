@@ -2763,6 +2763,20 @@ void ConnectionFromClient::copy_selection(Web::PageId page_id, Optional<Web::HTM
     async_did_run_clipboard_command(page_id);
 }
 
+void ConnectionFromClient::move_selection_handle(Web::PageId page_id, Web::SelectionHandle handle, Web::DevicePixelPoint position)
+{
+    if (auto page = this->page(page_id); page.has_value()) {
+        if (auto navigable = page->page().hosted_focused_navigable())
+            navigable->move_selection_handle(handle, page->page().device_to_css_point(position));
+    }
+    update_input_method_state(page_id);
+}
+
+void ConnectionFromClient::report_input_method_state(Web::PageId page_id)
+{
+    update_input_method_state(page_id);
+}
+
 void ConnectionFromClient::cut_selection(Web::PageId page_id, Optional<Web::HTML::CrossProcessId> only_document)
 {
     if (auto page = this->page(page_id); page.has_value()) {
@@ -2890,7 +2904,7 @@ void ConnectionFromClient::update_input_method_state(Web::PageId page_id)
     // push this asynchronously instead of answering a synchronous request from inside a UI-side text-input callback.
     // Blocking there re-enters the run loop and can deadlock input-method server <-> UI <-> WebContent message flow.
     auto state = page->page().input_method_state();
-    async_did_update_input_method_state(page_id, state.caret_rect, state.is_enabled, state.is_sensitive, state.cursor, state.anchor, move(state.text_before_cursor), move(state.text_after_cursor), state.input_mode);
+    async_did_update_input_method_state(page_id, state.caret_rect, state.selection_start, state.selection_end, state.is_enabled, state.is_sensitive, state.cursor, state.anchor, move(state.text_before_cursor), move(state.text_after_cursor), state.input_mode);
 }
 
 void ConnectionFromClient::set_content_blocking_policy(Web::PageId page_id, bool enabled, Vector<String> disabled_sites)

@@ -4625,6 +4625,16 @@ void ViewImplementation::copy_selection(Optional<Web::HTML::CrossProcessId> only
     host.async_copy_selection(only_document);
 }
 
+void ViewImplementation::move_selection_handle(Web::SelectionHandle handle, Web::DevicePixelPoint position)
+{
+    focused_navigable_host().async_move_selection_handle(handle, position - traversable().focused_navigable_host_offset());
+}
+
+void ViewImplementation::report_input_method_state()
+{
+    focused_navigable_host().async_report_input_method_state();
+}
+
 void ViewImplementation::cut_selection(Optional<Web::HTML::CrossProcessId> only_document)
 {
     auto& host = focused_navigable_host();

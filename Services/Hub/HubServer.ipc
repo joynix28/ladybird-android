@@ -21,6 +21,7 @@
 #include <LibWebCommon/MediaSession/MediaSessionState.h>
 #include <LibWebCommon/HTML/VisibilityState.h>
 #include <LibWebCommon/Gamepad/GamepadSnapshot.h>
+#include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/Page/SpellingError.h>
 #include <LibWebCommon/Page/TextReplacement.h>
 #include <LibWebCommon/Page/WritingSuggestion.h>
@@ -333,6 +334,8 @@ endpoint HubServer
     view_undo(u64 view_id) =|
     view_redo(u64 view_id) =|
     view_copy_selection(u64 view_id) =|
+    view_move_selection_handle(u64 view_id, Web::SelectionHandle handle, Web::DevicePixelPoint position) =|
+    view_report_input_method_state(u64 view_id) =|
     view_cut_selection(u64 view_id) =|
     view_paste(u64 view_id, Web::Clipboard::PasteMode paste_mode) =|
     view_select_all(u64 view_id) =|

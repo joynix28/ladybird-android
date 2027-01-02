@@ -205,6 +205,8 @@ struct WebView::ViewImplementation::InputMethodState {
     Utf16String text_before_cursor;
     Utf16String text_after_cursor;
     Optional<Web::DevicePixelRect> caret_rect;
+    Optional<Web::DevicePixelRect> selection_start;
+    Optional<Web::DevicePixelRect> selection_end;
     Web::HTML::InputMode input_mode;
 }
 

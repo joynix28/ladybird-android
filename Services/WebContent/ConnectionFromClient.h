@@ -349,6 +349,8 @@ private:
     virtual void generate_text_fragment_url(Web::PageId page_id, u64 generation_id, IPC::Reply<Optional<URL::URL>> reply) override;
     virtual void get_dictionary_lookup(Web::PageId page_id, Optional<Web::DevicePixelPoint> position, IPC::Reply<Optional<WebView::DictionaryLookup>> reply) override;
     virtual void copy_selection(Web::PageId page_id, Optional<Web::HTML::CrossProcessId> only_document) override;
+    virtual void move_selection_handle(Web::PageId page_id, Web::SelectionHandle handle, Web::DevicePixelPoint position) override;
+    virtual void report_input_method_state(Web::PageId page_id) override;
     virtual void cut_selection(Web::PageId page_id, Optional<Web::HTML::CrossProcessId> only_document) override;
     virtual void select_all(Web::PageId page_id, Optional<Web::HTML::CrossProcessId> only_document) override;
     virtual void undo(Web::PageId page_id, Optional<Web::HTML::CrossProcessId> only_document) override;

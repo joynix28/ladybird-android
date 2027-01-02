@@ -707,6 +707,8 @@ impl Handler for Rc<Service> {
         view_undo => ViewUndo,
         view_redo => ViewRedo,
         view_copy_selection => ViewCopySelection,
+        view_move_selection_handle => ViewMoveSelectionHandle,
+        view_report_input_method_state => ViewReportInputMethodState,
         view_cut_selection => ViewCutSelection,
         view_paste => ViewPaste,
         view_select_all => ViewSelectAll,
