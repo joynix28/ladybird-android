@@ -4,6 +4,7 @@
 package io.github.joynix28.browser.transfer
 
 import io.github.joynix28.browser.data.BookmarkFile
+import io.github.joynix28.browser.data.HistoryEntry
 import io.github.joynix28.browser.home.Shortcut
 import io.github.joynix28.browser.logins.Credentials
 import io.github.joynix28.browser.logins.LoginFile
@@ -27,6 +28,7 @@ class TransferTest {
             listOf(passkey("example.net", "ada")),
         ),
         listOf(BookmarkFile.Folder("News", listOf(BookmarkFile.Page("https://news.example/", "News & more"))), BookmarkFile.Page("https://example.com/", "Example")),
+        listOf(HistoryEntry("https://example.com/", "Example", 1_000, 3)),
         listOf(Shortcut("Example", "https://example.com/", "🐟")),
         buildJsonObject { put("theme", "Dark") },
     )

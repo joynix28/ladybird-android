@@ -95,3 +95,14 @@ fun OnWater(content: @Composable () -> Unit) {
         CompositionLocalProvider(LocalContentColor provides Color.White, content = content)
     }
 }
+
+/** Has a part of a screen look as private tabs do, whatever the rest of it looks like. */
+@Composable
+fun PrivateColorsIf(isPrivate: Boolean, content: @Composable () -> Unit) {
+    if (!isPrivate) return content()
+    CompositionLocalProvider(LocalWater provides PrivateWater) {
+        MaterialTheme(colorScheme = PrivateColors) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
+        }
+    }
+}

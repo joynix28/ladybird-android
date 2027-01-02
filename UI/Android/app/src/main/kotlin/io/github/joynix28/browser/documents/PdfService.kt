@@ -5,6 +5,7 @@ package io.github.joynix28.browser.documents
 
 import android.app.Service
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.pdf.LoadParams
 import android.graphics.pdf.PdfRenderer
 import android.os.Build
@@ -19,7 +20,6 @@ import android.os.RemoteException
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
-import android.graphics.Color
 import androidx.core.graphics.createBitmap
 import java.io.IOException
 

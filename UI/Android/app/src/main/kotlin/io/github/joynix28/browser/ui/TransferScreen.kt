@@ -3,26 +3,38 @@
 
 package io.github.joynix28.browser.ui
 
+import android.graphics.Bitmap
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -31,6 +43,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -42,16 +61,27 @@ import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.logins.UserVerifier
 import io.github.joynix28.browser.pages.QrCode
+import io.github.joynix28.browser.transfer.CodeCollector
+import io.github.joynix28.browser.transfer.CodeSeries
 import io.github.joynix28.browser.transfer.Kind
 import io.github.joynix28.browser.transfer.Luggage
 import io.github.joynix28.browser.transfer.Mover
 import io.github.joynix28.browser.transfer.SealedFile
 import io.github.joynix28.browser.transfer.TransferCode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.add
 import java.io.File
 
-/** A file for another device, and the code that opens it there. */
-class Outgoing(val file: File, val code: TransferCode)
+/**
+ * A file for another device, and the code that opens it there.
+ *
+ * @param series the same file for the camera of the other device, unless it is too large for that.
+ */
+class Outgoing(val file: File, val code: TransferCode, val series: CodeSeries?)
 
 /** A file that the user picked, in the order of what happens to it. */
 sealed interface Incoming {
@@ -78,6 +108,8 @@ fun TransferScreen(browser: Browser, onBack: () -> Unit) {
     var incoming by remember { mutableStateOf<Incoming?>(null) }
     var isWorking by remember { mutableStateOf(false) }
     var isScanning by rememberSaveable { mutableStateOf(false) }
+    var isShowing by rememberSaveable { mutableStateOf(false) }
+    var isFilming by rememberSaveable { mutableStateOf(false) }
 
     fun work(task: suspend () -> Unit) {
         if (isWorking) return
@@ -126,8 +158,8 @@ fun TransferScreen(browser: Browser, onBack: () -> Unit) {
         BackHandler { isScanning = false }
         CodeReader(
             isLooking = true,
-            onFound = { text ->
-                TransferCode.of(text)?.let { code ->
+            onFound = { found ->
+                TransferCode.of(found.text)?.let { code ->
                     isScanning = false
                     openWith(code)
                 }
@@ -136,8 +168,25 @@ fun TransferScreen(browser: Browser, onBack: () -> Unit) {
         )
         return
     }
+    val series = outgoing?.series
+    if (isShowing && series != null) {
+        BackHandler { isShowing = false }
+        CodesToFilm(series) { isShowing = false }
+        return
+    }
+    if (isFilming) {
+        BackHandler { isFilming = false }
+        CodesFromCamera(
+            onComplete = { content ->
+                isFilming = false
+                incoming = if (SealedFile.isOne(content)) Incoming.Locked(content) else Incoming.Unknown
+            },
+            onBack = { isFilming = false },
+        )
+        return
+    }
     TransferContent(
-        TransferState(counts, outgoing?.code, incoming, isWorking),
+        TransferState(counts, outgoing?.code, canShow = series != null, incoming, isWorking),
         object : TransferActions {
             override fun pack(kinds: Set<Kind>) = work {
                 // The passkeys open with the user, which is enough for the passwords too.
@@ -145,7 +194,15 @@ fun TransferScreen(browser: Browser, onBack: () -> Unit) {
                 if (secret == null && Kind.Passwords in kinds && !UserVerifier.verify(activity, resources.getString(R.string.passwords_unlock))) return@work
                 val code = TransferCode.make()
                 val file = mover.pack(kinds, secret, code)
-                if (file == null) browser.say(R.string.transfer_failed) else outgoing = Outgoing(file, code)
+                if (file == null) {
+                    browser.say(R.string.transfer_failed)
+                } else {
+                    outgoing = Outgoing(file, code, withContext(Dispatchers.IO) { CodeSeries.of(file.readBytes()) })
+                }
+            }
+
+            override fun show() {
+                isShowing = true
             }
 
             override fun send() {
@@ -157,6 +214,10 @@ fun TransferScreen(browser: Browser, onBack: () -> Unit) {
             }
 
             override fun pick() = pickFile.launch(arrayOf("*/*"))
+
+            override fun film() {
+                isFilming = true
+            }
 
             override fun open(code: TransferCode) = openWith(code)
 
@@ -184,6 +245,8 @@ class TransferState(
     val counts: Map<Kind, Int>,
     /** The code of the file that is ready to be sent, if there is one. */
     val code: TransferCode? = null,
+    /** Whether the other device can film it as well. */
+    val canShow: Boolean = false,
     val incoming: Incoming? = null,
     val isWorking: Boolean = false,
 )
@@ -191,11 +254,17 @@ class TransferState(
 interface TransferActions {
     fun pack(kinds: Set<Kind>)
 
+    /** Shows what is packed to the camera of the other device. */
+    fun show()
+
     fun send()
 
     fun keep()
 
     fun pick()
+
+    /** Takes what another device shows. */
+    fun film()
 
     fun open(code: TransferCode)
 
@@ -215,7 +284,7 @@ fun TransferContent(state: TransferState, actions: TransferActions, onBack: () -
     ListPage(stringResource(R.string.transfer), onBack, Modifier.testTag("transfer")) {
         title(R.string.transfer_out)
         if (state.code != null) {
-            item("code") { CodeToShow(state.code, actions) }
+            item("code") { CodeToShow(state.code, state.canShow, actions) }
         } else {
             item("out-note") { PageNote(stringResource(R.string.transfer_out_text)) }
             items(state.counts.keys.toList(), key = { "out-${it.name}" }) { kind ->
@@ -280,8 +349,13 @@ private fun GroupedList.incoming(state: TransferState, actions: TransferActions)
             item("again") { PickButton(R.string.transfer_pick_other, actions) }
         }
         null -> {
-            item("in-note") { PageNote(stringResource(R.string.transfer_in_text)) }
+            item("film") {
+                MainButton(actions::film, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).testTag("transfer_film")) {
+                    Text(stringResource(R.string.transfer_film))
+                }
+            }
             item("pick") { PickButton(R.string.transfer_pick, actions) }
+            item("in-note") { PageNote(stringResource(R.string.transfer_in_text)) }
         }
     }
 }
@@ -300,11 +374,20 @@ private fun WorkButton(@StringRes text: Int, isWorking: Boolean, tag: String, is
 
 /** The code for the camera of the other device, and for whoever would rather type it. */
 @Composable
-private fun CodeToShow(code: TransferCode, actions: TransferActions) = Column(
+private fun CodeToShow(code: TransferCode, canShow: Boolean, actions: TransferActions) = Column(
     Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
     Arrangement.spacedBy(16.dp),
     Alignment.CenterHorizontally,
 ) {
+    if (canShow) {
+        MainButton(actions::show, Modifier.fillMaxWidth().testTag("transfer_show")) { Text(stringResource(R.string.transfer_show)) }
+        OtherButton(actions::send, Modifier.fillMaxWidth().testTag("transfer_send")) { Text(stringResource(R.string.transfer_send)) }
+    } else {
+        PageNote(stringResource(R.string.transfer_too_much))
+        MainButton(actions::send, Modifier.fillMaxWidth().testTag("transfer_send")) { Text(stringResource(R.string.transfer_send)) }
+    }
+    OtherButton(actions::keep, Modifier.fillMaxWidth().testTag("transfer_keep")) { Text(stringResource(R.string.transfer_keep)) }
+    Text(stringResource(R.string.transfer_code_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val picture = remember(code) { QrCode.of(code.toString()) }
     if (picture != null) QrCodeImage(picture, stringResource(R.string.transfer_code), Modifier.size(208.dp))
     Text(
@@ -313,10 +396,91 @@ private fun CodeToShow(code: TransferCode, actions: TransferActions) = Column(
         style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum, zero"),
         textAlign = TextAlign.Center,
     )
-    Text(stringResource(R.string.transfer_code_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    MainButton(actions::send, Modifier.fillMaxWidth().testTag("transfer_send")) { Text(stringResource(R.string.transfer_send)) }
-    OtherButton(actions::keep, Modifier.fillMaxWidth().testTag("transfer_keep")) { Text(stringResource(R.string.transfer_keep)) }
 }
+
+/** The codes of a series one after another, for the camera of the other device. They go on until the user has enough of them. */
+@Composable
+private fun CodesToFilm(series: CodeSeries, onDone: () -> Unit) {
+    val picture by produceState<ImageBitmap?>(null, series) {
+        withContext(Dispatchers.Default) {
+            var index = 0
+            while (isActive) {
+                value = QrCode.of(series.code(index++))?.toPicture()
+                delay(TIME_OF_A_CODE)
+            }
+        }
+    }
+    BrightScreen()
+    // NB: A camera wants dark fields on light paper, whatever the theme is.
+    Column(
+        Modifier.fillMaxSize().background(Color.White).systemBarsPadding().padding(20.dp).testTag("transfer_codes"),
+        Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+        Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+            picture?.let { Image(it, stringResource(R.string.transfer_show), Modifier.fillMaxSize(), filterQuality = FilterQuality.None) }
+        }
+        Text(stringResource(R.string.transfer_show_text), color = Color.Black, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        MainButton(onDone, Modifier.fillMaxWidth().testTag("transfer_show_done")) { Text(stringResource(R.string.transfer_show_done)) }
+    }
+}
+
+/** Films the codes that another device shows, until there are enough of them. */
+@Composable
+private fun CodesFromCamera(onComplete: (ByteArray) -> Unit, onBack: () -> Unit) {
+    val collector = remember { CodeCollector() }
+    val haptics = LocalHapticFeedback.current
+    var found by remember { mutableIntStateOf(0) }
+    CodeReader(
+        isLooking = true,
+        onFound = { code ->
+            val content = code.content?.let(collector::add)
+            found = collector.found
+            if (content != null) {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                onComplete(content)
+            }
+        },
+        onBack,
+    ) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.6f)).navigationBarsPadding().padding(24.dp),
+            Arrangement.spacedBy(16.dp),
+        ) {
+            val needed = collector.needed
+            Text(
+                if (found == 0) stringResource(R.string.transfer_film_text) else stringResource(R.string.transfer_film_progress, found, needed),
+                Modifier.testTag("transfer_film_progress"),
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            LinearProgressIndicator({ if (needed == 0) 0f else found / needed.toFloat() }, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+private fun QrCode.toPicture(): ImageBitmap {
+    val colors = IntArray(size * size) { if (isDark(it % size, it / size)) Color.Black.toArgb() else Color.White.toArgb() }
+    return Bitmap.createBitmap(colors, size, size, Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
+/** Has the screen as bright as it gets and awake, for as long as this is there. */
+@Composable
+private fun BrightScreen() {
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window) {
+        val before = window.attributes.screenBrightness
+        window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            window.attributes = window.attributes.apply { screenBrightness = before }
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+}
+
+/** NB: A camera takes 30 pictures in a second, so it sees each code at least three times. */
+private const val TIME_OF_A_CODE = 120L
 
 @Composable
 private fun CodeToType(wasWrong: Boolean, isWorking: Boolean, actions: TransferActions) = Column(
@@ -351,6 +515,7 @@ private val Kind.label: Int
         Kind.Passwords -> R.string.passwords
         Kind.Passkeys -> R.string.passkeys
         Kind.Bookmarks -> R.string.bookmarks
+        Kind.History -> R.string.history
         Kind.Shortcuts -> R.string.shortcuts
         Kind.Settings -> R.string.settings
     }

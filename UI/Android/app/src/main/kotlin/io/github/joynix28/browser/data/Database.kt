@@ -101,6 +101,10 @@ interface HistoryDao {
         if (addVisit(url, time) == 0) insert(HistoryEntry(url, title, time)) else if (title.isNotEmpty()) setTitle(url, title)
     }
 
+    /** Returns -1 for each page that is there already, which stays as it is. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addMissing(entries: List<HistoryEntry>): List<Long>
+
     @Query("DELETE FROM history WHERE url = :url")
     suspend fun remove(url: String)
 

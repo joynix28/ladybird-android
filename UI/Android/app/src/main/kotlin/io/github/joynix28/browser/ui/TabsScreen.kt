@@ -48,13 +48,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -69,14 +69,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -104,12 +101,7 @@ import io.github.joynix28.browser.tabs.TabGroup
 import io.github.joynix28.browser.tabs.TabsState
 import io.github.joynix28.browser.ui.theme.LocalLook
 import io.github.joynix28.browser.ui.theme.LocalWater
-import io.github.joynix28.browser.ui.theme.OnWater
-import io.github.joynix28.browser.ui.theme.PrivateWater
-import io.github.joynix28.browser.ui.water.Shore
-import io.github.joynix28.browser.ui.water.WaterSurface
-import io.github.joynix28.browser.ui.water.rememberWaterState
-import io.github.joynix28.browser.ui.water.ripplesIn
+import io.github.joynix28.browser.ui.theme.PrivateColorsIf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -194,7 +186,7 @@ interface TabActions {
     fun leave()
 }
 
-/** All tabs, which float below the surface of the water. */
+/** All tabs. */
 @Composable
 fun TabsContent(
     state: TabsState,
@@ -210,40 +202,35 @@ fun TabsContent(
     val tabs = (if (showsPrivate) state.private else state.regular).filter { tab ->
         (group == null || showsPrivate || tab.group == group) && (query.isNullOrBlank() || tab.matches(query.orEmpty()))
     }
-    val water = rememberWaterState()
 
     BackHandler(enabled = query != null) { query = null }
-    CompositionLocalProvider(LocalWater provides if (showsPrivate) PrivateWater else LocalWater.current) {
-        Box(Modifier.fillMaxSize().ripplesIn(water)) {
-            WaterSurface(Modifier.matchParentSize(), water, { Shore.FarAbove }, Color.Transparent, light = 0.6f, hasRay = false)
-            OnWater {
-                Column(Modifier.fillMaxSize()) {
-                    TabsHeader(state, showsPrivate, onShowPrivate)
-                    if (query != null) TabSearch(query.orEmpty()) { query = it }
-                    if (!showsPrivate) Groups(state.groups, group, actions) { group = it }
-                    // Each side of the browser starts at its own tab.
-                    key(showsPrivate) {
-                        when {
-                            tabs.isEmpty() -> EmptyPage(
-                                if (showsPrivate) R.drawable.ic_private else R.drawable.ic_tab,
-                                stringResource(if (showsPrivate) R.string.tabs_private_empty_title else R.string.tabs_empty_title),
-                                stringResource(if (showsPrivate) R.string.tabs_private_empty_text else R.string.tabs_empty_text),
-                            )
-                            LocalLook.current.tabsLayout == TabsLayout.List -> TabList(tabs, state, icons, actions) { grouped = it }
-                            else -> TabGrid(tabs, state, icons, actions) { grouped = it }
-                        }
+    PrivateColorsIf(showsPrivate) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+            TabsHeader(state, showsPrivate, onShowPrivate)
+            if (query != null) TabSearch(query.orEmpty()) { query = it }
+            if (!showsPrivate) Groups(state.groups, group, actions) { group = it }
+            // Each side of the browser starts at its own tab.
+            Box(Modifier.weight(1f)) {
+                key(showsPrivate) {
+                    when {
+                        tabs.isEmpty() -> EmptyPage(
+                            if (showsPrivate) R.drawable.ic_private else R.drawable.ic_tab,
+                            stringResource(if (showsPrivate) R.string.tabs_private_empty_title else R.string.tabs_empty_title),
+                            stringResource(if (showsPrivate) R.string.tabs_private_empty_text else R.string.tabs_empty_text),
+                        )
+                        LocalLook.current.tabsLayout == TabsLayout.List -> TabList(tabs, state, icons, actions) { grouped = it }
+                        else -> TabGrid(tabs, state, icons, actions) { grouped = it }
                     }
                 }
-                TabsDock(
-                    showsPrivate,
-                    canReopen,
-                    actions,
-                    tabs,
-                    onNewTab = { actions.open(showsPrivate, group) },
-                    onSearch = { query = if (query == null) "" else null },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
             }
+            TabsDock(
+                showsPrivate,
+                canReopen,
+                actions,
+                tabs,
+                onNewTab = { actions.open(showsPrivate, group) },
+                onSearch = { query = if (query == null) "" else null },
+            )
         }
     }
     grouped?.let { tab -> GroupSheet(state.groups, tab, actions) { grouped = null } }
@@ -345,7 +332,7 @@ private fun Groups(groups: List<TabGroup>, selected: Long?, actions: TabActions,
 @Composable
 private fun GroupChip(name: String, tone: Tone?, isSelected: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     Row(
-        Modifier.height(38.dp).clip(MaterialTheme.shapes.medium).background(if (isSelected) Color.White.copy(alpha = 0.22f) else Color.Transparent)
+        Modifier.height(38.dp).clip(MaterialTheme.shapes.medium).background(if (isSelected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
             .combinedClickable(onLongClick = onLongClick, onClick = onClick).semantics { this.selected = isSelected }.padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -454,20 +441,17 @@ private fun TabsDock(
     tabs: List<Tab>,
     onNewTab: () -> Unit,
     onSearch: () -> Unit,
-    modifier: Modifier,
-) = Box(modifier.fillMaxWidth()) {
-    val water = rememberWaterState()
-    // There is water in front of the tabs here, so that they seem to go down into the deep.
-    WaterSurface(Modifier.matchParentSize().fadingIn(), water, { DEEP }, Color.Transparent, light = 0.6f, hasRay = false)
+) = Column(Modifier.fillMaxWidth()) {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Row(
         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-            .padding(start = 16.dp, end = 16.dp, top = 44.dp, bottom = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         var hasMenu by remember { mutableStateOf(false) }
         IconButton(onSearch, Modifier.testTag("tabs_search")) { BrowserIcon(R.drawable.ic_search, stringResource(R.string.tabs_search)) }
-        DropButton(water, onNewTab, Modifier.testTag("new_tab")) {
+        MainButton(onNewTab, Modifier.testTag("new_tab")) {
             BrowserIcon(if (showsPrivate) R.drawable.ic_private else R.drawable.ic_add, null, Modifier.padding(end = 10.dp).size(22.dp))
             Text(stringResource(if (showsPrivate) R.string.tabs_new_private else R.string.action_new_tab))
         }
@@ -477,15 +461,6 @@ private fun TabsDock(
         }
         IconButton(actions::leave, Modifier.testTag("tabs_done")) { BrowserIcon(R.drawable.ic_check, stringResource(R.string.action_done)) }
     }
-}
-
-/** As deep as the water is at the lower end of the tabs, for the little of it that is in front of them. */
-private val DEEP = Shore(-5f, isAbove = true)
-
-/** Has something begin without an edge at the top. */
-private fun Modifier.fadingIn(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-    drawContent()
-    drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Black), blendMode = BlendMode.DstIn)
 }
 
 /** What there is to do with all tabs. */
@@ -506,9 +481,6 @@ private fun TabsMenu(isOpen: Boolean, canReopen: Boolean, tabs: List<Tab>, actio
         item(R.string.tabs_close_all, R.drawable.ic_clear_all, tabs.isNotEmpty()) { actions.close(tabs) }
         item(R.string.tabs_settings, R.drawable.ic_settings, action = actions::customize)
     }
-/** What the buttons below the tabs cover. */
-private val DOCK_ROOM = 136.dp
-
 @Composable
 private fun TabGrid(
     tabs: List<Tab>,
@@ -520,7 +492,7 @@ private fun TabGrid(
     columns = GridCells.Adaptive(160.dp),
     modifier = Modifier.fillMaxSize().testTag("tab_grid"),
     state = rememberLazyGridState(tabs.indexOfFirst { it.id == state.selectedId }.coerceAtLeast(0)),
-    contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 8.dp, bottom = DOCK_ROOM),
+    contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 8.dp, bottom = 16.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalArrangement = Arrangement.spacedBy(6.dp),
 ) {
@@ -630,7 +602,7 @@ private fun TabList(
 ) = LazyColumn(
     Modifier.fillMaxSize().testTag("tab_list"),
     state = rememberLazyListState(tabs.indexOfFirst { it.id == state.selectedId }.coerceAtLeast(0)),
-    contentPadding = PaddingValues(top = 8.dp, bottom = DOCK_ROOM),
+    contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
 ) {
     items(tabs, key = Tab::id) { tab ->
         val closeLabel = stringResource(R.string.tab_close, tab.title)

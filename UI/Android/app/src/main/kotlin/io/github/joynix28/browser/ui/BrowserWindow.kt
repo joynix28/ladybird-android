@@ -51,7 +51,6 @@ import io.github.joynix28.browser.settings.Painting
 import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.ui.theme.BrowserTheme
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.add
 
 /** Everything in the window of the browser. */
@@ -112,7 +111,7 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
         Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
             // NB: The page stays below the other screens, as the surface that it is drawn into takes time to make.
             val top = backStack.lastOrNull()
-            PageWithSheets(browser, settings, selected, actions, isOnTop = top == Screen.Page, isUnderWater = top == Screen.Tabs || top == Screen.Welcome)
+            PageWithSheets(browser, settings, selected, actions, isOnTop = top == Screen.Page, isUnderWater = top == Screen.Welcome)
             NavDisplay(
                 backStack = backStack,
                 onBack = ::goBack,

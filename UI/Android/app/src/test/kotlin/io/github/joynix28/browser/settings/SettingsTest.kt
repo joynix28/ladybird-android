@@ -109,13 +109,12 @@ class EngineSettingsTest {
 }
 
 class UserAgentTest {
-    private val mobile = "Mozilla/5.0 (Linux; Android 10; K) Ladybird/1.0 AppleWebKit/537.36 (KHTML, like Gecko) " +
-        "Chrome/159.0.0.0 Mobile Safari/537.36"
+    private val mobile = "Mozilla/5.0 (Android 10; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0 Lagon/1.0"
 
     @Test
     fun `a desktop browser is none of a phone`() {
         assertEquals(
-            "Mozilla/5.0 (X11; Linux x86_64) Ladybird/1.0 AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+            "Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0 Lagon/1.0",
             desktopUserAgent(mobile),
         )
     }

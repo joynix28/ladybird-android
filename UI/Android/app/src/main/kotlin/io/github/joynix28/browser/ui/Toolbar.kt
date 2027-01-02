@@ -4,11 +4,8 @@
 package io.github.joynix28.browser.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,9 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -37,10 +32,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -55,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.settings.Command
-import io.github.joynix28.browser.settings.Corners
 import io.github.joynix28.browser.settings.Labels
 import io.github.joynix28.browser.settings.Look
 import io.github.joynix28.browser.settings.SearchEngine
@@ -63,11 +55,7 @@ import io.github.joynix28.browser.settings.ToolbarLayout
 import io.github.joynix28.browser.settings.ToolbarPosition
 import io.github.joynix28.browser.ui.theme.LocalIsPrivate
 import io.github.joynix28.browser.ui.theme.LocalLook
-import io.github.joynix28.browser.ui.water.WaterState
-import io.github.joynix28.browser.ui.water.dropOn
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.sin
 
 /** What there is to show in the toolbar. */
 data class ToolbarState(
@@ -103,47 +91,40 @@ interface ToolbarActions {
     fun press(command: Command)
 }
 
-/**
- * The toolbar: the address, and the buttons that the user wants there.
- *
- * @param water the water that it lies on, as in a new tab that is all water. The field is a drop there.
- */
+/** The toolbar: the address, and the buttons that the user wants there. */
 @Composable
 fun Dock(
     state: ToolbarState,
     actions: ToolbarActions,
     modifier: Modifier = Modifier,
     engine: SearchEngine? = null,
-    water: WaterState? = null,
 ) {
     val look = LocalLook.current
-    val isOnWater = water != null
     val colors = MaterialTheme.colorScheme
     val isHome = state.address == null
-    val isFloating = look.isToolbarFloating && !isOnWater
+    val isFloating = look.isToolbarFloating
     val isAtTop = look.toolbarPosition == ToolbarPosition.Top
     Surface(
         modifier = modifier.then(if (isFloating) Modifier.padding(horizontal = 10.dp, vertical = 6.dp) else Modifier).fillMaxWidth().testTag("toolbar"),
         shape = if (isFloating) MaterialTheme.shapes.extraLarge else RectangleShape,
-        color = if (isOnWater) Color.Transparent else if (isFloating) colors.surfaceContainerLow else colors.surface,
-        contentColor = if (isOnWater) Color.White else colors.onSurface,
+        color = if (isFloating) colors.surfaceContainerLow else colors.surface,
+        contentColor = colors.onSurface,
         shadowElevation = if (isFloating) 4.dp else 0.dp,
     ) {
         Column {
-            val hasLine = !isFloating && !isHome
-            if (hasLine && !isAtTop) HorizontalDivider(color = colors.outlineVariant)
+            if (!isFloating && !isAtTop) LoadingLine(state.isLoading)
             if (look.toolbarLayout == ToolbarLayout.Simple && !isHome) {
                 OneRow(state, look, actions)
             } else {
                 Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     HomeButton(state, look, actions)
-                    if (isHome) SearchField(engine, actions, water, Modifier.weight(1f)) else AddressField(state, look, actions, Modifier.weight(1f))
+                    if (isHome) SearchField(engine, actions, Modifier.weight(1f)) else AddressField(state, look, actions, Modifier.weight(1f))
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)) {
                     look.toolbarButtons.forEach { ToolbarButton(it, state, look.toolbarLabels, actions, Modifier.weight(1f)) }
                 }
             }
-            if (hasLine && isAtTop) HorizontalDivider(color = colors.outlineVariant)
+            if (!isFloating && isAtTop) LoadingLine(state.isLoading)
         }
     }
 }
@@ -212,21 +193,20 @@ fun TabCount(count: Int, size: Dp, modifier: Modifier = Modifier) {
 
 private const val MAXIMUM_TAB_COUNT = 99
 
-/** The field of a new tab, with the search engine that it asks. On the water, it is a drop. */
+/** The field of a new tab, with the search engine that it asks. */
 @Composable
-private fun SearchField(engine: SearchEngine?, actions: ToolbarActions, water: WaterState?, modifier: Modifier) {
+private fun SearchField(engine: SearchEngine?, actions: ToolbarActions, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
-    val hint = if (water != null) Color.White else colors.onSurfaceVariant
-    val shape = if (water != null && LocalLook.current.corners != Corners.Square) CircleShape else MaterialTheme.shapes.large
+    val hint = colors.onSurfaceVariant
     Row(
-        modifier.height(LocalLook.current.buttonSize.target + if (water != null) 10.dp else 6.dp)
-            .then(if (water != null) Modifier.dropOn(water) else Modifier.background(colors.surfaceContainerHigh, shape))
-            .clip(shape)
+        modifier.height(LocalLook.current.buttonSize.target + 6.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(colors.surfaceContainerHigh)
             .clickable(onClickLabel = stringResource(R.string.address_edit), onClick = actions::editAddress)
             .testTag("address"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.padding(start = if (water != null) 16.dp else 12.dp, end = 12.dp)) {
+        Box(Modifier.padding(horizontal = 12.dp)) {
             if (engine != null && engine != SearchEngine.Own) EngineLogo(engine, size = 28.dp) else BrowserIcon(R.drawable.ic_search, null, Modifier.size(24.dp), hint)
         }
         Text(
@@ -240,13 +220,13 @@ private fun SearchField(engine: SearchEngine?, actions: ToolbarActions, water: W
         IconButton(actions::speak, Modifier.testTag("address_speak")) {
             BrowserIcon(R.drawable.ic_mic, stringResource(R.string.widget_speak), Modifier.size(22.dp), hint)
         }
-        IconButton({ actions.press(Command.Scan) }, Modifier.padding(end = if (water != null) 6.dp else 0.dp).testTag("address_scan")) {
+        IconButton({ actions.press(Command.Scan) }, Modifier.testTag("address_scan")) {
             BrowserIcon(R.drawable.ic_scan, stringResource(R.string.action_scan), Modifier.size(22.dp), hint)
         }
     }
 }
 
-/** The address of the page. Water runs into it while the page loads. */
+/** The address of the page. */
 @Composable
 private fun AddressField(state: ToolbarState, look: Look, actions: ToolbarActions, modifier: Modifier) {
     val address = state.address ?: return
@@ -259,7 +239,6 @@ private fun AddressField(state: ToolbarState, look: Look, actions: ToolbarAction
             .swipes(look, actions)
             .clip(MaterialTheme.shapes.large)
             .background(colors.surfaceContainerHigh)
-            .filling(state.isLoading, colors.primaryContainer)
             .clickable(onClickLabel = editLabel, onClick = actions::editAddress)
             .semantics { if (state.isLoading) stateDescription = loadingLabel }
             .testTag("address"),
@@ -288,50 +267,33 @@ private fun AddressField(state: ToolbarState, look: Look, actions: ToolbarAction
 }
 
 /**
- * Fills something with water from the left for as long as a page loads.
+ * A thin line along the edge of the toolbar that the page is at, for as long as the page loads.
  *
- * NB: The engine does not tell how much of a page is there. The water gets slower the further it is, and only reaches the other side
- *     once the page is complete.
+ * NB: The engine does not tell how much of a page is there. The line gets slower the further it is, and only reaches the other side once
+ *     the page is complete.
  */
 @Composable
-private fun Modifier.filling(isLoading: Boolean, color: Color): Modifier {
+private fun LoadingLine(isLoading: Boolean) {
     val level = remember { Animatable(0f) }
     val strength = remember { Animatable(0f) }
     LaunchedEffect(isLoading) {
         if (isLoading) {
-            level.snapTo(0.04f)
+            level.snapTo(0.08f)
             strength.snapTo(1f)
-            level.animateTo(0.9f, tween(FILLING_TIME, easing = { part -> 1f - (1f - part) * (1f - part) * (1f - part) }))
+            level.animateTo(0.92f, tween(LOADING_TIME, easing = { part -> 1f - (1f - part) * (1f - part) * (1f - part) }))
         } else if (strength.value > 0f) {
-            level.animateTo(1.06f, tween(260))
-            strength.animateTo(0f, tween(360))
+            level.animateTo(1f, tween(120))
+            strength.animateTo(0f, tween(180))
         }
     }
-    if (strength.value == 0f) return this
-    val wave by rememberInfiniteTransition(label = "wave").animateFloat(
-        0f,
-        2f * PI.toFloat(),
-        infiniteRepeatable(tween(1400, easing = LinearEasing)),
-        label = "phase",
-    )
-    val path = remember { Path() }
-    return drawBehind {
-        val height = size.height
-        val swing = 5.dp.toPx()
-        path.reset()
-        path.moveTo(0f, 0f)
-        for (step in 0..WAVE_STEPS) {
-            val y = height * step / WAVE_STEPS
-            path.lineTo(level.value * size.width + swing * sin(y / height * 2f * PI.toFloat() + wave), y)
-        }
-        path.lineTo(0f, height)
-        path.close()
-        drawPath(path, color, alpha = strength.value)
+    val colors = MaterialTheme.colorScheme
+    Canvas(Modifier.fillMaxWidth().height(2.dp)) {
+        drawRect(colors.outlineVariant, size = Size(size.width, 1.dp.toPx()))
+        if (strength.value > 0f) drawRect(colors.primary, size = Size(size.width * level.value, size.height), alpha = strength.value)
     }
 }
 
-private const val FILLING_TIME = 9_000
-private const val WAVE_STEPS = 16
+private const val LOADING_TIME = 6_000
 
 /** What the address says about the connection, which opens what the browser knows about the site. */
 @Composable

@@ -7,12 +7,6 @@ import android.util.Log
 import androidx.compose.foundation.layout.size
 import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.web.openSecurely
-import java.io.Closeable
-import java.io.File
-import java.io.IOException
-import javax.net.ssl.HttpsURLConnection
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -25,6 +19,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import java.io.Closeable
+import java.io.File
+import java.io.IOException
+import javax.net.ssl.HttpsURLConnection
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 
 /**
  * Warns of sites and files that are known to do harm.

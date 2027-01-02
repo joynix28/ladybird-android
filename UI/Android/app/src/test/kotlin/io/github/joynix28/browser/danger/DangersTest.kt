@@ -4,8 +4,6 @@
 package io.github.joynix28.browser.danger
 
 import androidx.compose.foundation.layout.size
-import java.io.File
-import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -24,6 +22,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.security.MessageDigest
 
 @RunWith(RobolectricTestRunner::class)
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -92,7 +92,7 @@ class DangersTest {
         assertEquals(DangerList.Malware, state.listFor("https://virus.example/file.apk"))
         assertNull(state.listFor("https://example.com/"))
         assertTrue(checkNotNull(state.file).exists())
-        assertEquals(listOf("dangers ${state.file?.path}"), state.rules())
+        assertEquals(listOf("dangers ${state.file.path}"), state.rules())
 
         asked.clear()
         time += 25 * 60 * 60 * 1000L

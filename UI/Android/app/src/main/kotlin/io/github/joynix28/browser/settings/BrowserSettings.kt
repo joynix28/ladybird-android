@@ -203,4 +203,4 @@ data class BrowserSettings(
  * the engine on Linux.
  */
 fun desktopUserAgent(mobileUserAgent: String): String =
-    mobileUserAgent.replace(Regex("""\(Linux; Android [^)]*\)"""), "(X11; Linux x86_64)").replace(" Mobile ", " ")
+    mobileUserAgent.replace(Regex("""\(Android [^;]*; Mobile; (rv:[^)]*)\) Gecko/\S+""")) { "(X11; Linux x86_64; ${it.groupValues[1]}) Gecko/20100101" }

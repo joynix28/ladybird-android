@@ -45,10 +45,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -73,7 +71,6 @@ import io.github.joynix28.browser.tabs.TabsState
 import io.github.joynix28.browser.ui.page.Page
 import io.github.joynix28.browser.ui.page.PageActions
 import io.github.joynix28.browser.ui.theme.LocalWater
-import io.github.joynix28.browser.ui.water.WaterState
 import io.github.joynix28.browser.ui.water.rememberWaterState
 import kotlinx.coroutines.flow.flowOf
 import kotlin.math.roundToInt
@@ -96,7 +93,7 @@ fun BrowserScreen(
     settings: BrowserSettings,
     isFinding: Boolean,
     isOnTop: Boolean,
-    /** Whether the screen above this one begins with water. */
+    /** Whether the screen above this one is water. */
     isUnderWater: Boolean,
     onEndFind: () -> Unit,
     actions: BrowserActions,
@@ -121,11 +118,11 @@ fun BrowserScreen(
     val top by animateColorAsState(tab?.edges?.takeIf { hasPage && !isAtTop }?.let { Color(it.top) } ?: colors.surface, label = "top")
     val water = LocalWater.current.deep
     val isHome = tab == null || tab.isNewTab
+    // NB: The toolbar is plain everywhere, so there is only water at the edge of the screen that it is not at.
     val isAllWater = tab?.isPrivate == true || look.home.water == WaterHeight.Full
-    val isWaterAtTop = isUnderWater || isOnTop && isHome
     SystemBarIcons(
-        top = if (isWaterAtTop) water else if (isOnTop) top else colors.surface,
-        bottom = if (isUnderWater || isOnTop && isHome && isAllWater) water else colors.surface,
+        top = if (isUnderWater || isOnTop && isHome && !isAtTop) water else if (isOnTop) top else colors.surface,
+        bottom = if (isUnderWater || isOnTop && isHome && isAtTop && isAllWater) water else colors.surface,
     )
 
     // NB: The page only makes room for the keyboard if the user types into the page itself. While the user types an address,
@@ -193,7 +190,6 @@ private fun Home(
     var dockHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val water = rememberWaterState()
-    val isAllWater = tabs.selected?.isPrivate == true || settings.look.home.water == WaterHeight.Full
     HomePage(
         browser,
         settings,
@@ -208,20 +204,19 @@ private fun Home(
     )
     Column(
         Modifier.align(if (isAtTop) Alignment.TopCenter else Alignment.BottomCenter).fillMaxWidth().onSizeChanged { dockHeight = it.height }
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(if (isAtTop) WindowInsetsSides.Top else WindowInsetsSides.Bottom))
-            .graphicsLayer { alpha = ((tide() - 0.7f) / 0.3f).coerceIn(0f, 1f) },
+            .background(MaterialTheme.colorScheme.surface)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(if (isAtTop) WindowInsetsSides.Top else WindowInsetsSides.Bottom)),
     ) {
         if (isOnTop) Notices(browser, tabs.selected, actions)
-        PageDock(browser, settings, tabs, actions, water.takeIf { isAllWater })
+        PageDock(browser, settings, tabs, actions)
     }
 }
 
 /** The toolbar with what there is to know of the selected tab. */
 @Composable
-private fun PageDock(browser: Browser, settings: BrowserSettings, tabs: TabsState, actions: BrowserActions, water: WaterState? = null) {
+private fun PageDock(browser: Browser, settings: BrowserSettings, tabs: TabsState, actions: BrowserActions) {
     val tab = tabs.selected
-    // NB: While the water goes out, its toolbar is still that of a new tab.
-    val hasPage = tab != null && !tab.isNewTab && water == null
+    val hasPage = tab != null && !tab.isNewTab
     val isBookmarked by remember(tab?.url) {
         if (hasPage) browser.database.bookmarks().contains(tab.url) else flowOf(false)
     }.collectAsStateWithLifecycle(false)
@@ -239,7 +234,6 @@ private fun PageDock(browser: Browser, settings: BrowserSettings, tabs: TabsStat
         actions,
         Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         engine = settings.privateSearchEngine?.takeIf { isPrivate } ?: settings.searchEngine,
-        water = water,
     )
 }
 

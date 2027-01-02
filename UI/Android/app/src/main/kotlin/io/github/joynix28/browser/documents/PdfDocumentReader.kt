@@ -19,17 +19,17 @@ import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import android.util.Log
-import java.io.Closeable
-import java.io.File
-import java.io.IOException
-import kotlin.coroutines.resume
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.Closeable
+import java.io.File
+import java.io.IOException
+import kotlin.coroutines.resume
+import kotlin.time.Duration.Companion.seconds
 
 /** An open PDF, whose pages another process draws: see [PdfService]. */
 class PdfDocumentReader private constructor(

@@ -55,13 +55,14 @@ import io.github.joynix28.browser.R
 import io.github.joynix28.browser.pages.AddressInput
 import io.github.joynix28.browser.pages.CodeScanner
 import io.github.joynix28.browser.pages.PageAddress
+import io.github.joynix28.browser.pages.ScannedCode
 import kotlinx.coroutines.launch
 
 /** Reads a code with the camera, and shows what is in it before anything opens. */
 @Composable
 fun ScanScreen(onOpen: (String) -> Unit, onCopy: (String) -> Unit, onSearch: (String) -> Unit, onBack: () -> Unit) {
     var found by rememberSaveable { mutableStateOf<String?>(null) }
-    CodeReader(isLooking = found == null, onFound = { found = it }, onBack) {
+    CodeReader(isLooking = found == null, onFound = { found = it.text }, onBack) {
         found?.let { text ->
             CodeCard(text, Modifier.align(Alignment.BottomCenter), onOpen, onCopy, onSearch, onAgain = { found = null })
         }
@@ -70,7 +71,7 @@ fun ScanScreen(onOpen: (String) -> Unit, onCopy: (String) -> Unit, onSearch: (St
 
 /** Looks for a code with the camera, once the browser may use it. */
 @Composable
-fun CodeReader(isLooking: Boolean, onFound: (String) -> Unit, onBack: () -> Unit, content: @Composable BoxScope.() -> Unit = {}) {
+fun CodeReader(isLooking: Boolean, onFound: (ScannedCode) -> Unit, onBack: () -> Unit, content: @Composable BoxScope.() -> Unit = {}) {
     val context = LocalContext.current
     var isAllowed by remember { mutableStateOf(context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { isAllowed = it }
@@ -93,14 +94,14 @@ fun CodeReader(isLooking: Boolean, onFound: (String) -> Unit, onBack: () -> Unit
 
 /** What the camera sees, with the part in the middle where a code is read best. */
 @Composable
-private fun BoxScope.Camera(isLooking: Boolean, onFound: (String) -> Unit) {
+private fun BoxScope.Camera(isLooking: Boolean, onFound: (ScannedCode) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(onFound)
     val looks by rememberUpdatedState(isLooking)
     var hasFailed by remember { mutableStateOf(false) }
     var isLit by rememberSaveable { mutableStateOf(false) }
-    val scanner = remember { CodeScanner(context) { text -> scope.launch { if (looks) current(text) } } }
+    val scanner = remember { CodeScanner(context) { code -> scope.launch { if (looks) current(code) } } }
     var surface by remember { mutableStateOf<CameraSurface?>(null) }
     DisposableEffect(scanner) { onDispose(scanner::close) }
     Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {

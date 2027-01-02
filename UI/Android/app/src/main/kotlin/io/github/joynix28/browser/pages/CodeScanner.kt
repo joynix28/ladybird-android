@@ -28,15 +28,23 @@ import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.ResultMetadataType
 import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.Executor
+
+/**
+ * What is in a code.
+ *
+ * @param content its bytes as they are, if it has any. Most codes are made from a text.
+ */
+class ScannedCode(val text: String, val content: ByteArray?)
 
 /**
  * Finds codes in what the camera sees. The pictures stay in the browser, and are gone at once.
  *
  * @param onFound gets what is in a code, on the thread of the camera.
  */
-class CodeScanner(context: Context, private val onFound: (String) -> Unit) {
+class CodeScanner(context: Context, private val onFound: (ScannedCode) -> Unit) {
     private val manager = context.getSystemService(CameraManager::class.java)
     private val thread = HandlerThread("CodeScanner").apply { start() }
     private val executor = Executor { Handler(thread.looper).post(it) }
@@ -147,7 +155,9 @@ class CodeScanner(context: Context, private val onFound: (String) -> Unit) {
         val rows = pixels.size / plane.rowStride
         val source = PlanarYUVLuminanceSource(pixels, plane.rowStride, rows, 0, 0, image.width, minOf(image.height, rows), false)
         try {
-            onFound(reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text)
+            val code = reader.decodeWithState(BinaryBitmap(HybridBinarizer(source)))
+            val segments = code.resultMetadata?.get(ResultMetadataType.BYTE_SEGMENTS) as? List<*>
+            onFound(ScannedCode(code.text, segments?.filterIsInstance<ByteArray>()?.reduceOrNull(ByteArray::plus)))
         } catch (_: NotFoundException) {
             // There is none in most pictures.
         } finally {

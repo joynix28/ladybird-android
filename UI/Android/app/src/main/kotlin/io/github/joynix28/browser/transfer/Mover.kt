@@ -46,6 +46,7 @@ class Mover(
             Kind.Passwords to database.logins().all().first().size,
             Kind.Passkeys to passkeys.all.value.size,
             Kind.Bookmarks to database.bookmarks().all().first().size,
+            Kind.History to database.history().latest(MAXIMUM_HISTORY).first().size,
             Kind.Shortcuts to shortcuts.load().size,
             Kind.Settings to 1,
         ).filterValues { it > 0 }
@@ -62,11 +63,12 @@ class Mover(
         val luggage = Luggage(
             Credentials(if (Kind.Passwords in kinds) logins.export() else emptyList(), theirPasskeys),
             BookmarkFile.entriesOf(bookmarks.all().first(), bookmarks.folders().first()),
+            if (Kind.History in kinds) database.history().latest(MAXIMUM_HISTORY).first() else emptyList(),
             shortcuts.load(),
             settings.export(),
         ).only(kinds)
         return withContext(Dispatchers.Default) {
-            val sealed = SealedFile.seal(luggage.toJson().encodeToByteArray(), code)
+            val sealed = SealedFile.seal(luggage.toBytes(), code)
             try {
                 // NB: What was sent before is of no use any more, and it is for another code.
                 directory.deleteRecursively()
@@ -94,7 +96,7 @@ class Mover(
 
     /** What is in a file that [pack] wrote, or null if the code is another one. */
     suspend fun open(bytes: ByteArray, code: TransferCode): Luggage? = withContext(Dispatchers.Default) {
-        SealedFile.open(bytes, code)?.let { Luggage.fromJson(it.decodeToString()) }
+        SealedFile.open(bytes, code)?.let(Luggage::fromBytes)
     }
 
     /** Adds to what is there. Returns how much of each kind is new or has changed, without what there was nothing of. */
@@ -105,6 +107,10 @@ class Mover(
         }
         if (luggage.bookmarks.isNotEmpty()) {
             put(Kind.Bookmarks, database.bookmarks().addAll(luggage.bookmarks, System.currentTimeMillis()))
+        }
+        if (luggage.history.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            put(Kind.History, database.history().addMissing(luggage.history.map { it.copy(lastVisit = it.lastVisit.coerceIn(0, now)) }).count { it != -1L })
         }
         if (luggage.shortcuts.isNotEmpty()) {
             val known = shortcuts.load().map(Shortcut::url).toSet()
@@ -135,6 +141,7 @@ class Mover(
     companion object {
         private const val TAG = "Mover"
         private const val MAXIMUM_SIZE = 64 * 1024 * 1024
+        private const val MAXIMUM_HISTORY = 5_000
         const val EXTENSION = "lagon"
         const val MIME_TYPE = "application/octet-stream"
     }

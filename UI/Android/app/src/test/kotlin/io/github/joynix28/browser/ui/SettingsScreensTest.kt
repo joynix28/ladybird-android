@@ -24,7 +24,6 @@ import io.github.joynix28.browser.settings.HttpsOnly
 import io.github.joynix28.browser.settings.Labels
 import io.github.joynix28.browser.settings.LinkOpening
 import io.github.joynix28.browser.settings.Look
-import io.github.joynix28.browser.settings.Technology
 import io.github.joynix28.browser.settings.Theme
 import io.github.joynix28.browser.settings.ToolbarLayout
 import io.github.joynix28.browser.settings.ToolbarPosition

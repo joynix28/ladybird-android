@@ -825,7 +825,7 @@ Password: %3$s</string>
     <string name="transfer_keep">Save it</string>
     <string name="transfer_kept">Saved</string>
     <string name="transfer_failed">The file could not be written</string>
-    <string name="transfer_in">From a file</string>
+    <string name="transfer_in">From elsewhere</string>
     <string name="transfer_in_text">A file of Lagon, passwords of Chrome, Edge, Firefox, Safari, Bitwarden, 1Password, LastPass, Dashlane or KeePass (CSV or JSON), or bookmarks (HTML).</string>
     <string name="transfer_pick">Choose a file</string>
     <string name="transfer_pick_other">Choose another file</string>
@@ -896,6 +896,13 @@ Password: %3$s</string>
     <string name="document_locked_old">Android opens these files since version 15.</string>
     <string name="document_locked_wrong">This password does not open it</string>
     <string name="downloads_pdf">Show PDFs as soon as they are there</string>
+    <string name="transfer_show">Show it to the other phone</string>
+    <string name="transfer_show_text">On the other phone: Settings, Transfer, Film another phone</string>
+    <string name="transfer_show_done">The other phone asks for the code</string>
+    <string name="transfer_film">Film another phone</string>
+    <string name="transfer_film_text">Aim at the codes that move on the other phone</string>
+    <string name="transfer_film_progress">%1$d of %2$d</string>
+    <string name="transfer_too_much">There is too much for the camera. The file takes it all.</string>
     <plurals name="tabs_count">
         <item quantity="one">%1$d open tab</item>
         <item quantity="other">%1$d open tabs</item>

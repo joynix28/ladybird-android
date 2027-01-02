@@ -824,7 +824,7 @@ Mot de passe : %3$s</string>
     <string name="transfer_keep">L’enregistrer</string>
     <string name="transfer_kept">Fichier enregistré</string>
     <string name="transfer_failed">Le fichier n’a pas pu être écrit</string>
-    <string name="transfer_in">Depuis un fichier</string>
+    <string name="transfer_in">Depuis ailleurs</string>
     <string name="transfer_in_text">Fichier de Lagon, mots de passe de Chrome, Edge, Firefox, Safari, Bitwarden, 1Password, LastPass, Dashlane ou KeePass (CSV ou JSON), ou favoris (HTML).</string>
     <string name="transfer_pick">Choisir un fichier</string>
     <string name="transfer_pick_other">Choisir un autre fichier</string>
@@ -895,6 +895,13 @@ Mot de passe : %3$s</string>
     <string name="document_locked_old">Android ouvre ces fichiers à partir de la version 15.</string>
     <string name="document_locked_wrong">Ce mot de passe ne l’ouvre pas</string>
     <string name="downloads_pdf">Afficher les PDF dès leur arrivée</string>
+    <string name="transfer_show">Montrer à l’autre téléphone</string>
+    <string name="transfer_show_text">Sur l’autre téléphone : Réglages, Transfert, Filmer un autre téléphone</string>
+    <string name="transfer_show_done">L’autre téléphone demande le code</string>
+    <string name="transfer_film">Filmer un autre téléphone</string>
+    <string name="transfer_film_text">Viser les codes qui défilent sur l’autre téléphone</string>
+    <string name="transfer_film_progress">%1$d sur %2$d</string>
+    <string name="transfer_too_much">Trop de données pour la caméra. Le fichier emporte tout.</string>
     <plurals name="tabs_count">
         <item quantity="one">%1$d onglet ouvert</item>
         <item quantity="many">%1$d onglets ouverts</item>
