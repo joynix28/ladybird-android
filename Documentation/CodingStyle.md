@@ -6,8 +6,7 @@ For low-level styling (spaces, parentheses, brace placement, etc), all code shou
 
 See [lint_clang_format.py](../Meta/Linters/lint_clang_format.py) for the version enforced in CI.
 
-See [AdvancedBuildInstructions.md](AdvancedBuildInstructions.md#clang-format-updates) for instructions on how to get an
-up-to-date version if your OS distribution does not ship the correct version.
+<https://apt.llvm.org> has up-to-date versions if your OS distribution does not ship the correct one.
 
 This document describes the coding style used for C++ code in the Ladybird Browser project. All new code should conform to this style.
 

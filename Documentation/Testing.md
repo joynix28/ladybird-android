@@ -1,4 +1,9 @@
-# Testing Ladybird
+# Testing the engine
+
+> [!NOTE]
+> Lagon tests its engine with the pages of `UI/Android/device-test/pages`, in a virtual phone: see
+> [Building.md](Android/Building.md#vérifier-sur-un-téléphone-ou-un-émulateur). The tests below come from Ladybird. They build on a
+> computer with Linux, and nobody has run them since the browser for computers, and the tests that drove it, left this repository.
 
 Tests are located in `Tests/`, with a directory for each library.
 
@@ -11,8 +16,7 @@ Tests of internal C++ code go in their own `TestFoo.cpp` file in `Tests/LibWeb`.
 > [!NOTE]
 > To reproduce a CI failure, see the section on [Running with Sanitizers](#running-with-sanitizers).
 
-The easiest way to run tests is to use the `ladybird.py` script. The LibWeb tests are registered with CMake as a test in
-`UI/CMakeLists.txt`. Using the built-in test filtering, you can run all tests with `Meta/ladybird.py test` or run
+The easiest way to run tests is to use the `ladybird.py` script. Using the built-in test filtering, you can run all tests with `Meta/ladybird.py test` or run
 just the LibWeb tests with `Meta/ladybird.py test LibWeb`. The second way is to invoke the `test-web` test runner
 directly with `Meta/ladybird.py run test-web`.
 

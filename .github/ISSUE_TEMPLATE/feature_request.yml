@@ -1,0 +1,15 @@
+name: Proposer une idée
+description: Une fonction qui manque, ou une façon de mieux faire. English is fine too.
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: L’idée
+      description: Ce que Lagon ferait, et à quoi ça servirait.
+    validations:
+      required: true
+  - type: input
+    id: example
+    attributes:
+      label: Où ça existe déjà
+      description: Un autre navigateur ou une application, s’il y en a. Lagon refait les fonctions à sa façon, sans reprendre leur code.

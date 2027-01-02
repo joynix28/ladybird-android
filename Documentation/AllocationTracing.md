@@ -12,7 +12,7 @@ process separately. It does not see memory allocated directly by another
 library, page residency, or which bytes the caller touched.
 
 **Keep traces private.** They contain addresses and allocation sizes.
-The [stats logs](StatsLog.md) can contain URLs. Use a new private
+The stats logs can contain URLs. Use a new private
 directory on a local disk and allow 48 MB per million events.
 
 ## Recording a visit

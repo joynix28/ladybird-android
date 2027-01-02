@@ -1,16 +1,24 @@
-# Set update schedule for GitHub Actions
+# One request a week for each kind of dependency. The libraries of the engine follow Ladybird:
+# Documentation/Android/Engine.md describes how to take its corrections.
 version: 2
 
 updates:
-  - package-ecosystem: "github-actions"
-    directories:
-      - "/"
-      - "/.github/actions/*"
+  - package-ecosystem: github-actions
+    directory: /
     schedule:
-      # Check for updates to GitHub Actions every week
-      interval: "weekly"
+      interval: weekly
     commit-message:
       prefix: "CI:"
     groups:
       actions:
-        group-by: dependency-name
+        patterns: ["*"]
+
+  - package-ecosystem: gradle
+    directory: /UI/Android
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "UI/Android:"
+    groups:
+      application:
+        patterns: ["*"]

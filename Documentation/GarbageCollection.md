@@ -129,6 +129,6 @@ keeping a second reference to the target. For deterministic lifetime checks in C
 [TestGCGenerations.cpp](../Tests/LibGC/TestGCGenerations.cpp).
 
 `LIBGC_LOG_LEVEL=1` prints collection kinds, timing, promotion and revisited bytes.
-Level 2 adds allocator details. [Stats logs](StatsLog.md) give per-collection events in
+Level 2 adds allocator details. Stats logs give per-collection events in
 WebContent. `LIBGC_GENERATIONAL=0` disables automatic minor collections for comparison.
 `LIBGC_MARKER_THREADS=1` restricts marking to the owning thread.

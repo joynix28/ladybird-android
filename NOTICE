@@ -1,4 +1,10 @@
-This repository is a fork of Ladybird, https://github.com/LadybirdBrowser/ladybird
+Lagon
+Copyright (c) 2027-present, joynix28, https://github.com/joynix28/ladybird-android
+BSD 2-Clause License, see LICENSE.
+
+Whoever reuses this code keeps this notice: see Documentation/Android/Reusing.md.
+
+The engine is that of Ladybird, https://github.com/LadybirdBrowser/ladybird
 Copyright (c) 2018-present, the Ladybird developers. BSD 2-Clause License, see LICENSE.
 
 The port of the engine to Android builds on the work of others, all under the BSD 2-Clause License:
@@ -7,12 +13,29 @@ The port of the engine to Android builds on the work of others, all under the BS
   https://github.com/drkai-lab/ladybird-android
   https://github.com/LadybirdBrowser/ladybird (UI/Android, until its removal)
 
-The icons in UI/Android/app/src/main/res/drawable whose names begin with "ic_" are Material Symbols by Google
-https://github.com/google/material-design-icons, Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+Fonts in UI/Android/app/src/main/res/font, both under the SIL Open Font License 1.1:
 
-The font in UI/Android/app/src/main/res/font, which the reader mode offers, is Atkinson Hyperlegible Next,
-https://github.com/googlefonts/atkinson-hyperlegible-next, Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors,
-SIL Open Font License 1.1, see Documentation/Android/Licenses/AtkinsonHyperlegibleNext.txt
+  Atkinson Hyperlegible Next, https://github.com/googlefonts/atkinson-hyperlegible-next
+  Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors
+  Documentation/Android/Licenses/AtkinsonHyperlegibleNext.txt
 
-The application is made with AndroidX, Jetpack Compose, Kotlin, kotlinx.coroutines and kotlinx.serialization
-(Apache License 2.0). The libraries that the engine is made with are listed on its page about:licenses.
+  Bricolage Grotesque, https://github.com/ateliertriay/bricolage
+  Copyright 2022 The Bricolage Grotesque Project Authors
+  Documentation/Android/Licenses/BricolageGrotesque.txt
+
+The icons in UI/Android/app/src/main/res/drawable whose names begin with "ic_", except for that of the application, are Material Symbols
+by Google, https://github.com/google/material-design-icons, Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+
+Extensions that come with the application, as their authors publish them, each a program of its own under the GNU General Public
+License 3.0, Documentation/Android/Licenses/GPL-3.0.txt:
+
+  Ghostery, https://github.com/ghostery/ghostery-extension
+  uBlock Origin Lite, https://github.com/uBlockOrigin/uBOL-home
+
+Lists that the application downloads:
+
+  Phishing.Database, https://github.com/Phishing-Database/Phishing.Database, MIT License
+  URLhaus, https://urlhaus.abuse.ch, CC0, as https://gitlab.com/malware-filter/urlhaus-filter prepares it, MIT License
+
+The application is made with AndroidX, Jetpack Compose, Kotlin, kotlinx.coroutines, kotlinx.serialization and ZXing (Apache License 2.0).
+The libraries that the engine is made with are listed, with their licenses, on its page about:licenses.

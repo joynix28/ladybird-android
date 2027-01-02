@@ -26,6 +26,27 @@ env:
   NDK_VERSION: 29.0.14206865
 
 jobs:
+  # Documentation/Android/Origins.md says where the code comes from, and this keeps it true.
+  origins:
+    name: No code of other browsers
+    if: "!inputs.configure_only"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            AK
+            Base
+            Libraries
+            Meta
+            Services
+            UI
+
+      - name: Look at the sources
+        run: Meta/Android/check-origins.py | tee -a "${GITHUB_STEP_SUMMARY}"
+
   engine:
     name: Engine (${{ matrix.abi }})
     runs-on: ubuntu-24.04
@@ -43,8 +64,8 @@ jobs:
         id: engine
         run: |
           inputs=(.cargo AK Base CMakeLists.txt Cargo.lock Cargo.toml Libraries Meta Services UI/Android/native rust-toolchain.toml vcpkg.json vcpkg-configuration.json)
-          # NB: What fetches the extensions and sums up errors has no part in the engine.
-          hash=$(git ls-tree -r HEAD "${inputs[@]}" | grep -v 'Meta/Android/\(fetch-extensions\|summarize-build-errors\)\.py$' | sha256sum | cut -c1-20)
+          # NB: What fetches the extensions, sums up errors and looks for foreign code has no part in the engine.
+          hash=$(git ls-tree -r HEAD "${inputs[@]}" | grep -v 'Meta/Android/\(check-origins\|fetch-extensions\|summarize-build-errors\)\.py$' | sha256sum | cut -c1-20)
           echo "hash=${hash}" >> "$GITHUB_OUTPUT"
           echo "Engine ${hash} for ${{ matrix.abi }}" >> "$GITHUB_STEP_SUMMARY"
 
@@ -214,7 +235,7 @@ jobs:
 
   apk:
     name: APK
-    needs: [engine, extensions]
+    needs: [origins, engine, extensions]
     if: "!inputs.configure_only"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -287,6 +308,9 @@ jobs:
             "${build_tools}/apksigner" verify --print-certs "${apk}"
             "${build_tools}/aapt2" dump badging "${apk}" | grep -E "^(package|sdkVersion|targetSdkVersion|native-code)"
           done
+
+      - name: Look for code of other browsers
+        run: Meta/Android/check-origins.py "${RUNNER_TEMP}"/apk/*-universal.apk
 
       - name: Remove the signing key
         if: always()

@@ -1,51 +1,26 @@
-# Accessibility
+# Accessibilité
 
-We want Ladybird to work for everyone, including people who use a screen reader, a magnifier, or the keyboard alone. This page tells you what works today, what doesn’t yet, and how to report a barrier you run into.
+Lagon doit servir à tout le monde, y compris sans voir l’écran, sans geste précis ou sans supporter les animations.
 
-## Screen readers
+## Ce qui est prévu pour ça
 
-- **macOS:** Ladybird works with VoiceOver.
+| Besoin | Réponse |
+|---|---|
+| Lecteur d’écran | Les écrans et le contenu des pages sont décrits à TalkBack : titres, liens, boutons, champs, images avec leur texte |
+| Écouter plutôt que lire | *Écouter* dans le menu lit la page à voix haute, avec les voix du téléphone |
+| Texte plus grand | Zoom de 50 à 200 % pour tous les sites, et taille du texte d’Android respectée par les écrans |
+| Lire plus facilement | Mode lecture avec police Atkinson Hyperlegible, liens soulignés, texte espacé, police du téléphone partout |
+| Boutons plus grands | Trois tailles, icônes seules, noms seuls ou les deux |
+| Pas d’animations | L’eau s’arrête quand Android coupe les animations. Un réglage les coupe aussi sur les sites |
+| Contraste | Thème clair, sombre ou noir ; chaque couleur est vérifiée par un essai (`PalettesTest`) |
 
-- **Linux:** Ladybird works with Orca. Each time it launches, Ladybird makes sure Orca has a script that improves how Orca reads web pages, by keeping a marked block in `orca-customizations.py` in Orca’s data directory (`~/.local/share/orca/` unless `XDG_DATA_HOME` is set); the rest of that file is left alone. Orca picks up the script the next time it starts, so restart Orca if it was running when Ladybird first launched. The first “Say All” after a page loads can take a moment to start.
+Ces réglages sont dans *Réglages → Accessibilité* et *Réglages → Personnaliser*.
 
-- **Windows:** Ladybird doesn’t yet expose web content to screen readers on Windows.
+## Ce qui manque
 
-How Ladybird works with each screen reader, and the limitations we know about, are described in [Screen-reader support](Documentation/ScreenReaderSupport.md).
+- Personne n’a encore passé Lagon en revue avec TalkBack du début à la fin.
+- La navigation au clavier dans les pages n’a pas été essayée sur tablette.
+- Le défilement automatique n’existe pas.
 
-## Keyboard
-
-- <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move focus through the links, buttons, and form fields in a page, and the focused element shows a focus ring.
-
-- <kbd>F6</kbd> moves focus between the address bar and the page.
-
-- The usual browser shortcuts work, with <kbd>Ctrl</kbd> on Linux and <kbd>Command</kbd> on macOS:
-  - <kbd>Ctrl</kbd>+<kbd>L</kbd> goes to the address bar.
-  - <kbd>Ctrl</kbd>+<kbd>T</kbd> and <kbd>Ctrl</kbd>+<kbd>W</kbd> open and close a tab (<kbd>Ctrl</kbd>+<kbd>W</kbd> doesn’t close a pinned tab).
-  - <kbd>Ctrl</kbd>+<kbd>Page Down</kbd> and <kbd>Ctrl</kbd>+<kbd>Page Up</kbd> switch tabs.
-  - <kbd>Ctrl</kbd>+<kbd>F</kbd> finds text in the page.
-  - <kbd>Ctrl</kbd>+<kbd>Plus</kbd>, <kbd>Ctrl</kbd>+<kbd>Minus</kbd>, and <kbd>Ctrl</kbd>+<kbd>0</kbd> zoom in, zoom out, and reset the zoom.
-
-These don’t work yet:
-
-- The <kbd>Menu</kbd> key and <kbd>Shift</kbd>+<kbd>F10</kbd> don’t open a context menu for the focused element, so opening a link in a new window, for example, takes a mouse ([#16230](https://github.com/LadybirdBrowser/ladybird/issues/16230)).
-
-- <kbd>Tab</kbd> moves focus only through the page, never into the browser’s own toolbar and tabs ([#16232](https://github.com/LadybirdBrowser/ladybird/issues/16232)).
-
-- There’s no caret browsing (moving a text cursor through a page with the arrow keys).
-
-## Display and motion
-
-The **View** menu has settings for web content: **Zoom In** and **Zoom Out**, **Color Scheme** (light or dark), **Contrast**, and **Motion**. On macOS and Linux, **Motion** follows your operating system’s setting for reduced motion unless you choose otherwise; Ladybird doesn’t read that setting on Windows yet, so choose **Reduce** there if you want less motion. Pages can respond to these settings through the `prefers-color-scheme`, `prefers-contrast`, and `prefers-reduced-motion` media queries.
-
-## Reporting an accessibility problem
-
-If something in Ladybird stands in your way, please report it with the [bug report form](https://github.com/LadybirdBrowser/ladybird/issues/new?template=bug_report.yml). Accessibility problems are bugs like any other, and we track them with the `accessibility` label.
-
-A useful report says:
-
-- What you did, what you expected, and what happened instead.
-- The page or the part of Ladybird where it happened.
-- Your operating system, and the Ladybird version or commit.
-- Which assistive technology you use, and its version.
-
-Please don’t report security issues that way; see [SECURITY.md](SECURITY.md) instead.
+Un obstacle se signale comme un [problème ordinaire](CONTRIBUTING.md#signaler-un-problème), en nommant le lecteur d’écran ou le réglage
+d’Android utilisé.

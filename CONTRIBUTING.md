@@ -1,60 +1,33 @@
-# Participating in Ladybird
+# Participer à Lagon
 
-Ladybird is developed by a group of project maintainers, who introduce all changes to the codebase. We do not accept
-pull requests from non-maintainers and do not allow code change proposals through any other route.
+## Signaler un problème
 
-Your involvement still matters: clear bug reports, reductions, website testing, standards discussion, design discussion,
-security reports, and technical feedback all help move the project forward.
+Ouvrir un [ticket](https://github.com/joynix28/ladybird-android/issues/new/choose), un seul problème à la fois. Le formulaire demande
+la version de Lagon, le téléphone, l’adresse de la page et ce qui s’est passé. Une capture d’écran aide souvent plus qu’une longue
+description. *Réglages → Journal technique* donne un texte à joindre ; le relire avant, car il peut contenir des adresses visitées.
 
-Read [the Ladybird documentation](https://github.com/LadybirdBrowser/ladybird/tree/master/Documentation) if you'd like to understand how Ladybird works.
+Une faille de sécurité ne va jamais dans un ticket : voir [SECURITY.md](SECURITY.md).
 
-## Communication
+## Proposer une modification
 
-Join [our Discord server](https://discord.gg/nvfjVJ4Svh) to participate in development discussion.
+1. Lire [AGENTS.md](AGENTS.md) : les règles du projet, les pièges connus, les vérifications.
+2. Regarder la [feuille de route](Documentation/Android/Roadmap.md), et ouvrir un ticket avant un gros travail.
+3. Partir de la branche `android`, la seule du dépôt.
+4. Envoyer une *pull request* courte, qui fait une chose et la vérifie par un essai.
 
-## Issue policy
+GitHub Actions compile l’application, lance les essais et cherche les erreurs. Une modification est acceptée quand tout passe au vert.
 
-Please file any bugs you find, keeping the following in mind:
+## Les règles
 
-* One issue per bug. Putting multiple things in the same issue makes both discussion and completion unnecessarily complicated.
-* Follow the [detailed issue-reporting guidelines](ISSUES.md).
-* No build issues (or other support requests). If the GitHub Actions CI build succeeds, the build problem is most likely on your side. Work it out locally, or ask in the `#build-problems` channel on Discord.
-* Don't comment on issues just to add a joke or irrelevant commentary. Hundreds of people get notified about comments so let's keep them relevant.
+- **Rien de Chromium, de Gecko ni de WebKit.** Ni code, ni traduction de leur code, ni ressource. Une idée se reprend, pas son
+  écriture. `Meta/Android/check-origins.py` refuse les fichiers qui portent leurs mentions d’auteur.
+- Une bibliothèque nouvelle a une licence libre, et entre dans [Origins.md](Documentation/Android/Origins.md).
+- Les avertissements sont des erreurs, en Kotlin comme en C++ et en Rust.
+- Les textes affichés existent en français et en anglais. En français, ils ne s’adressent pas à la personne : « Onglet fermé » plutôt
+  que « Vous avez fermé l’onglet ».
+- Un changement qui rend un document faux corrige ce document dans le même envoi.
+- Une modification proposée est publiée sous la [licence BSD à deux clauses](LICENSE).
 
-## Project governance
+## Avec une IA
 
-The Ladybird project is driven by the [Ladybird Browser Initiative](https://ladybird.org/), a 501(c)(3) non-profit organization.
-
-## Human language policy
-
-In Ladybird, we treat human language as seriously as we do programming language.
-
-The following applies to all user-facing strings, code, comments, and commit messages:
-
-* The official project language is American English with ISO 8601 dates and metric units.
-* Use proper spelling, grammar, and punctuation.
-* Write in an authoritative and technical tone.
-* Avoid contractions, slang, and idioms.
-* Avoid humor, sarcasm, and other forms of non-literal language.
-* Use gender-neutral pronouns, except when referring to a specific person.
-
-Note that this also applies to debug logging and other internal strings, as they may be exposed to users in the future.
-
-## On neutrality
-
-Our goal is to build a browser for everyone, irrespective of their specific opinions and worldviews.
-To achieve this, we strive to set our differences aside and focus on the shared goal of building the browser.
-
-This means:
-- We welcome involvement from anyone who is committed to the project's goals and respects the collaborative environment.
-- Our discussions and work will remain strictly related to browser development and web standards. We do not take positions on issues outside this scope.
-- The project will not be used as a platform to advertise or promote causes unrelated to browser development or web standards.
-- To maintain a focused and productive environment, discussions on societal politics and other divisive topics are discouraged in project spaces.
-
-We encourage everyone to share their personal views and opinions outside project spaces, so we can keep them focused on project goals.
-
-## On bad-faith contributions and brigading
-
-We reserve the right to reject issues and other interactions that appear to be motivated by bad faith.
-
-Additionally, anyone found participating in social media brigading of Ladybird will be permanently banned from the project.
+Le code écrit avec une IA suit les mêmes règles. La personne qui l’envoie l’a relu, le comprend et l’a essayé.

@@ -1,65 +1,86 @@
-# Élytre — un navigateur Android avec son propre moteur
+# Lagon
 
-Élytre est un navigateur web pour Android qui n'utilise **ni Chromium, ni Gecko, ni WebView**. Les pages sont affichées par
-le moteur de [Ladybird](https://ladybird.org), écrit de zéro à partir des standards du Web, porté ici de Linux et macOS
-vers Android. L'application autour est écrite en Kotlin, avec Jetpack Compose et Material 3 Expressive.
+Un navigateur pour Android avec son propre moteur. Ni Chromium, ni Gecko, ni WebKit, ni WebView.
 
-> [!IMPORTANT]
-> Ce projet est **jeune et expérimental**. Certains sites s'affichent mal, et il lui arrive de s'arrêter. Tant que
-> [la liste de ce qui reste à sécuriser](Documentation/Android/Security.md) n'est pas vide, mieux vaut garder un autre
-> navigateur pour la banque et les mots de passe importants.
->
-> C'est un projet indépendant : il n'est ni fait ni approuvé par la Ladybird Browser Initiative.
+<p align="center"><img src="Documentation/Android/Images/lagon.jpg" alt="Accueil, menu, mots de passe et personnalisation de Lagon" width="860"></p>
 
-## L'installer
+Lagon affiche les pages avec un moteur parti de celui de [Ladybird](https://ladybird.org), porté sur Android et complété ici :
+décodage des vidéos par la puce du téléphone, contenus protégés, clés d’accès, extensions, règles par site. L’application autour
+est écrite en Kotlin. Projet indépendant, tenu par [joynix28](https://github.com/joynix28), sans lien avec la Ladybird Browser
+Initiative.
 
-1. Ouvrir la page [Releases](https://github.com/joynix28/ladybird-android/releases), ou le dernier passage réussi de
-   [GitHub Actions](https://github.com/joynix28/ladybird-android/actions/workflows/android.yml).
-2. Télécharger l'APK **universel** : il convient aux téléphones (ARM 64 bits) comme aux émulateurs (x86 64 bits).
-3. L'ouvrir sur le téléphone, et autoriser l'installation depuis cette source quand Android le demande.
+> [!WARNING]
+> Lagon est en **bêta**. Son moteur est jeune et n’a pas été audité. Pour la banque, mieux vaut garder un autre navigateur tant que
+> [la liste des limites](Documentation/Android/Security.md#ce-qui-manque) n’est pas vide.
 
-Il faut **Android 13 ou plus récent**.
+## L’installer
 
-## Ce qu'il fait
+1. Ouvrir les [versions publiées](https://github.com/joynix28/ladybird-android/releases).
+2. Télécharger le fichier `arm64-v8a`, qui convient à presque tous les téléphones.
+3. L’ouvrir, puis autoriser l’installation depuis cette source quand Android le demande.
+
+Android 13 ou plus récent est nécessaire. Ensuite, Lagon se met à jour depuis ses propres réglages.
+
+## Ce qu’il fait
 
 | | |
 |---|---|
-| **Navigation** | Onglets et onglets privés, favoris, historique, recherche dans la page, zoom, version pour ordinateur |
-| **Lecture** | Mode lecture, taille du texte, thème sombre, lecteurs d'écran |
-| **Fichiers** | Téléchargements avec pause et reprise, envoi de fichiers et de photos vers les sites |
-| **Téléphone** | Widgets, notifications des sites, partage, raccourcis, navigateur par défaut |
-| **Vie privée** | Traqueurs bloqués, HTTPS d'abord, DNS chiffré au choix, aucune donnée envoyée au projet |
+| **Naviguer** | Onglets, groupes, onglets privés avec verrouillage, favoris en dossiers, historique, recherche dans la page, version pour ordinateur, 26 moteurs de recherche |
+| **Protéger** | Ghostery et uBlock Origin Lite fournis, HTTPS uniquement au choix, alerte sur les sites trompeurs, DNS chiffré, proxy, effacement à la fermeture avec sites à garder |
+| **Se connecter** | Mots de passe chiffrés par le téléphone, clés d’accès, vérification des mots de passe faibles, réutilisés ou divulgués |
+| **Lire** | Mode lecture, lecture à voix haute, thème sombre, taille du texte, liens soulignés, texte espacé |
+| **Regarder** | H.264, H.265, AV1, VP9, AAC, Opus… décodés par la puce quand elle sait le faire ; Widevine et ClearKey |
+| **Déménager** | Import depuis Chrome, Firefox, Safari, Bitwarden… et fichier chiffré vers un autre téléphone |
+| **Personnaliser** | Couleurs, page d’accueil, boutons choisis un par un, icônes seules, noms seuls ou les deux |
 
-L'état exact de chaque point est tenu à jour dans [Status.md](Documentation/Android/Status.md).
+La liste complète, avec l’état de chaque point, est dans [Features.md](Documentation/Android/Features.md).
 
-## Comment il est fait
+## Ce qu’il ne fait pas encore
 
-```
-UI/Android/app/      l'application Kotlin : écrans, onglets, téléchargements, widgets
-UI/Android/native/   le pont en C++ entre l'application et le moteur
-Meta/Android/        la construction du moteur pour Android, et les tests sur appareil
-Libraries/ Services/ le moteur de Ladybird, avec les adaptations à Android
-```
+WebGPU, l’enregistrement audio et vidéo par les sites (`MediaRecorder`), la réalité virtuelle, la synchronisation. WebGL reste à
+confirmer sur de vrais téléphones. Tout ce qui est prévu est dans la [feuille de route](Documentation/Android/Roadmap.md).
 
-Chaque page est affichée par un processus à part, et le réseau, les images et le dessin ont chacun le leur.
-[Architecture.md](Documentation/Android/Architecture.md) explique qui parle à qui.
+## Vie privée
 
-## Le construire
+Lagon n’a ni compte, ni publicité, ni statistiques, ni rapport d’erreurs automatique. De lui-même, il ne contacte que ceci :
 
-Tout est construit par GitHub Actions, sans rien installer : chaque envoi sur la branche `android` produit un APK, le
-vérifie, puis s'en sert dans un émulateur. [Building.md](Documentation/Android/Building.md) explique aussi comment le faire
-sur son propre ordinateur, et [Releasing.md](Documentation/Android/Releasing.md) comment publier une version signée.
+| Quoi | Où | Quand |
+|---|---|---|
+| Nouvelles versions de Lagon | GitHub | une fois par jour, désactivable |
+| Ghostery et uBlock Origin Lite | Mozilla, GitHub | une fois par jour |
+| Listes de sites dangereux | phish.co.za, GitLab | une fois par jour en Wi-Fi, désactivable |
+| Mots de passe divulgués | Have I Been Pwned | seulement sur demande ; cinq caractères d’une empreinte sont envoyés |
+| Catalogue d’extensions | Mozilla | seulement une fois ouvert |
 
-## Reprendre le projet
+Les extensions, les moteurs de recherche et les sites ont leurs propres règles.
 
-Pour une personne comme pour une IA, tout commence par [AGENTS.md](AGENTS.md) : ce qui est fait, ce qui reste, les pièges
-déjà rencontrés et la façon de travailler.
+## Documentation
 
-## Licence et remerciements
+| Pour… | Lire |
+|---|---|
+| reprendre le projet, personne ou IA | [AGENTS.md](AGENTS.md), puis [Status.md](Documentation/Android/Status.md) |
+| savoir ce qui vient ensuite | [Roadmap.md](Documentation/Android/Roadmap.md) |
+| comprendre l’ensemble | [Architecture.md](Documentation/Android/Architecture.md) |
+| travailler sur l’application | [App.md](Documentation/Android/App.md) |
+| travailler sur le moteur | [Engine.md](Documentation/Android/Engine.md) |
+| construire l’APK | [Building.md](Documentation/Android/Building.md) |
+| publier une version | [Releasing.md](Documentation/Android/Releasing.md) |
+| connaître les protections et les limites | [Security.md](Documentation/Android/Security.md) |
+| savoir d’où vient chaque morceau | [Origins.md](Documentation/Android/Origins.md) |
+| réutiliser le code | [Reusing.md](Documentation/Android/Reusing.md) |
+| signaler une faille | [SECURITY.md](SECURITY.md) |
+| signaler un problème ou aider | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
-Le code est sous [licence BSD à deux clauses](LICENSE), comme celui de Ladybird. Merci aux contributeurs de
-[Ladybird](https://github.com/LadybirdBrowser/ladybird), ainsi qu'à ceux des premiers portages vers Android, dont plusieurs
-idées et correctifs sont repris ici : voir [NOTICE](NOTICE).
+## Licence
 
-La présentation du moteur lui-même, en anglais, est sur la page du
-[projet Ladybird](https://github.com/LadybirdBrowser/ladybird#readme).
+[BSD à deux clauses](LICENSE). Le code peut être repris, modifié et vendu, **à condition de garder les mentions d’auteur** : celle de
+joynix28 pour Lagon et celle des développeurs de Ladybird pour leur moteur. [Reusing.md](Documentation/Android/Reusing.md) donne la
+phrase à copier. Le nom Lagon et son emblème désignent ce projet ; une version modifiée porte un autre nom.
+
+## In English
+
+Lagon is an Android browser with an engine of its own: no Chromium, Gecko, WebKit or WebView. The engine started as that of
+[Ladybird](https://ladybird.org) and was ported to Android here; the app is written in Kotlin. It is a beta, and not ready for
+banking. Get it from [Releases](https://github.com/joynix28/ladybird-android/releases) (Android 13 or later). The documentation is in
+French, and issues in English are welcome. Report vulnerabilities in private, as [SECURITY.md](SECURITY.md) says. The code is under
+the BSD 2-Clause License: keep the copyright notices, including that of joynix28.
