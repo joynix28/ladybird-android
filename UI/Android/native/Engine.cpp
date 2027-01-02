@@ -469,7 +469,12 @@ bool Engine::execute_for_download(StringView name, JsonObject const& command)
     return true;
 }
 
-// A picture that is only ever shown small takes a quarter of the time to write and to read this way.
+void Engine::release_backing_store(u64 page_id, i32 bitmap_id)
+{
+    if (m_hub)
+        m_hub->async_release_backing_store(page_id, bitmap_id);
+}
+
 bool Engine::execute_for_tab(StringView name, Tab& tab, JsonObject const& command)
 {
     auto view_id = tab.view_id();
@@ -526,6 +531,12 @@ bool Engine::execute_for_tab(StringView name, Tab& tab, JsonObject const& comman
         hub.async_view_update_interface_color_scheme(view_id);
     } else if (name == "setFrameRate"sv) {
         hub.async_view_set_display_metadata(view_id, {}, command.get_double_with_precision_loss("framesPerSecond"sv).value_or(60), {});
+    } else if (name == "moveSelectionHandle"sv) {
+        auto which = text(command, "handle"sv);
+        auto handle = which == "start"sv ? Web::SelectionHandle::Start : (which == "end"sv ? Web::SelectionHandle::End : Web::SelectionHandle::Moving);
+        hub.async_view_move_selection_handle(view_id, handle, { command.get_i32("x"sv).value_or(0), command.get_i32("y"sv).value_or(0) });
+    } else if (name == "requestSelection"sv) {
+        hub.async_view_report_input_method_state(view_id);
     } else if (name == "goBack"sv) {
         hub.async_view_traverse_the_history_by_delta(view_id, -1);
     } else if (name == "goForward"sv) {
@@ -623,11 +634,13 @@ bool Engine::execute_for_tab(StringView name, Tab& tab, JsonObject const& comman
         JsonObject event;
         event.set("event"sv, "snapshotTaken"sv);
         event.set("view"sv, view_id);
-        if (auto result = tab.write_snapshot(path.to_byte_string()); result.is_error())
-            warnln("Could not take a picture of a tab: {}", result.error());
-        else
-            event.set("path"sv, MUST(String::from_utf8(path)));
-        JavaApplication::send(event);
+        tab.write_snapshot(path.to_byte_string(), [event = move(event), path](ErrorOr<void> result) mutable {
+            if (result.is_error())
+                warnln("Could not take a picture of a tab: {}", result.error());
+            else
+                event.set("path"sv, MUST(String::from_utf8(path)));
+            JavaApplication::send(event);
+        });
     } else if (name == "fillInFields"sv) {
         auto origin_url = URL::Parser::basic_parse(text(command, "origin"sv));
         if (!origin_url.has_value())

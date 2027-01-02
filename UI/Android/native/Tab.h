@@ -48,7 +48,7 @@ public:
     void show_current_frame();
 
     // Writes the frame that the tab shows, or last showed, to a file, at half its size.
-    ErrorOr<void> write_snapshot(ByteString const& path) const;
+    void write_snapshot(ByteString path, Function<void(ErrorOr<void>)> on_complete);
 
     void did_install_backing_stores(u64 page_id, Vector<i32> bitmap_ids, Vector<Gfx::SharedImage>);
     void did_add_backing_stores(Vector<i32> bitmap_ids, Vector<Gfx::SharedImage>);
@@ -82,10 +82,12 @@ private:
         Gfx::Color bottom;
         bool operator==(EdgeColors const&) const = default;
     };
-    RefPtr<Gfx::Bitmap const> displayed_bitmap() const;
-    Gfx::IntSize size_of_displayed_frame(Gfx::Bitmap const&) const;
-    Optional<EdgeColors> edge_colors() const;
-    void report_edge_colors();
+    // Calls back with a bitmap that has the displayed frame in its top left, and the size of the frame, or with none. The
+    // tab may be gone by then.
+    void with_displayed_bitmap(Function<void(RefPtr<Gfx::Bitmap const>, Gfx::IntSize)>);
+    void schedule_look_at_edges();
+    void look_at_edges();
+    void report_edge_colors(EdgeColors);
 
     HubConnection& m_hub;
     PageSurface& m_surface;
@@ -95,6 +97,10 @@ private:
     bool m_is_shown { false };
     Optional<EdgeColors> m_reported_edge_colors;
     RefPtr<Core::Timer> m_edge_colors_timer;
+    Optional<MonotonicTime> m_last_frame_time;
+    Optional<MonotonicTime> m_last_look_at_edges;
+    // The frame in the front backing store.
+    RefPtr<PresentedFrame> m_front_frame;
     u64 m_next_input_id { 1 };
 };
 

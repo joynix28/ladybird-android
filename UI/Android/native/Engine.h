@@ -42,6 +42,7 @@ public:
     Tab* find_tab(u64 view_id);
     Tab* picture_in_picture() { return m_hub ? m_hub->picture_in_picture() : nullptr; }
     Tab* tab_shown_in(u32 window);
+    void release_backing_store(u64 page_id, i32 bitmap_id);
 
 private:
     friend class AK::NeverDestroyed<Engine>;

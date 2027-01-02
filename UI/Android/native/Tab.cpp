@@ -49,9 +49,7 @@ Tab::Tab(HubConnection& hub, u64 view_id, Hub::ViewState state, PageSurface& sur
     , m_view_id(view_id)
     , m_state(move(state))
 {
-    // NB: The surface takes frames that this process copies into it, so the Compositor leaves them where it can.
-    // FIXME: Have the Compositor draw into buffers that the system shows as they are.
-    m_hub.async_view_set_presents_from_cpu_memory(m_view_id, true);
+    m_surface.set_background_color(m_state.page_background_color);
 }
 
 Tab::~Tab() = default;
@@ -59,6 +57,8 @@ Tab::~Tab() = default;
 void Tab::set_state(Hub::ViewState state)
 {
     m_state = move(state);
+    if (m_is_shown)
+        m_surface.set_background_color(m_state.page_background_color);
 }
 
 // What was kept from loading, by the host that it is from, so that a page with hundreds of them stays cheap to describe.
@@ -138,43 +138,91 @@ JsonObject Tab::describe_input_method_state() const
         object.set("caretY"sv, state.caret_rect->y().value());
         object.set("caretHeight"sv, state.caret_rect->height().value());
     }
+    if (state.selection_start.has_value() && state.selection_end.has_value()) {
+        auto describe_caret = [](auto const& caret) {
+            JsonObject place;
+            place.set("x"sv, caret.x().value());
+            place.set("y"sv, caret.y().value());
+            place.set("height"sv, caret.height().value());
+            return place;
+        };
+        JsonObject selection;
+        selection.set("start"sv, describe_caret(*state.selection_start));
+        selection.set("end"sv, describe_caret(*state.selection_end));
+        object.set("selection"sv, move(selection));
+    }
     return object;
 }
 
 void Tab::set_shown(bool shown)
 {
     m_is_shown = shown;
-    if (shown)
-        show_current_frame();
-}
-
-RefPtr<Gfx::Bitmap const> Tab::displayed_bitmap() const
-{
-    auto frame = m_backing_stores.displayed_frame();
-    if (!frame.has_value() || !frame->shared_image_buffer)
-        return {};
-    return frame->shared_image_buffer->bitmap_if_present();
-}
-
-// NB: A frame is in the top left of a bitmap that can be larger.
-Gfx::IntSize Tab::size_of_displayed_frame(Gfx::Bitmap const& bitmap) const
-{
-    auto size = m_backing_stores.displayed_frame()->size;
-    return { min(size.width(), bitmap.width()), min(size.height(), bitmap.height()) };
+    if (!shown)
+        return;
+    m_surface.set_background_color(m_state.page_background_color);
+    show_current_frame();
 }
 
 void Tab::show_current_frame()
 {
     if (!m_is_shown)
         return;
-    auto bitmap = displayed_bitmap();
-    if (!bitmap || !m_surface.show(*bitmap, m_backing_stores.displayed_frame()->size))
+    auto frame = m_backing_stores.displayed_frame();
+    if (!frame.has_value() || !frame->shared_image_buffer)
+        return;
+    bool is_on_its_way = false;
+#ifdef USE_ANDROID_HARDWARE_BUFFERS
+    if (auto buffer = frame->shared_image_buffer->android_hardware_buffer())
+        is_on_its_way = m_surface.show(*buffer, frame->size, frame->bitmap_id.has_value() ? m_front_frame : nullptr);
+#endif
+    if (auto bitmap = frame->shared_image_buffer->bitmap_if_present(); !is_on_its_way && bitmap)
+        is_on_its_way = m_surface.show(*bitmap, frame->size);
+    if (!is_on_its_way)
         return;
     JavaApplication::did_show_frame(m_view_id);
-    // NB: The edges of a page that moves have other colors in every frame, and the eye needs no more than this.
-    static constexpr auto interval = AK::Duration::from_milliseconds(80);
-    if (!m_edge_colors_timer)
-        m_edge_colors_timer = Core::Timer::create_single_shot(interval, [this] { report_edge_colors(); });
+    m_last_frame_time = MonotonicTime::now();
+    schedule_look_at_edges();
+}
+
+void Tab::with_displayed_bitmap(Function<void(RefPtr<Gfx::Bitmap const>, Gfx::IntSize)> callback)
+{
+    auto frame = m_backing_stores.displayed_frame();
+    if (!frame.has_value() || !frame->shared_image_buffer) {
+        callback(nullptr, {});
+        return;
+    }
+    if (auto bitmap = frame->shared_image_buffer->bitmap_if_present()) {
+        // NB: A frame is in the top left of a bitmap that can be larger.
+        callback(bitmap, { min(frame->size.width(), bitmap->width()), min(frame->size.height(), bitmap->height()) });
+        return;
+    }
+    // NB: Only the GPU can read what it painted for the screen, so the Compositor makes a copy.
+    m_hub.async_view_take_frame_snapshot(m_view_id, [callback = move(callback)](auto reply) {
+        if (reply.is_error() || !reply.value().has_value() || !reply.value()->is_valid()) {
+            callback(nullptr, {});
+            return;
+        }
+        RefPtr<Gfx::Bitmap const> bitmap = reply.value()->bitmap();
+        callback(bitmap, bitmap->size());
+    });
+}
+
+// NB: A look at the page costs a copy of it. So this waits for the page to rest, or takes one look in a while at a page that
+//     never does.
+void Tab::schedule_look_at_edges()
+{
+    static constexpr auto time_to_rest = AK::Duration::from_milliseconds(150);
+    static constexpr auto time_between_looks = AK::Duration::from_milliseconds(1500);
+    if (!m_edge_colors_timer) {
+        m_edge_colors_timer = Core::Timer::create_single_shot(time_to_rest, [this] {
+            auto now = MonotonicTime::now();
+            auto is_at_rest = now - *m_last_frame_time >= time_to_rest - AK::Duration::from_milliseconds(10);
+            if (is_at_rest || !m_last_look_at_edges.has_value() || now - *m_last_look_at_edges >= time_between_looks)
+                look_at_edges();
+            else
+                schedule_look_at_edges();
+        });
+    }
     if (!m_edge_colors_timer->is_active())
         m_edge_colors_timer->start();
 }
@@ -200,31 +248,33 @@ static Gfx::Color color_of_row(Gfx::Bitmap const& bitmap, int width, int y)
     return Gfx::Color::from_bgrx(best);
 }
 
-Optional<Tab::EdgeColors> Tab::edge_colors() const
+void Tab::look_at_edges()
 {
-    auto bitmap = displayed_bitmap();
-    if (!bitmap)
-        return {};
-    auto size = size_of_displayed_frame(*bitmap);
-    if (size.is_empty())
-        return {};
-    return EdgeColors { color_of_row(*bitmap, size.width(), 0), color_of_row(*bitmap, size.width(), size.height() - 1) };
+    m_last_look_at_edges = MonotonicTime::now();
+    if (!m_is_shown)
+        return;
+    with_displayed_bitmap([&hub = m_hub, view_id = m_view_id](auto bitmap, auto size) {
+        auto* tab = hub.find_tab(view_id);
+        if (!tab || !bitmap || size.is_empty())
+            return;
+        tab->report_edge_colors({ color_of_row(*bitmap, size.width(), 0), color_of_row(*bitmap, size.width(), size.height() - 1) });
+    });
 }
 
-void Tab::report_edge_colors()
+void Tab::report_edge_colors(EdgeColors colors)
 {
-    auto colors = edge_colors();
-    if (!m_is_shown || !colors.has_value() || colors == m_reported_edge_colors)
+    if (!m_is_shown || colors == m_reported_edge_colors)
         return;
     m_reported_edge_colors = colors;
     JsonObject event;
     event.set("event"sv, "pageEdgesChanged"sv);
     event.set("view"sv, m_view_id);
-    event.set("top"sv, static_cast<i64>(static_cast<i32>(colors->top.value())));
-    event.set("bottom"sv, static_cast<i64>(static_cast<i32>(colors->bottom.value())));
+    event.set("top"sv, static_cast<i64>(static_cast<i32>(colors.top.value())));
+    event.set("bottom"sv, static_cast<i64>(static_cast<i32>(colors.bottom.value())));
     JavaApplication::send(event);
 }
 
+// A picture that is only ever shown small takes a quarter of the time to write and to read this way.
 static ErrorOr<NonnullRefPtr<Gfx::Bitmap>> at_half_size(Gfx::Bitmap const& bitmap, Gfx::IntSize size)
 {
     auto result = TRY(Gfx::Bitmap::create(bitmap.format(), bitmap.alpha_type(), { size.width() / 2, size.height() / 2 }));
@@ -242,16 +292,22 @@ static ErrorOr<NonnullRefPtr<Gfx::Bitmap>> at_half_size(Gfx::Bitmap const& bitma
     return result;
 }
 
-ErrorOr<void> Tab::write_snapshot(ByteString const& path) const
+static ErrorOr<void> write_picture(Gfx::Bitmap const& bitmap, Gfx::IntSize size, ByteString const& path)
 {
-    auto bitmap = displayed_bitmap();
-    if (!bitmap)
-        return Error::from_string_literal("The tab has not shown anything yet");
-    auto size = size_of_displayed_frame(*bitmap);
-    auto picture = TRY(at_half_size(*bitmap, size));
+    auto picture = TRY(at_half_size(bitmap, size));
     auto file = TRY(Core::OutputBufferedFile::create(TRY(Core::File::open(path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate))));
     TRY(Gfx::JPEGWriter::encode(*file, picture, { .icc_data = {}, .quality = 88 }));
     return file->flush_buffer();
+}
+
+void Tab::write_snapshot(ByteString path, Function<void(ErrorOr<void>)> on_complete)
+{
+    with_displayed_bitmap([path = move(path), on_complete = move(on_complete)](auto bitmap, auto size) {
+        if (!bitmap || size.width() < 2 || size.height() < 2)
+            on_complete(Error::from_string_literal("The tab has not shown anything yet"));
+        else
+            on_complete(write_picture(*bitmap, size, path));
+    });
 }
 
 void Tab::did_install_backing_stores(u64 page_id, Vector<i32> bitmap_ids, Vector<Gfx::SharedImage> backing_stores)
@@ -264,7 +320,12 @@ void Tab::did_install_backing_stores(u64 page_id, Vector<i32> bitmap_ids, Vector
     if (auto result = m_backing_stores.install(move(bitmap_ids), move(backing_stores)); result.is_error()) {
         warnln("Could not install backing stores for page {}: {}", page_id, result.error());
         m_hub.async_release_backing_store(page_id, front_bitmap_id);
+        return;
     }
+    // The Compositor has let go of the backing stores from before. The screen can go on with the frame that it has.
+    if (m_front_frame)
+        m_front_frame->forget_backing_store();
+    m_front_frame = nullptr;
 }
 
 void Tab::did_add_backing_stores(Vector<i32> bitmap_ids, Vector<Gfx::SharedImage> backing_stores)
@@ -276,11 +337,16 @@ void Tab::did_add_backing_stores(Vector<i32> bitmap_ids, Vector<Gfx::SharedImage
 void Tab::did_present_backing_store(u64 page_id, i32 bitmap_id, Gfx::IntSize size, double device_pixel_ratio)
 {
     auto result = m_backing_stores.present(bitmap_id, size, device_pixel_ratio);
-    // NB: The Compositor may paint into the backing store that this frame replaced as soon as it gets it back. Nothing
-    //     reads from that one any more, as the surface has copies of the frames.
-    if (result.did_swap)
-        show_current_frame();
-    m_hub.async_release_backing_store(page_id, result.bitmap_id_to_release);
+    if (!result.did_swap) {
+        m_hub.async_release_backing_store(page_id, result.bitmap_id_to_release);
+        return;
+    }
+    // NB: The frame that this one replaces stays on the screen until the system shows this one. The Compositor gets its
+    //     backing store back when the last one to hold on to it lets go.
+    auto replaced_frame = exchange(m_front_frame, make_ref_counted<PresentedFrame>(page_id, bitmap_id));
+    if (!replaced_frame || replaced_frame->bitmap_id() != result.bitmap_id_to_release)
+        m_hub.async_release_backing_store(page_id, result.bitmap_id_to_release);
+    show_current_frame();
 }
 
 void Tab::enqueue(Web::MouseEvent event)
