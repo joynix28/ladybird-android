@@ -3,7 +3,7 @@
 À lire juste après [AGENTS.md](../../AGENTS.md). Ce fichier est mis à jour dans le même envoi que chaque changement, pour qu'une
 autre personne ou une autre IA puisse reprendre à tout moment.
 
-**Dernière mise à jour : 2 janvier 2027, 10 h 45 (heure de Paris).**
+**Dernière mise à jour : 2 janvier 2027, 13 h 30 (heure de Paris).**
 
 ## En ce moment
 
@@ -11,6 +11,9 @@ autre personne ou une autre IA puisse reprendre à tout moment.
   longue liste de défauts. La **bêta 13** n'a pas été envoyée.
 - La **bêta 14** répond à cette liste pour l'interface. Son moteur passe par la carte graphique. L'essai sur le téléphone virtuel
   réussit 16 étapes sur 21 ; les cinq autres sont corrigées dans cet envoi, sauf WebGL dans l'émulateur et l'enregistrement du son.
+- **Sur le Xiaomi 15, les pages de la bêta 14 restent grises ou blanches** : les images faites par la puce graphique n'arrivent pas à
+  l'écran, alors qu'elles y arrivent dans l'émulateur. Tant que la cause n'est pas trouvée, `Browser.ENGINE_ARGUMENTS` contient
+  `--force-cpu-painting`, et le processeur dessine les pages comme dans la bêta 12 (bêta 14.1).
 - La **bêta 15** ajoute les contenus protégés (DRM). Elle est sur la branche `android-drm`, qui part de `android`.
 
 ### Ce qu'il a dit de la bêta 12
@@ -93,6 +96,7 @@ Les messages du moteur sont dans le journal sous l'étiquette `Serenity`, ce que
 
 | Date | Changement |
 |---|---|
+| 2 janvier 2027, 13 h 30 | Bêta 14.1 : pages dessinées par le processeur, car rien ne s'affichait sur le Xiaomi 15 |
 | 2 janvier 2027, 10 h 45 | Bêta 14 : thème sombre, poignées de sélection, couleur du texte sélectionné |
 | 2 janvier 2027, 10 h 17 | Branche `android-drm` : décodage par `MediaCodec`, clés par `MediaDrm` |
 | 2 janvier 2027, 9 h 48 | Interface refaite, mots de passe, raccourcis, réglages des sites ; réseau rétabli dans le bac à sable |

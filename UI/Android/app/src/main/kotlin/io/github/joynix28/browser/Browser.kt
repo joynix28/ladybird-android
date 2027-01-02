@@ -458,6 +458,9 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
             // NB: Android ends the programs of an application once there are more than 32, so the sites share the one that
             //     speaks to the network.
             "--max-site-request-servers=0",
+            // NB: The pictures that the graphics chip makes of pages do not get to the screen of every phone, such as of the
+            //     Xiaomi 15, which has an Adreno 830. The processor makes them until that is understood.
+            "--force-cpu-painting",
         )
     }
 }
