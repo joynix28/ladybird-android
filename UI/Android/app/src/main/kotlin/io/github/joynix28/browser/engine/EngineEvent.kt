@@ -1,5 +1,7 @@
 package io.github.joynix28.browser.engine
 
+import androidx.annotation.ColorInt
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -102,6 +104,10 @@ data class SelectItem(
 )
 
 /** What a page or the engine waits for an answer to. The answer names the question by its number. */
+/** The colors along the top and the bottom of a page, which the browser goes on with up to the edges of the screen. */
+@Immutable
+data class PageEdges(@param:ColorInt val top: Int, @param:ColorInt val bottom: Int)
+
 sealed interface Question {
     val id: Long
 
@@ -143,6 +149,25 @@ sealed interface Question {
         val origin: String,
         val isDeniedBySystem: Boolean,
     ) : Question
+
+    /** Which of the user's passkeys to sign in with, or whether to go on. The options are the names of the accounts. */
+    data class PasskeyChoice(
+        override val id: Long,
+        override val viewId: Long?,
+        val kind: Kind,
+        val site: String,
+        val options: List<String>,
+    ) : Question {
+        enum class Kind { Account, AccountForField, Authenticator, TryAgain }
+    }
+
+    /**
+     * What opens the passkeys of the browser, which the application only gives once the system verified the user.
+     *
+     * @param isNew whether there are none yet, so that a secret has to be made.
+     */
+    data class PasskeySecret(override val id: Long, override val viewId: Long?, val site: String, val isNew: Boolean) :
+        Question
 
     data class PickDate(
         override val id: Long,
@@ -386,6 +411,22 @@ sealed interface EngineEvent {
 
     data class SnapshotTaken(val viewId: Long, val path: String?) : EngineEvent
 
+    data class PageEdgesChanged(val viewId: Long, val edges: PageEdges) : EngineEvent
+
+    /** The user went into a field that takes what the autofill field name says, such as "username". */
+    data class AutofillFieldEntered(val viewId: Long, val origin: String, val field: String) : EngineEvent
+
+    /** The user is about to submit these, by their autofill field names. */
+    data class AutofillFieldsSubmitted(val viewId: Long, val origin: String, val fields: Map<String, String>) : EngineEvent {
+        /** NB: Passwords stay out of logs. */
+        override fun toString() = "AutofillFieldsSubmitted($viewId, $origin, ${fields.keys})"
+    }
+
+    /** The address of the manifest of the page, if it is a web application. */
+    data class ManifestFound(val viewId: Long, val url: String?) : EngineEvent
+
+    data class PasskeyPromptDismissed(val viewId: Long) : EngineEvent
+
     /** A page has its video go on in a small window. The video has a view of its own. */
     data class PictureInPictureOpened(val viewId: Long, val owner: Long, val width: Int, val height: Int) : EngineEvent
 
@@ -477,6 +518,13 @@ sealed interface EngineEvent {
                 "positionWatchStopped" -> PositionWatchStopped(json.long("watch") ?: return null)
                 "searchSuggestions" -> SearchSuggestions(json.long("request") ?: return null, json.text("body"))
                 "snapshotTaken" -> SnapshotTaken(viewId, json.text("path"))
+                "pageEdgesChanged" -> PageEdgesChanged(viewId, PageEdges(json.int("top") ?: 0, json.int("bottom") ?: 0))
+                "autofillFieldEntered" ->
+                    AutofillFieldEntered(viewId, json.text("origin").orEmpty(), json.text("field").orEmpty())
+                "autofillFieldsSubmitted" ->
+                    AutofillFieldsSubmitted(viewId, json.text("origin").orEmpty(), json.texts("fields").zip(json.texts("values")).toMap())
+                "manifestFound" -> ManifestFound(viewId, json.text("url"))
+                "passkeyPromptDismissed" -> PasskeyPromptDismissed(viewId)
                 "pictureInPictureOpened" ->
                     PictureInPictureOpened(viewId, json.long("owner") ?: return null, json.int("width") ?: 0, json.int("height") ?: 0)
                 "pictureInPictureVideoChanged" ->
@@ -629,6 +677,15 @@ private fun parseQuestion(json: JsonObject): Question? {
             origin,
             json.boolean("isDeniedBySystem"),
         )
+        "passkeyChoice" -> Question.PasskeyChoice(
+            id,
+            viewId,
+            Question.PasskeyChoice.Kind.entries.find { it.name.equals(json.text("kind"), ignoreCase = true) } ?: return null,
+            json.text("site").orEmpty(),
+            json.texts("options"),
+        )
+        "passkeySecret" ->
+            Question.PasskeySecret(id, viewId, json.text("site").orEmpty(), json.boolean("isNew"))
         "date" -> Question.PickDate(
             id,
             viewId,

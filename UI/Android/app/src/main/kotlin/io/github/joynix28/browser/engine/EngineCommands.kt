@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.concurrent.ConcurrentHashMap
 
 /** The size of the page area in pixels, and the number of those in a CSS pixel. */
 data class Viewport(val width: Int, val height: Int, val devicePixelRatio: Double, val framesPerSecond: Float) {
@@ -35,8 +36,14 @@ data class Position(
 /** In the order of `Web::MediaContextMenuAction`. */
 enum class MediaMenuAction { TogglePlay, ToggleMute, ToggleControls, ToggleLoop, ToggleStatistics, TogglePictureInPicture, ToggleFullscreen }
 
+/** The number of the window of the browser. Each web application that is open has a window with a number of its own. */
+const val BROWSER_WINDOW = 0
+
 /** What the application asks of the engine. `Engine.cpp` carries these out. */
 class EngineCommands(private val send: (String) -> Unit) {
+    /** The window that each view was last shown in. */
+    internal val windowsOfViews = ConcurrentHashMap<Long, Int>()
+
     private fun command(name: String, build: JsonObjectBuilder.() -> Unit = {}) {
         send(
             buildJsonObject {
@@ -75,6 +82,7 @@ class EngineCommands(private val send: (String) -> Unit) {
         url: String? = null,
         navigation: String? = null,
         isNewAddress: Boolean = false,
+        window: Int = BROWSER_WINDOW,
     ) = command("openTab") {
         put("request", request)
         put(viewport)
@@ -83,12 +91,29 @@ class EngineCommands(private val send: (String) -> Unit) {
         url?.let { put("url", it) }
         navigation?.let { put("navigation", it) }
         put("isNewAddress", isNewAddress)
+        put("window", window)
     }
 
-    fun closeTab(viewId: Long) = command("closeTab", viewId)
+    fun closeTab(viewId: Long) {
+        windowsOfViews.remove(viewId)
+        command("closeTab", viewId)
+    }
 
     /** Closes the page of a tab, whose history the engine keeps until [openTab] asks for the same tab again. */
     fun putTabToSleep(viewId: Long, tabId: Long) = command("putTabToSleep", viewId) { put("tab", tabId) }
+
+    /**
+     * Fills in the fields around the one that the user last went into, each with the value for its autofill field name, as
+     * long as the page still is of the origin.
+     */
+    fun fillInFields(viewId: Long, origin: String, fields: Map<String, String>) = command("fillInFields", viewId) {
+        put("origin", origin)
+        put("fields", jsonArrayOf(fields.keys.toList()))
+        put("values", jsonArrayOf(fields.values.toList()))
+    }
+
+    /** The engine answers with [EngineEvent.ManifestFound]. */
+    fun findManifest(viewId: Long) = command("findManifest", viewId)
 
     /** The user closed a tab that had no page at the time. */
     fun forgetTab(tabId: Long) = command("forgetTab") { put("tab", tabId) }
@@ -103,7 +128,11 @@ class EngineCommands(private val send: (String) -> Unit) {
     /** Starts the processes of the engine again once they are gone. */
     fun restart() = command("restart")
 
-    fun showTab(viewId: Long) = command("showTab", viewId)
+    /** Shows a page in the window that it was opened for. */
+    fun showTab(viewId: Long, window: Int = BROWSER_WINDOW) {
+        windowsOfViews[viewId] = window
+        command("showTab", viewId) { put("window", window) }
+    }
 
     fun hideTab(viewId: Long) = command("hideTab", viewId)
 
@@ -291,6 +320,10 @@ class EngineCommands(private val send: (String) -> Unit) {
 
     fun answer(question: Question.PickDate, value: String?) = answer(question) { value?.let { put("value", it) } }
 
+    fun answer(question: Question.PasskeyChoice, index: Int?) = answer(question) { index?.let { put("index", it) } }
+
+    fun answer(question: Question.PasskeySecret, secret: String?) = answer(question) { secret?.let { put("secret", it) } }
+
     fun answer(question: Question.Select, item: Long?) = answer(question) { item?.let { put("item", it) } }
 
     fun answer(question: Question.PickFiles, files: List<PickedFile>) = answer(question) {
@@ -410,10 +443,11 @@ class EngineCommands(private val send: (String) -> Unit) {
     fun setBlocksPopUps(blocks: Boolean) = command("setBlocksPopUps") { put("blocks", blocks) }
 
     /** Removes what sites left, and the files that the engine keeps to show pages faster. */
-    fun clearBrowsingData(cachedFiles: Boolean, siteData: Boolean) = command("clearBrowsingData") {
+    /** @param since in milliseconds since 1970. */
+    fun clearBrowsingData(cachedFiles: Boolean, siteData: Boolean, since: Long = 0) = command("clearBrowsingData") {
         put("cachedFiles", cachedFiles)
         put("siteData", siteData)
-        put("since", 0)
+        put("since", since)
     }
 
     /** Removes what the sites with these hosts left. */

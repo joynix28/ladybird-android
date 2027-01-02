@@ -531,7 +531,7 @@ private fun rememberSnapshot(file: File?, time: Long): ImageBitmap? {
     val image by produceState<ImageBitmap?>(null, file, time) {
         value = withContext(Dispatchers.IO) {
             file?.takeIf(File::isFile)?.let { picture ->
-                BitmapFactory.decodeFile(picture.path, BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap()
+                BitmapFactory.decodeFile(picture.path)?.asImageBitmap()
             }
         }
     }

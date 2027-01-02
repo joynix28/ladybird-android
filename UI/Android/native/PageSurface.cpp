@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/HashMap.h>
 #include <UI/Android/native/PageSurface.h>
 
 #include <android/native_window.h>
@@ -11,10 +12,13 @@
 
 namespace AndroidUI {
 
-PageSurface& PageSurface::the()
+PageSurface& PageSurface::of_window(u32 window)
 {
-    static NeverDestroyed<PageSurface> surface;
-    return *surface;
+    // NB: Tabs hold on to the surface of their window, so none ever goes away. There are as few as there are windows.
+    static NeverDestroyed<Mutex> mutex;
+    static NeverDestroyed<HashMap<u32, PageSurface*>> surfaces;
+    MutexLocker locker(*mutex);
+    return *surfaces->ensure(window, [] { return new PageSurface; });
 }
 
 PageSurface& PageSurface::of_picture_in_picture()

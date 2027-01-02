@@ -1,6 +1,7 @@
 package io.github.joynix28.browser.data
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -13,6 +14,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 /** A page that was visited, with how often. */
@@ -31,6 +34,19 @@ data class Bookmark(
     val title: String,
     val createdAt: Long,
     val position: Long = createdAt,
+    /** The folder that it is in, or null outside of all of them. */
+    val folder: Long? = null,
+    /** Whether a new tab shows it. */
+    @ColumnInfo(defaultValue = "0") val isPinned: Boolean = false,
+)
+
+/** Keeps bookmarks that belong together, and other folders. */
+@Entity(tableName = "folders")
+data class BookmarkFolder(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val parent: Long? = null,
+    val createdAt: Long,
 )
 
 /** The icon of a site, as a PNG. */
@@ -87,6 +103,15 @@ interface HistoryDao {
 
     @Query("DELETE FROM history WHERE lastVisit >= :time")
     suspend fun removeSince(time: Long)
+
+    @Query("DELETE FROM history WHERE url LIKE '%://' || :host || '/%' ESCAPE '\\'")
+    suspend fun removeSite(host: String)
+
+    @Query(
+        "SELECT * FROM history WHERE url LIKE '%' || :text || '%' ESCAPE '\\' OR title LIKE '%' || :text || '%' ESCAPE '\\' " +
+            "ORDER BY lastVisit DESC LIMIT :limit",
+    )
+    fun find(text: String, limit: Int): Flow<List<HistoryEntry>>
 }
 
 @Dao
@@ -111,6 +136,54 @@ interface BookmarkDao {
 
     @Query("DELETE FROM bookmarks WHERE url = :url")
     suspend fun remove(url: String)
+
+    @Query("SELECT url FROM bookmarks")
+    suspend fun urls(): List<String>
+
+    @Query("UPDATE bookmarks SET folder = :to WHERE folder = :from")
+    suspend fun moveAll(from: Long, to: Long?)
+
+    @Query("SELECT * FROM folders ORDER BY name COLLATE NOCASE")
+    fun folders(): Flow<List<BookmarkFolder>>
+
+    @Insert
+    suspend fun addFolder(folder: BookmarkFolder): Long
+
+    @Update
+    suspend fun updateFolder(folder: BookmarkFolder)
+
+    @Query("DELETE FROM folders WHERE id = :id")
+    suspend fun deleteFolder(id: Long)
+
+    @Query("UPDATE folders SET parent = :to WHERE parent = :from")
+    suspend fun moveFolders(from: Long, to: Long?)
+
+    /** Takes a folder apart. What was in it goes to where the folder was. */
+    @Transaction
+    suspend fun removeFolder(folder: BookmarkFolder) {
+        moveAll(folder.id, folder.parent)
+        moveFolders(folder.id, folder.parent)
+        deleteFolder(folder.id)
+    }
+
+    /** Adds what another browser kept, apart from the pages that are here already. Returns how many there were. */
+    @Transaction
+    suspend fun addAll(entries: List<BookmarkFile.Entry>, now: Long, parent: Long? = null): Int {
+        val known = urls().toMutableSet()
+        var position = now
+        suspend fun add(entries: List<BookmarkFile.Entry>, parent: Long?): Int = entries.sumOf { entry ->
+            when (entry) {
+                is BookmarkFile.Folder -> add(entry.entries, addFolder(BookmarkFolder(name = entry.name, parent = parent, createdAt = now)))
+                is BookmarkFile.Page -> if (known.add(entry.url)) {
+                    add(Bookmark(url = entry.url, title = entry.title, createdAt = entry.addedAt ?: now, position = position++, folder = parent))
+                    1
+                } else {
+                    0
+                }
+            }
+        }
+        return add(entries, parent)
+    }
 }
 
 @Dao
@@ -141,11 +214,14 @@ interface DownloadDao {
 
     @Query("DELETE FROM downloads")
     suspend fun removeAll()
+
+    @Query("DELETE FROM downloads WHERE finishedAt >= :time")
+    suspend fun removeSince(time: Long)
 }
 
 @Database(
-    entities = [HistoryEntry::class, Bookmark::class, SiteIcon::class, FinishedDownload::class],
-    version = 1,
+    entities = [HistoryEntry::class, Bookmark::class, BookmarkFolder::class, SiteIcon::class, FinishedDownload::class],
+    version = 2,
     exportSchema = false,
 )
 abstract class BrowserDatabase : RoomDatabase() {
@@ -159,7 +235,19 @@ abstract class BrowserDatabase : RoomDatabase() {
 
     companion object {
         fun open(context: Context): BrowserDatabase =
-            Room.databaseBuilder(context, BrowserDatabase::class.java, "browser.db").build()
+            Room.databaseBuilder(context, BrowserDatabase::class.java, "browser.db").addMigrations(FoldersForBookmarks).build()
+    }
+
+    /** From the first betas, in which all bookmarks were in one list. */
+    internal object FoldersForBookmarks : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `bookmarks` ADD COLUMN `folder` INTEGER")
+            db.execSQL("ALTER TABLE `bookmarks` ADD COLUMN `isPinned` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `folders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                    "`parent` INTEGER, `createdAt` INTEGER NOT NULL)",
+            )
+        }
     }
 }
 

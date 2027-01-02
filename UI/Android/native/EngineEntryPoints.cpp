@@ -40,13 +40,13 @@ ENTRY_POINT(send)(JNIEnv* environment, jclass, jstring command)
 }
 
 // NB: The system destroys a surface once this returns for it, so this does not leave it to the thread of the engine.
-ENTRY_POINT(setSurface)(JNIEnv* environment, jclass, jobject surface)
+ENTRY_POINT(setSurface)(JNIEnv* environment, jclass, jint window, jobject surface)
 {
-    PageSurface::the().set_window(surface ? ANativeWindow_fromSurface(environment, surface) : nullptr);
+    PageSurface::of_window(static_cast<u32>(window)).set_window(surface ? ANativeWindow_fromSurface(environment, surface) : nullptr);
     if (!surface)
         return;
-    Engine::the().post([] {
-        if (auto* tab = Engine::the().shown_tab())
+    Engine::the().post([window = static_cast<u32>(window)] {
+        if (auto* tab = Engine::the().tab_shown_in(window))
             tab->show_current_frame();
     });
 }

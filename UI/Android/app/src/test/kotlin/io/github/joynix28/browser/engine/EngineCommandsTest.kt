@@ -47,14 +47,20 @@ class EngineCommandsTest(
         fun cases(): List<Array<Any>> = listOf(
             case(
                 """{"command":"openTab","request":1,"width":1080,"height":2000,"devicePixelRatio":3.0,"framesPerSecond":120.0,
-                    "isPrivate":true,"prefersDark":false,"url":"https://example.com/"}""",
+                    "isPrivate":true,"prefersDark":false,"url":"https://example.com/","isNewAddress":false,"window":0}""",
             ) { it.openTab(1, viewport, isPrivate = true, prefersDark = false, url = "https://example.com/") },
             case(
                 """{"command":"openTab","request":1,"width":1080,"height":2000,"devicePixelRatio":3.0,"framesPerSecond":120.0,
-                    "isPrivate":false,"prefersDark":true,"navigation":"id"}""",
+                    "isPrivate":false,"prefersDark":true,"navigation":"id","isNewAddress":false,"window":0}""",
             ) { it.openTab(1, viewport, isPrivate = false, prefersDark = true, navigation = "id") },
             ofView("closeTab", EngineCommands::closeTab),
-            ofView("showTab", EngineCommands::showTab),
+            case("""{"command":"showTab","view":7,"window":0}""") { it.showTab(7) },
+            case("""{"command":"showTab","view":7,"window":3}""") { it.showTab(7, window = 3) },
+            ofView("findManifest", EngineCommands::findManifest),
+            case(
+                """{"command":"fillInFields","view":7,"origin":"https://example.com","fields":["username","current-password"],
+                    "values":["ada","secret"]}""",
+            ) { it.fillInFields(7, "https://example.com", mapOf("username" to "ada", "current-password" to "secret")) },
             ofView("hideTab", EngineCommands::hideTab),
             ofView("goBack", EngineCommands::goBack),
             ofView("goForward", EngineCommands::goForward),
@@ -186,6 +192,21 @@ class EngineCommandsTest(
                 it.fetchSearchSuggestions(1, "Qwant", "a", isPrivate = false)
             },
             case("""{"command":"endPrivateSession"}""") { it.endPrivateSession() },
+            case("""{"command":"clearBrowsingData","cachedFiles":true,"siteData":false,"since":5}""") {
+                it.clearBrowsingData(cachedFiles = true, siteData = false, since = 5)
+            },
+            case("""{"command":"restart"}""") { it.restart() },
+            // Tabs without a page
+            case("""{"command":"putTabToSleep","view":7,"tab":3}""") { it.putTabToSleep(7, tabId = 3) },
+            case("""{"command":"forgetTab","tab":3}""") { it.forgetTab(3) },
+            // The small window of a video
+            case(
+                """{"command":"pictureInPictureResized","view":7,"width":1080,"height":2000,"devicePixelRatio":3.0,
+                    "framesPerSecond":120.0}""",
+            ) { it.resizePictureInPicture(7, viewport) },
+            case("""{"command":"pictureInPictureClosed","view":7,"keepsPlaying":true}""") {
+                it.closePictureInPicture(7, keepsPlaying = true)
+            },
             case("""{"command":"timeZoneChanged"}""") { it.timeZoneChanged() },
         )
     }

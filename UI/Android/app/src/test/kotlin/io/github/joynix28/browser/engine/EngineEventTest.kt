@@ -63,7 +63,13 @@ internal val sampleEvents = mapOf(
     "positionWatchStarted" to """{"watch":1}""",
     "positionWatchStopped" to """{"watch":1}""",
     "searchSuggestions" to """{"request":8,"body":"[]"}""",
-    "snapshotTaken" to """{"view":7,"path":"/data/cache/7.png"}""",
+    "snapshotTaken" to """{"view":7,"path":"/data/cache/7.jpg"}""",
+    "pageEdgesChanged" to """{"view":7,"top":-1,"bottom":-16777216}""",
+    "autofillFieldEntered" to """{"view":7,"origin":"https://example.com","field":"username"}""",
+    "autofillFieldsSubmitted" to """{"view":7,"origin":"https://example.com","fields":["username","current-password"],
+        "values":["ada","secret"]}""",
+    "manifestFound" to """{"view":7,"url":"https://example.com/app.webmanifest"}""",
+    "passkeyPromptDismissed" to """{"view":7}""",
     "error" to """{"message":"Something went wrong"}""",
 )
 

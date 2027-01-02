@@ -41,7 +41,7 @@ public:
     void execute(StringView command_json);
     Tab* find_tab(u64 view_id);
     Tab* picture_in_picture() { return m_hub ? m_hub->picture_in_picture() : nullptr; }
-    Tab* shown_tab() { return m_shown_view_id.has_value() ? find_tab(*m_shown_view_id) : nullptr; }
+    Tab* tab_shown_in(u32 window);
 
 private:
     friend class AK::NeverDestroyed<Engine>;
@@ -58,6 +58,7 @@ private:
     bool execute_for_download(StringView name, JsonObject const& command);
     void open_tab(JsonObject const& command);
     void update_ui_info(JsonObject const& configuration);
+    void forget_shown_view(u64 view_id);
     void fetch_search_suggestions(JsonObject const& command);
 
     RefPtr<Core::WeakEventLoopReference> m_event_loop;
@@ -70,7 +71,8 @@ private:
     Hub::UIInfo m_ui_info;
     Core::AnonymousBuffer m_light_theme;
     Core::AnonymousBuffer m_dark_theme;
-    Optional<u64> m_shown_view_id;
+    // The view that each window shows, by the number of the window.
+    HashMap<u32, u64> m_shown_view_ids;
     u64 m_last_settings_change_id { 0 };
 };
 

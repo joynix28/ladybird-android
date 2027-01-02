@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joynix28.browser.Browser
+import io.github.joynix28.browser.engine.BROWSER_WINDOW
 import io.github.joynix28.browser.engine.EngineEvent
 import io.github.joynix28.browser.engine.PageInput
 import io.github.joynix28.browser.tabs.Tab
@@ -26,15 +27,15 @@ fun Page(
     tab: Tab?,
     isOnTop: Boolean,
     onPull: (Float) -> Unit,
-    onEdgesRead: (PageEdges) -> Unit,
     modifier: Modifier = Modifier,
+    window: Int = BROWSER_WINDOW,
 ) {
     val currentTab by rememberUpdatedState(tab)
     val pullDistance = with(LocalDensity.current) { PULL_DISTANCE.toPx() }
     var view by remember { mutableStateOf<PageView?>(null) }
 
     AndroidView(
-        factory = { context -> PageView(context, browser.engine, browser.tabs::setViewport).also { view = it } },
+        factory = { context -> PageView(context, browser.engine, window) { browser.tabs.setViewport(it, window) }.also { view = it } },
         modifier = modifier,
         update = { pageView ->
             val isShown = tab != null && !tab.isNewTab
@@ -67,8 +68,6 @@ fun Page(
                 onPull(distance)
             }
 
-            override fun onEdgesRead(edges: PageEdges) = onEdgesRead(edges)
-
             override fun onPullEnd(isCanceled: Boolean) {
                 if (!isCanceled && pulledDistance >= pullDistance) {
                     currentTab?.viewId?.let { browser.engine.commands.reload(it) }
@@ -81,8 +80,6 @@ fun Page(
     }
 
     LaunchedEffect(view, isOnTop) { if (!isOnTop) view?.putKeyboardAway() }
-    val shownFrameOf by browser.engine.shownFrameOf.collectAsStateWithLifecycle()
-    LaunchedEffect(view, shownFrameOf, tab?.url) { view?.onPageChanged() }
     LaunchedEffect(view) {
         val pageView = view ?: return@LaunchedEffect
         browser.engine.events.collect { event ->
@@ -91,10 +88,8 @@ fun Page(
                 is EngineEvent.InputMethodChanged -> if (event.viewId == viewId) pageView.onInputMethodChanged(event.state)
                 is EngineEvent.AccessibilityTree -> if (event.viewId == viewId) pageView.onAccessibilityTree(event.nodes)
                 is EngineEvent.AccessibilityTreeChanged -> if (event.viewId == viewId) pageView.onAccessibilityTreeChanged()
-                is EngineEvent.LoadFinished -> if (event.viewId == viewId) {
-                    pageView.onPageChanged()
-                    if (pageView.isAccessibilityNeeded) pageView.onAccessibilityTreeChanged()
-                }
+                is EngineEvent.LoadFinished ->
+                    if (event.viewId == viewId && pageView.isAccessibilityNeeded) pageView.onAccessibilityTreeChanged()
                 else -> {}
             }
         }

@@ -29,9 +29,9 @@ internal object NativeEngine {
     @JvmStatic
     external fun send(command: String)
 
-    /** Returns once the engine no longer uses the surface that it had before. */
+    /** Returns once the engine no longer uses the surface that the window had before. */
     @JvmStatic
-    external fun setSurface(surface: Surface?)
+    external fun setSurface(window: Int, surface: Surface?)
 
     /** The same for the surface of the small window in which a video goes on. */
     @JvmStatic

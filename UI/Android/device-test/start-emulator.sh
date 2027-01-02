@@ -38,4 +38,7 @@ done
 "${adb}" shell settings put global window_animation_scale 0
 "${adb}" shell settings put global transition_animation_scale 0
 "${adb}" shell settings put secure long_press_timeout 800
+# The phone is slow, and a dialog about another application that does not respond would cover the browser.
+"${adb}" shell settings put global hide_error_dialogs 1
+"${adb}" shell am force-stop com.google.android.apps.nexuslauncher
 echo "The phone runs Android $("${adb}" shell getprop ro.build.version.release)"

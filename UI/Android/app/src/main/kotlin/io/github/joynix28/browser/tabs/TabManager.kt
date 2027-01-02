@@ -1,5 +1,6 @@
 package io.github.joynix28.browser.tabs
 
+import io.github.joynix28.browser.engine.BROWSER_WINDOW
 import io.github.joynix28.browser.engine.EngineCommands
 import io.github.joynix28.browser.engine.EngineEvent
 import io.github.joynix28.browser.engine.PageState
@@ -37,7 +38,10 @@ class TabManager(
     /** The regular tabs that were closed since the browser started, the last one first. */
     val closed: StateFlow<List<Tab>> = _closed.asStateFlow()
 
-    private var viewport: Viewport? = null
+    private val viewports = mutableMapOf<Int, Viewport>()
+
+    /** The windows of web applications that are on the screen. */
+    private val shownWindows = mutableSetOf<Int>()
 
     /** What the engine says to sites that it is, as long as the tab does not ask for the pages for computers. */
     private var userAgent: String? = null
@@ -72,7 +76,7 @@ class TabManager(
             val tab = file.nameWithoutExtension.toLongOrNull()?.let { _state.value.find(it) }
             if (tab == null) file.delete() else update(tab.id) { it.copy(snapshot = file) }
         }
-        if (_state.value.tabs.isEmpty()) open(url = null) else openPageOfSelectedTab()
+        if (_state.value.tabs.none { it.window == BROWSER_WINDOW }) open(url = null) else openPageOfSelectedTab()
         keepSessionSaved(restoresTabs)
     }
 
@@ -109,7 +113,8 @@ class TabManager(
                 val source = _state.value.findByView(event.sourceViewId)
                 open(event.url, event.isPrivate, event.activate, source?.id, event.navigation)
             }
-            is EngineEvent.TabActivated -> _state.value.findByView(event.viewId)?.let { select(it.id) }
+            is EngineEvent.TabActivated ->
+                _state.value.findByView(event.viewId)?.let { if (it.window == BROWSER_WINDOW) select(it.id) }
             is EngineEvent.TabClosed -> _state.value.findByView(event.viewId)?.let { close(it.id) }
             is EngineEvent.TabChanged -> updateView(event.viewId) { tab ->
                 // The engine still tells of the page before, until the server of the next one answers.
@@ -120,6 +125,7 @@ class TabManager(
                 updateView(event.viewId) { it.copy(isFullscreen = event.isFullscreen) }
                 commands.setFullscreen(event.viewId, event.isFullscreen)
             }
+            is EngineEvent.PageEdgesChanged -> updateView(event.viewId) { it.copy(edges = event.edges) }
             is EngineEvent.SnapshotTaken -> event.path?.let { path ->
                 updateView(event.viewId) { it.copy(snapshot = File(path), snapshotTime = now()) }
             }
@@ -143,6 +149,7 @@ class TabManager(
         // The user asked for another page before the view was there to load it.
         if (request != null && tab.url != request.url) commands.load(event.viewId, tab.url)
         if (_state.value.selectedId == tab.id) show(event.viewId)
+        if (tab.window in shownWindows) commands.showTab(event.viewId, tab.window)
         putTabsToSleep()
     }
 
@@ -154,7 +161,9 @@ class TabManager(
      *     the whole engine down. Each site that a page shows something of has two, as it is in a sandbox.
      */
     private fun putTabsToSleep() {
-        val awake = _state.value.tabs.filter { it.viewId != null && it.id != _state.value.selectedId && !it.isBusy }
+        val awake = _state.value.tabs.filter {
+            it.viewId != null && it.id != _state.value.selectedId && !it.isBusy && it.window == BROWSER_WINDOW
+        }
         for (tab in awake.sortedByDescending(Tab::lastUsed).drop(MAXIMUM_PAGES_IN_BACKGROUND)) {
             update(tab.id) { it.copy(viewId = null, page = it.page.copy(isLoading = false), isFullscreen = false) }
             tab.viewId?.let { commands.putTabToSleep(it, tab.id) }
@@ -198,6 +207,7 @@ class TabManager(
             url = tab.url,
             navigation = navigation,
             isNewAddress = tab.pendingUrl != null,
+            window = tab.window,
         )
     }
 
@@ -251,7 +261,7 @@ class TabManager(
         if (tab.isPrivate) {
             tab.snapshot?.delete()
             if (_state.value.private.isEmpty()) commands.endPrivateSession()
-        } else if (!tab.isNewTab) {
+        } else if (!tab.isNewTab && tab.window == BROWSER_WINDOW) {
             val closedTab = tab.copy(viewId = null, page = tab.page.copy(isLoading = false), isFullscreen = false)
             _closed.update { (listOf(closedTab) + it).take(MAXIMUM_CLOSED_TABS) }
         }
@@ -259,7 +269,11 @@ class TabManager(
     }
 
     fun closeAll(isPrivate: Boolean) {
-        _state.value.tabs.filter { it.isPrivate == isPrivate }.forEach { close(it.id) }
+        _state.value.run { if (isPrivate) private else regular }.forEach { close(it.id) }
+    }
+
+    fun forgetClosedTabs() {
+        _closed.value = emptyList()
     }
 
     fun reopenClosedTab(id: Long? = _closed.value.firstOrNull()?.id) {
@@ -284,7 +298,7 @@ class TabManager(
     // --- Pages for computers
 
     /** The area that the page of a tab gets, once there is a window. */
-    fun viewportOf(tab: Tab): Viewport? = if (tab.isDesktop) viewport?.forDesktopSite() else viewport
+    fun viewportOf(tab: Tab): Viewport? = viewports[tab.window]?.let { if (tab.isDesktop) it.forDesktopSite() else it }
 
     fun setDesktop(id: Long, isDesktop: Boolean) {
         val tab = _state.value.find(id) ?: return
@@ -313,16 +327,46 @@ class TabManager(
 
     // --- The window
 
-    fun setViewport(viewport: Viewport) {
-        if (this.viewport == viewport) return
-        val hadViewport = this.viewport != null
-        this.viewport = viewport
+    fun setViewport(viewport: Viewport, window: Int = BROWSER_WINDOW) {
+        val previous = viewports.put(window, viewport)
+        if (previous == viewport) return
         // NB: The views of the tabs in the background get the size too, so that they need no other layout once shown.
-        _state.value.tabs.forEach { tab ->
+        _state.value.tabs.filter { it.window == window }.forEach { tab ->
             val area = viewportOf(tab)
             if (tab.viewId != null && area != null) commands.setViewport(tab.viewId, area)
         }
-        if (!hadViewport) openPageOfSelectedTab()
+        if (previous != null) return
+        if (window == BROWSER_WINDOW) openPageOfSelectedTab() else _state.value.inWindow(window)?.let(::openPage)
+    }
+
+    // --- Web applications, which have a window and a tab of their own
+
+    /** Opens an address in the window of a web application, unless it is open already. */
+    fun openInWindow(window: Int, url: String) {
+        if (_state.value.inWindow(window) != null) return
+        val tab = Tab(
+            id = nextId++,
+            isPrivate = false,
+            page = PageState(url = url, displayedUrl = url),
+            lastUsed = now(),
+            pendingUrl = url,
+            window = window,
+        )
+        _state.update { it.copy(tabs = it.tabs + tab) }
+        openPage(tab)
+    }
+
+    /** The window of a web application came to the screen, or went away. */
+    fun setWindowShown(window: Int, isShown: Boolean) {
+        if (isShown) shownWindows += window else shownWindows -= window
+        val viewId = _state.value.inWindow(window)?.viewId ?: return
+        if (isShown) commands.showTab(viewId, window) else commands.hideTab(viewId)
+    }
+
+    fun closeWindow(window: Int) {
+        shownWindows -= window
+        viewports -= window
+        _state.value.inWindow(window)?.let { close(it.id) }
     }
 
     fun setPrefersDark(prefersDark: Boolean) {

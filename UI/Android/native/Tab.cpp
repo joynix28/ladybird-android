@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Array.h>
 #include <AK/JsonArray.h>
+#include <LibCore/File.h>
+#include <LibGfx/ImageFormats/JPEGWriter.h>
 #include <UI/Android/native/HubConnection.h>
 #include <UI/Android/native/JavaApplication.h>
 #include <UI/Android/native/PageSurface.h>
@@ -145,18 +148,110 @@ void Tab::set_shown(bool shown)
         show_current_frame();
 }
 
+RefPtr<Gfx::Bitmap const> Tab::displayed_bitmap() const
+{
+    auto frame = m_backing_stores.displayed_frame();
+    if (!frame.has_value() || !frame->shared_image_buffer)
+        return {};
+    return frame->shared_image_buffer->bitmap_if_present();
+}
+
+// NB: A frame is in the top left of a bitmap that can be larger.
+Gfx::IntSize Tab::size_of_displayed_frame(Gfx::Bitmap const& bitmap) const
+{
+    auto size = m_backing_stores.displayed_frame()->size;
+    return { min(size.width(), bitmap.width()), min(size.height(), bitmap.height()) };
+}
+
 void Tab::show_current_frame()
 {
     if (!m_is_shown)
         return;
-    auto frame = m_backing_stores.displayed_frame();
-    if (!frame.has_value() || !frame->shared_image_buffer)
+    auto bitmap = displayed_bitmap();
+    if (!bitmap || !m_surface.show(*bitmap, m_backing_stores.displayed_frame()->size))
         return;
-    auto bitmap = frame->shared_image_buffer->bitmap_if_present();
+    JavaApplication::did_show_frame(m_view_id);
+    // NB: The edges of a page that moves have other colors in every frame, and the eye needs no more than this.
+    static constexpr auto interval = AK::Duration::from_milliseconds(80);
+    if (!m_edge_colors_timer)
+        m_edge_colors_timer = Core::Timer::create_single_shot(interval, [this] { report_edge_colors(); });
+    if (!m_edge_colors_timer->is_active())
+        m_edge_colors_timer->start();
+}
+
+// The color that most of a row has. Colors that only differ in the lower bits look the same.
+static Gfx::Color color_of_row(Gfx::Bitmap const& bitmap, int width, int y)
+{
+    static constexpr size_t sample_count = 24;
+    Array<u32, sample_count> samples;
+    for (size_t i = 0; i < sample_count; ++i)
+        samples[i] = bitmap.get_pixel(static_cast<int>((2 * i + 1) * width / (2 * sample_count)), y).value();
+    size_t best_count = 0;
+    u32 best = 0;
+    for (auto candidate : samples) {
+        size_t count = 0;
+        for (auto sample : samples)
+            count += (sample & 0xf0f0f0) == (candidate & 0xf0f0f0);
+        if (count > best_count) {
+            best_count = count;
+            best = candidate;
+        }
+    }
+    return Gfx::Color::from_bgrx(best);
+}
+
+Optional<Tab::EdgeColors> Tab::edge_colors() const
+{
+    auto bitmap = displayed_bitmap();
     if (!bitmap)
+        return {};
+    auto size = size_of_displayed_frame(*bitmap);
+    if (size.is_empty())
+        return {};
+    return EdgeColors { color_of_row(*bitmap, size.width(), 0), color_of_row(*bitmap, size.width(), size.height() - 1) };
+}
+
+void Tab::report_edge_colors()
+{
+    auto colors = edge_colors();
+    if (!m_is_shown || !colors.has_value() || colors == m_reported_edge_colors)
         return;
-    if (m_surface.show(*bitmap, frame->size))
-        JavaApplication::did_show_frame(m_view_id);
+    m_reported_edge_colors = colors;
+    JsonObject event;
+    event.set("event"sv, "pageEdgesChanged"sv);
+    event.set("view"sv, m_view_id);
+    event.set("top"sv, static_cast<i64>(static_cast<i32>(colors->top.value())));
+    event.set("bottom"sv, static_cast<i64>(static_cast<i32>(colors->bottom.value())));
+    JavaApplication::send(event);
+}
+
+static ErrorOr<NonnullRefPtr<Gfx::Bitmap>> at_half_size(Gfx::Bitmap const& bitmap, Gfx::IntSize size)
+{
+    auto result = TRY(Gfx::Bitmap::create(bitmap.format(), bitmap.alpha_type(), { size.width() / 2, size.height() / 2 }));
+    for (int y = 0; y < result->height(); ++y) {
+        auto const* above = reinterpret_cast<u8 const*>(bitmap.scanline(2 * y));
+        auto const* below = reinterpret_cast<u8 const*>(bitmap.scanline(2 * y + 1));
+        auto* target = reinterpret_cast<u8*>(result->scanline(y));
+        for (size_t x = 0; x < static_cast<size_t>(result->width()); ++x) {
+            for (size_t channel = 0; channel < 4; ++channel) {
+                auto source = 8 * x + channel;
+                target[4 * x + channel] = static_cast<u8>((above[source] + above[source + 4] + below[source] + below[source + 4] + 2) / 4);
+            }
+        }
+    }
+    return result;
+}
+
+ErrorOr<void> Tab::write_snapshot(ByteString const& path) const
+{
+    auto bitmap = displayed_bitmap();
+    if (!bitmap)
+        return Error::from_string_literal("The tab has not shown anything yet");
+    auto size = size_of_displayed_frame(*bitmap);
+    auto picture = TRY(at_half_size(*bitmap, size));
+    auto file = TRY(Core::OutputBufferedFile::create(TRY(Core::File::open(path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate))));
+    TRY(Gfx::JPEGWriter::encode(*file, picture, { .icc_data = {}, .quality = 88 }));
+    return file->flush_buffer();
 }
 
 void Tab::did_install_backing_stores(u64 page_id, Vector<i32> bitmap_ids, Vector<Gfx::SharedImage> backing_stores)

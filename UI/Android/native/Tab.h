@@ -11,6 +11,9 @@
 #include <AK/NonnullOwnPtr.h>
 #include <Hub/HubClientEndpoint.h>
 #include <Hub/HubServerEndpoint.h>
+#include <LibCore/Timer.h>
+#include <LibGfx/Bitmap.h>
+#include <LibGfx/Color.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebView/PageBackingStores.h>
 
@@ -44,6 +47,9 @@ public:
     void set_shown(bool);
     void show_current_frame();
 
+    // Writes the frame that the tab shows, or last showed, to a file, at half its size.
+    ErrorOr<void> write_snapshot(ByteString const& path) const;
+
     void did_install_backing_stores(u64 page_id, Vector<i32> bitmap_ids, Vector<Gfx::SharedImage>);
     void did_add_backing_stores(Vector<i32> bitmap_ids, Vector<Gfx::SharedImage>);
     void did_present_backing_store(u64 page_id, i32 bitmap_id, Gfx::IntSize, double device_pixel_ratio);
@@ -69,12 +75,26 @@ public:
 private:
     void enqueue(Web::MouseEvent);
 
+    // The colors along the top and the bottom of the page, which the application goes on with up to the edges of the
+    // screen.
+    struct EdgeColors {
+        Gfx::Color top;
+        Gfx::Color bottom;
+        bool operator==(EdgeColors const&) const = default;
+    };
+    RefPtr<Gfx::Bitmap const> displayed_bitmap() const;
+    Gfx::IntSize size_of_displayed_frame(Gfx::Bitmap const&) const;
+    Optional<EdgeColors> edge_colors() const;
+    void report_edge_colors();
+
     HubConnection& m_hub;
     PageSurface& m_surface;
     u64 m_view_id { 0 };
     Hub::ViewState m_state;
     WebView::PageBackingStores m_backing_stores;
     bool m_is_shown { false };
+    Optional<EdgeColors> m_reported_edge_colors;
+    RefPtr<Core::Timer> m_edge_colors_timer;
     u64 m_next_input_id { 1 };
 };
 

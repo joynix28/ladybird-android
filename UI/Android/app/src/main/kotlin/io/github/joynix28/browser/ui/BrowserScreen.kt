@@ -51,6 +51,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.R
+import io.github.joynix28.browser.engine.BROWSER_WINDOW
 import io.github.joynix28.browser.engine.Engine
 import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.settings.BrowserSettings
@@ -60,7 +61,6 @@ import io.github.joynix28.browser.settings.ToolbarPosition
 import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.tabs.TabsState
 import io.github.joynix28.browser.ui.page.Page
-import io.github.joynix28.browser.ui.page.PageEdges
 import io.github.joynix28.browser.ui.theme.LocalLook
 import io.github.joynix28.browser.ui.theme.pill
 import kotlinx.coroutines.flow.flowOf
@@ -113,11 +113,10 @@ fun BrowserScreen(
             }
         }
     }
-    var edges by remember(tab?.id, tab?.viewId) { mutableStateOf<PageEdges?>(null) }
     val surface = MaterialTheme.colorScheme.surface
     val hasPage = tab != null && !tab.isNewTab && !tab.page.hasCrashed
-    val top by animateColorAsState(edges?.takeIf { hasPage }?.let { Color(it.top) } ?: surface, label = "top")
-    val bottom by animateColorAsState(edges?.takeIf { hasPage }?.let { Color(it.bottom) } ?: surface, label = "bottom")
+    val top by animateColorAsState(tab?.edges?.takeIf { hasPage }?.let { Color(it.top) } ?: surface, label = "top")
+    val bottom by animateColorAsState(tab?.edges?.takeIf { hasPage }?.let { Color(it.bottom) } ?: surface, label = "bottom")
     SystemBarIcons(if (isOnTop) top else surface, if (isOnTop) bottom else surface)
     Column(
         modifier.fillMaxSize().drawBehind {
@@ -139,7 +138,7 @@ fun BrowserScreen(
                 },
             ),
         ) {
-            PageArea(browser, settings, tab, isOnTop, actions, onEdgesRead = { edges = it })
+            PageArea(browser, settings, tab, isOnTop, actions)
         }
         if (isAtTop) {
             Box(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom)))
@@ -223,10 +222,9 @@ private fun PageArea(
     tab: Tab?,
     isOnTop: Boolean,
     actions: BrowserActions,
-    onEdgesRead: (PageEdges) -> Unit,
 ) {
     val status by browser.engine.status.collectAsStateWithLifecycle()
-    val shownFrameOf by browser.engine.shownFrameOf.collectAsStateWithLifecycle()
+    val shownFramesOf by browser.engine.shownFramesOf.collectAsStateWithLifecycle()
     var pulledDistance by remember { mutableFloatStateOf(0f) }
 
     // NB: The surface stays where it is for as long as the browser is on the screen, as making one takes time. What the
@@ -236,7 +234,6 @@ private fun PageArea(
         tab = tab,
         isOnTop = isOnTop,
         onPull = { pulledDistance = it },
-        onEdgesRead = onEdgesRead,
         modifier = Modifier.fillMaxSize(),
     )
     val failure = status as? Engine.Status.Failed
@@ -253,7 +250,7 @@ private fun PageArea(
                 if (host != null) browser.changeProtection(tab) { it.copy(unencryptedSites = it.unencryptedSites + host) }
             },
         )
-        tab.viewId == null || shownFrameOf != tab.viewId -> PageCover(tab)
+        tab.viewId == null || shownFramesOf[BROWSER_WINDOW] != tab.viewId -> PageCover(tab)
     }
     PullToRefreshIndicator(pulledDistance)
 }

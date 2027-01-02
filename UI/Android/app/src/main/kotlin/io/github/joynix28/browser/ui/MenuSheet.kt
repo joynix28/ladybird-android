@@ -1,6 +1,5 @@
 package io.github.joynix28.browser.ui
 
-import androidx.compose.material3.FilledTonalIconToggleButton
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.DrawableRes
@@ -22,6 +21,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.engine.PageState
+import io.github.joynix28.browser.pages.HomeScreen
 import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.settings.MenuLayout
 import io.github.joynix28.browser.ui.theme.LocalLook
@@ -133,6 +134,11 @@ fun MenuSheet(
             )
             if (hasPage && viewId != null) {
                 RowGroup {
+                    if (HomeScreen.canPin(context)) {
+                        MenuRow(R.drawable.ic_add_to_home, R.string.add_to_home_screen, choose {
+                            HomeScreen.pin(context, tab.url, tab.title, icons[tab.address.host])
+                        })
+                    }
                     ZoomRow(
                         percent = (tab.page.zoomLevel * 100).toInt(),
                         onZoomOut = { commands.zoomOut(viewId) },

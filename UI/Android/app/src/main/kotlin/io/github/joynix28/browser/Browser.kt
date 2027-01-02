@@ -10,9 +10,11 @@ import android.os.LocaleList
 import android.provider.Settings
 import android.system.Os
 import android.util.Base64
+import android.util.Log
 import android.view.accessibility.AccessibilityManager
 import androidx.core.content.ContextCompat
 import io.github.joynix28.browser.data.Bookmark
+import io.github.joynix28.browser.data.BookmarkFile
 import io.github.joynix28.browser.data.BrowserDatabase
 import io.github.joynix28.browser.data.SiteIcon
 import io.github.joynix28.browser.downloads.DownloadManager
@@ -28,20 +30,22 @@ import io.github.joynix28.browser.media.MediaPlayback
 import io.github.joynix28.browser.media.PictureInPicture
 import io.github.joynix28.browser.notifications.Notifier
 import io.github.joynix28.browser.notifications.WebNotifications
-import io.github.joynix28.browser.pages.SearchEngineIcons
 import io.github.joynix28.browser.pages.BrowserClipboard
 import io.github.joynix28.browser.pages.ExternalApplications
 import io.github.joynix28.browser.pages.LocalFiles
 import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.pages.Questions
+import io.github.joynix28.browser.pages.SearchEngineIcons
 import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.settings.Protection
 import io.github.joynix28.browser.settings.SettingsRepository
 import io.github.joynix28.browser.settings.Theme
-import io.github.joynix28.browser.updates.Updater
 import io.github.joynix28.browser.tabs.SessionStore
 import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.tabs.TabManager
+import io.github.joynix28.browser.ui.ClearableData
+import io.github.joynix28.browser.ui.Period
+import io.github.joynix28.browser.updates.Updater
 import io.github.joynix28.browser.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +63,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
+import java.io.IOException
 
 /** All that the browser is made of, and how its parts hear of each other. There is one for the life of the process. */
 class Browser(private val context: Context, private val scope: CoroutineScope) {
@@ -292,6 +297,45 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
         scope.launch { localFiles.import(document)?.let { url -> tabs.open(url) } }
     }
 
+    /** Adds the bookmarks in a file of another browser to a folder. Returns how many there were that are new. */
+    suspend fun importBookmarks(file: Uri, folder: Long?): Int = withContext(Dispatchers.IO) {
+        val text = try {
+            context.contentResolver.openInputStream(file)?.use { it.readAtMost(MAXIMUM_BOOKMARK_FILE_SIZE).decodeToString() }
+        } catch (error: IOException) {
+            Log.w(TAG, "The bookmarks could not be read", error)
+            null
+        }
+        database.bookmarks().addAll(BookmarkFile.parse(text.orEmpty()), System.currentTimeMillis(), folder)
+    }
+
+    /** Writes the bookmarks as other browsers can read them. Returns whether that worked. */
+    suspend fun exportBookmarks(file: Uri): Boolean = withContext(Dispatchers.IO) {
+        val dao = database.bookmarks()
+        val entries = BookmarkFile.entriesOf(dao.all().first(), dao.folders().first())
+        try {
+            context.contentResolver.openOutputStream(file, "wt")?.use { stream ->
+                stream.write(BookmarkFile.write(context.getString(R.string.bookmarks), entries).encodeToByteArray())
+            } != null
+        } catch (error: IOException) {
+            Log.w(TAG, "The bookmarks could not be written", error)
+            false
+        }
+    }
+
+    /** Forgets what the user chose, as far back as the user wants. */
+    suspend fun clear(choices: Set<ClearableData>, period: Period) {
+        val since = period.since(System.currentTimeMillis())
+        if (ClearableData.History in choices) database.history().removeSince(since)
+        if (ClearableData.History in choices && period == Period.All) database.icons().removeAll()
+        if (ClearableData.ClosedTabs in choices) tabs.forgetClosedTabs()
+        if (ClearableData.DownloadList in choices) database.downloads().removeSince(since)
+        val hasSiteData = ClearableData.SiteData in choices
+        val hasCachedFiles = ClearableData.CachedFiles in choices
+        if (hasSiteData || hasCachedFiles) {
+            engine.commands.clearBrowsingData(cachedFiles = hasCachedFiles, siteData = hasSiteData, since = since)
+        }
+    }
+
     suspend fun clearBrowsingData(history: Boolean = false, icons: Boolean = false, siteData: Boolean = false) {
         if (history) database.history().removeSince(0)
         if (icons) database.icons().removeAll()
@@ -316,7 +360,9 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
     }
 
     private companion object {
+        const val TAG = "Browser"
         const val STOP_TIMEOUT_IN_MILLISECONDS = 5_000L
+        const val MAXIMUM_BOOKMARK_FILE_SIZE = 64 * 1024 * 1024
 
         /** The engine hears of the settings a moment after they are kept. */
         const val ENGINE_SETTINGS_DELAY_IN_MILLISECONDS = 400L

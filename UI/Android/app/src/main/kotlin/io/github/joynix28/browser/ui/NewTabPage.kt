@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.R
+import io.github.joynix28.browser.data.Bookmark
 import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.settings.NewTabLook
 import io.github.joynix28.browser.settings.ToolbarPosition
@@ -116,7 +117,8 @@ private fun RegularTabPage(browser: Browser, tab: Tab?, actions: BrowserActions)
 
     StartPage(
         content = StartPageContent(
-            bookmarks = bookmarks.take(MAXIMUM_BOOKMARKS).map { StartPageSite(it.url, it.title) },
+            bookmarks = bookmarks.filter(Bookmark::isPinned).ifEmpty { bookmarks }.take(MAXIMUM_BOOKMARKS)
+                .map { StartPageSite(it.url, it.title) },
             mostVisited = visited.map { StartPageSite(it.url, it.title) },
             icons = icons,
             lastTab = tabs.regular.filter { it.id != tab?.id && !it.isNewTab }.maxByOrNull(Tab::lastUsed),

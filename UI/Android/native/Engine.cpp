@@ -11,7 +11,6 @@
 #include <LibCore/Process.h>
 #include <LibCore/Resource.h>
 #include <LibCore/System.h>
-#include <LibGfx/ImageFormats/PNGWriter.h>
 #include <LibGfx/SystemTheme.h>
 #include <LibIPC/EncodedBytes.h>
 #include <LibIPC/Transport.h>
@@ -50,6 +49,18 @@ static Vector<ByteString> byte_strings(JsonObject const& object, StringView key)
         array->for_each([&](JsonValue const& value) {
             if (value.is_string())
                 strings.append(value.as_string().to_byte_string());
+        });
+    }
+    return strings;
+}
+
+static Vector<Utf16String> utf16_strings(JsonObject const& object, StringView key)
+{
+    Vector<Utf16String> strings;
+    if (auto array = object.get_array(key); array.has_value()) {
+        array->for_each([&](JsonValue const& value) {
+            if (value.is_string())
+                strings.append(Utf16String::from_utf8(value.as_string()));
         });
     }
     return strings;
@@ -219,7 +230,7 @@ void Engine::restart()
 {
     if (m_hub && m_hub->is_open())
         return;
-    m_shown_view_id.clear();
+    m_shown_view_ids.clear();
     m_hub = nullptr;
     if (auto result = launch(); result.is_error())
         report_failure_to_start(MUST(String::formatted("{}", result.error())));
@@ -245,6 +256,17 @@ ErrorOr<void> Engine::run()
 
     event_loop.exec();
     return {};
+}
+
+Tab* Engine::tab_shown_in(u32 window)
+{
+    auto view_id = m_shown_view_ids.get(window);
+    return view_id.has_value() ? find_tab(*view_id) : nullptr;
+}
+
+void Engine::forget_shown_view(u64 view_id)
+{
+    m_shown_view_ids.remove_all_matching([&](auto, auto shown_view_id) { return shown_view_id == view_id; });
 }
 
 Tab* Engine::find_tab(u64 view_id)
@@ -293,7 +315,7 @@ void Engine::open_tab(JsonObject const& command)
     event.set("event"sv, "tabCreated"sv);
     event.set("request"sv, command.get_u64("request"sv).value_or(0));
     if (view_id != 0) {
-        auto& tab = m_hub->add_tab(view_id, response.take_state());
+        auto& tab = m_hub->add_tab(view_id, response.take_state(), command.get_u32("window"sv).value_or(PageSurface::browser_window));
         m_hub->async_view_set_viewport(view_id, size, pixel_ratio);
         event.set("view"sv, view_id);
         event.set("state"sv, tab.describe());
@@ -448,23 +470,6 @@ bool Engine::execute_for_download(StringView name, JsonObject const& command)
 }
 
 // A picture that is only ever shown small takes a quarter of the time to write and to read this way.
-static ErrorOr<NonnullRefPtr<Gfx::Bitmap>> at_half_size(Gfx::Bitmap const& bitmap)
-{
-    auto result = TRY(Gfx::Bitmap::create(bitmap.format(), bitmap.alpha_type(), { bitmap.width() / 2, bitmap.height() / 2 }));
-    for (int y = 0; y < result->height(); ++y) {
-        auto const* above = reinterpret_cast<u8 const*>(bitmap.scanline(2 * y));
-        auto const* below = reinterpret_cast<u8 const*>(bitmap.scanline(2 * y + 1));
-        auto* target = reinterpret_cast<u8*>(result->scanline(y));
-        for (size_t x = 0; x < static_cast<size_t>(result->width()); ++x) {
-            for (size_t channel = 0; channel < 4; ++channel) {
-                auto source = 8 * x + channel;
-                target[4 * x + channel] = static_cast<u8>((above[source] + above[source + 4] + below[source] + below[source + 4] + 2) / 4);
-            }
-        }
-    }
-    return result;
-}
-
 bool Engine::execute_for_tab(StringView name, Tab& tab, JsonObject const& command)
 {
     auto view_id = tab.view_id();
@@ -473,14 +478,13 @@ bool Engine::execute_for_tab(StringView name, Tab& tab, JsonObject const& comman
     if (name == "load"sv) {
         hub.async_view_load(view_id, parse_url(text(command, "url"sv)), Web::Bindings::NavigationHistoryBehavior::Auto);
     } else if (name == "showTab"sv) {
-        if (m_shown_view_id.has_value() && *m_shown_view_id != view_id) {
-            if (auto* previous = find_tab(*m_shown_view_id)) {
-                previous->set_shown(false);
-                hub.async_view_set_has_system_focus(*m_shown_view_id, false);
-                hub.async_view_set_system_visibility_state(*m_shown_view_id, Web::HTML::VisibilityState::Hidden);
-            }
+        auto window = command.get_u32("window"sv).value_or(PageSurface::browser_window);
+        if (auto* previous = tab_shown_in(window); previous && previous != &tab) {
+            previous->set_shown(false);
+            hub.async_view_set_has_system_focus(previous->view_id(), false);
+            hub.async_view_set_system_visibility_state(previous->view_id(), Web::HTML::VisibilityState::Hidden);
         }
-        m_shown_view_id = view_id;
+        m_shown_view_ids.set(window, view_id);
         hub.async_view_set_system_visibility_state(view_id, Web::HTML::VisibilityState::Visible);
         hub.async_view_set_has_system_focus(view_id, true);
         hub.async_active_view_changed(view_id);
@@ -489,8 +493,7 @@ bool Engine::execute_for_tab(StringView name, Tab& tab, JsonObject const& comman
         tab.set_shown(false);
         hub.async_view_set_has_system_focus(view_id, false);
         hub.async_view_set_system_visibility_state(view_id, Web::HTML::VisibilityState::Hidden);
-        if (m_shown_view_id == view_id)
-            m_shown_view_id.clear();
+        forget_shown_view(view_id);
     } else if (name == "pictureInPictureResized"sv) {
         auto size = viewport_size(command);
         auto pixel_ratio = device_pixel_ratio(command);
@@ -507,13 +510,11 @@ bool Engine::execute_for_tab(StringView name, Tab& tab, JsonObject const& comman
         // Its history, with how far its pages were scrolled, waits here until the user comes back to it.
         if (auto history = hub.view_session_history_snapshot(view_id); history.has_value())
             m_histories_of_sleeping_tabs.set(command.get_u64("tab"sv).value_or(0), history.release_value());
-        if (m_shown_view_id == view_id)
-            m_shown_view_id.clear();
+        forget_shown_view(view_id);
         hub.async_destroy_view(view_id);
         m_hub->remove_tab(view_id);
     } else if (name == "closeTab"sv) {
-        if (m_shown_view_id == view_id)
-            m_shown_view_id.clear();
+        forget_shown_view(view_id);
         hub.async_destroy_view(view_id);
         m_hub->remove_tab(view_id);
     } else if (name == "setViewport"sv) {
@@ -618,18 +619,30 @@ bool Engine::execute_for_tab(StringView name, Tab& tab, JsonObject const& comman
     } else if (name == "performAccessibilityAction"sv) {
         hub.async_view_perform_accessibility_action(view_id, command.get_i64("node"sv).value_or(0), MUST(String::from_utf8(text(command, "action"sv))), {});
     } else if (name == "takeSnapshot"sv) {
-        hub.async_view_take_frame_snapshot(view_id, [view_id, path = text(command, "path"sv).to_byte_string()](auto reply) {
+        auto path = text(command, "path"sv);
+        JsonObject event;
+        event.set("event"sv, "snapshotTaken"sv);
+        event.set("view"sv, view_id);
+        if (auto result = tab.write_snapshot(path.to_byte_string()); result.is_error())
+            warnln("Could not take a picture of a tab: {}", result.error());
+        else
+            event.set("path"sv, MUST(String::from_utf8(path)));
+        JavaApplication::send(event);
+    } else if (name == "fillInFields"sv) {
+        auto origin_url = URL::Parser::basic_parse(text(command, "origin"sv));
+        if (!origin_url.has_value())
+            return true;
+        auto names = utf16_strings(command, "fields"sv);
+        auto values = utf16_strings(command, "values"sv);
+        if (names.size() == values.size())
+            hub.fill_in_fields(view_id, origin_url->origin(), move(names), move(values));
+    } else if (name == "findManifest"sv) {
+        hub.async_view_request_address_of_manifest(view_id, [view_id](auto reply) {
             JsonObject event;
-            event.set("event"sv, "snapshotTaken"sv);
+            event.set("event"sv, "manifestFound"sv);
             event.set("view"sv, view_id);
-            if (!reply.is_error() && reply.value().has_value() && reply.value()->is_valid()) {
-                auto picture = at_half_size(*reply.value()->bitmap());
-                if (auto png = picture.is_error() ? picture.release_error() : Gfx::PNGWriter::encode(*picture.value()); !png.is_error()) {
-                    auto file = Core::File::open(path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate);
-                    if (!file.is_error() && !file.value()->write_until_depleted(png.value()).is_error())
-                        event.set("path"sv, MUST(String::from_byte_string(path)));
-                }
-            }
+            if (!reply.is_error() && reply.value().has_value())
+                event.set("url"sv, reply.value()->serialize());
             JavaApplication::send(event);
         });
     } else {

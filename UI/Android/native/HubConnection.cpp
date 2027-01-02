@@ -40,9 +40,9 @@ Tab* HubConnection::find_tab(u64 view_id)
     return m_tabs.get(view_id).value_or(nullptr);
 }
 
-Tab& HubConnection::add_tab(u64 view_id, Hub::ViewState state)
+Tab& HubConnection::add_tab(u64 view_id, Hub::ViewState state, u32 window)
 {
-    auto tab = make<Tab>(*this, view_id, move(state), PageSurface::the());
+    auto tab = make<Tab>(*this, view_id, move(state), PageSurface::of_window(window));
     auto& result = *tab;
     m_tabs.set(view_id, move(tab));
     return result;
@@ -752,21 +752,59 @@ void HubConnection::view_request_file_picker(u64 view_id, Web::HTML::FileFilter 
     });
 }
 
-// FIXME: Offer the passkeys and the security keys of the system through its credential manager. Until then, a site that
-//        asks for one hears that the user has none, and offers another way to sign in.
-void HubConnection::view_request_passkey_choice(u64, WebView::PasskeyChoiceKind, String, Vector<Utf16String>, IPC::Reply<Optional<u32>> reply)
+static StringView name_of(WebView::PasskeyChoiceKind kind)
 {
-    reply({});
+    switch (kind) {
+    case WebView::PasskeyChoiceKind::Account:
+    case WebView::PasskeyChoiceKind::AccountOrSecurityKey:
+        return "account"sv;
+    case WebView::PasskeyChoiceKind::AccountForFormControl:
+        return "accountForField"sv;
+    case WebView::PasskeyChoiceKind::Authenticator:
+        return "authenticator"sv;
+    case WebView::PasskeyChoiceKind::OtherWaysToSignIn:
+    case WebView::PasskeyChoiceKind::OtherWaysToCreate:
+    case WebView::PasskeyChoiceKind::PasskeysNotRead:
+        return "tryAgain"sv;
+    }
+    VERIFY_NOT_REACHED();
 }
 
+void HubConnection::view_request_passkey_choice(u64 view_id, WebView::PasskeyChoiceKind kind, String rp_id, Vector<Utf16String> options, IPC::Reply<Optional<u32>> reply)
+{
+    JsonArray labels;
+    for (auto const& option : options)
+        labels.must_append(option.to_well_formed_utf8());
+    JsonObject details;
+    details.set("kind"sv, name_of(kind));
+    details.set("site"sv, rp_id);
+    details.set("options"sv, move(labels));
+    ask("passkeyChoice"sv, view_id, move(details), move(reply), [](auto const& reply, JsonObject const& answer) {
+        reply(answer.get_u32("index"sv));
+    });
+}
+
+// FIXME: Reach security keys over USB and NFC, and phones over Bluetooth. Until then, a site that asks for one hears that
+//        the user has none, and offers another way to sign in.
 void HubConnection::view_request_security_key_prompt(u64, WebView::SecurityKeyPromptKind, String, ByteBuffer, IPC::Reply<> reply)
 {
     reply();
 }
 
-void HubConnection::view_request_pin(u64, WebView::PinPromptReason, String, IPC::Reply<Optional<String>> reply)
+// NB: This is not a PIN, but the secret that the application gives once the system verified the user. See
+//     Libraries/LibWebView/PlatformAuthenticatorBackendAndroid.cpp.
+void HubConnection::view_request_pin(u64 view_id, WebView::PinPromptReason reason, String rp_id, IPC::Reply<Optional<String>> reply)
 {
-    reply({});
+    if (!first_is_one_of(reason, WebView::PinPromptReason::NewBrowserPin, WebView::PinPromptReason::BrowserPinRequired)) {
+        reply({});
+        return;
+    }
+    JsonObject details;
+    details.set("site"sv, rp_id);
+    details.set("isNew"sv, reason == WebView::PinPromptReason::NewBrowserPin);
+    ask("passkeySecret"sv, view_id, move(details), move(reply), [](auto const& reply, JsonObject const& answer) {
+        reply(answer.get_string("secret"sv).copy());
+    });
 }
 
 // FIXME: Capture the screen through MediaProjection, which asks the user itself.
@@ -1198,7 +1236,11 @@ void HubConnection::view_refresh_extension_menu(u64, u64, WebView::ExtensionMenu
 void HubConnection::view_did_make_link_to_highlight(u64, Optional<URL::URL>) { }
 void HubConnection::view_session_history_changed(u64, WebView::SessionHistorySnapshot, URL::URL) { }
 void HubConnection::view_update_phone_prompt(u64, WebView::PhonePromptState) { }
-void HubConnection::view_dismiss_passkey_prompt(u64) { }
+void HubConnection::view_dismiss_passkey_prompt(u64 view_id)
+{
+    send_view_event("passkeyPromptDismissed"sv, view_id, {});
+}
+
 void HubConnection::view_show_passkey_message(u64, WebView::PasskeyMessage, String) { }
 void HubConnection::view_request_dictionary_lookup(u64, WebView::DictionaryLookup, Gfx::IntPoint) { }
 void HubConnection::view_update_zoom(u64) { }
@@ -1241,6 +1283,39 @@ void HubConnection::view_pointer_lock_change(u64, bool, String) { }
 void HubConnection::view_tab_indicator_change(u64, WebView::TabIndicator, bool) { }
 void HubConnection::view_picture_in_picture_control_activated(u64, Compositing::PictureInPictureControl) { }
 void HubConnection::view_page_background_color_change(u64, Gfx::Color) { }
+
+static JsonArray serialize(Vector<Utf16String> const& strings)
+{
+    JsonArray array;
+    for (auto const& string : strings)
+        array.must_append(string.to_well_formed_utf8());
+    return array;
+}
+
+void HubConnection::view_enter_autofill_field(u64 view_id, Web::HTML::CrossProcessId document_id, URL::Origin origin, Utf16String name)
+{
+    // NB: The application gives the document back as it is, along with what the user chose for it.
+    m_document_to_fill_in = document_id;
+    JsonObject details;
+    details.set("origin"sv, origin.serialize());
+    details.set("field"sv, name.to_well_formed_utf8());
+    send_view_event("autofillFieldEntered"sv, view_id, move(details));
+}
+
+void HubConnection::view_submit_autofill_fields(u64 view_id, URL::Origin origin, Vector<Utf16String> names, Vector<Utf16String> values)
+{
+    JsonObject details;
+    details.set("origin"sv, origin.serialize());
+    details.set("fields"sv, serialize(names));
+    details.set("values"sv, serialize(values));
+    send_view_event("autofillFieldsSubmitted"sv, view_id, move(details));
+}
+
+void HubConnection::fill_in_fields(u64 view_id, URL::Origin const& origin, Vector<Utf16String> names, Vector<Utf16String> values)
+{
+    if (m_document_to_fill_in.has_value())
+        async_view_fill_in_fields(view_id, *m_document_to_fill_in, origin, move(names), move(values));
+}
 void HubConnection::view_crash_overlay_state_change(u64, bool) { }
 void HubConnection::view_crash_report_saved(u64) { }
 void HubConnection::view_performance_stats(u64, WebView::TabPerformanceStats) { }

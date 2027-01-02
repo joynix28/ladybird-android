@@ -29,10 +29,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,6 +45,7 @@ import io.github.joynix28.browser.R
 import io.github.joynix28.browser.data.Bookmark
 import io.github.joynix28.browser.data.FinishedDownload
 import io.github.joynix28.browser.data.HistoryEntry
+import io.github.joynix28.browser.data.escapeForLike
 import io.github.joynix28.browser.downloads.DownloadNotifications
 import io.github.joynix28.browser.engine.DownloadState
 import io.github.joynix28.browser.pages.LocalFiles
@@ -53,87 +56,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable
-fun BookmarksScreen(browser: Browser, onOpen: (String) -> Unit, onBack: () -> Unit) {
-    val bookmarks by remember(browser) { browser.database.bookmarks().all() }.collectAsStateWithLifecycle(null)
-    val icons by browser.icons.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val resources = LocalResources.current
-    var edited by remember { mutableStateOf<Bookmark?>(null) }
-
-    BrowserPage(stringResource(R.string.bookmarks), onBack, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-        val items = bookmarks ?: return@BrowserPage
-        if (items.isEmpty()) {
-            EmptyPage(
-                R.drawable.ic_bookmark,
-                stringResource(R.string.bookmarks_empty_title),
-                stringResource(R.string.bookmarks_empty_text),
-                Modifier.padding(padding),
-            )
-            return@BrowserPage
-        }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
-            items(items, key = Bookmark::id) { bookmark ->
-                PageRow(
-                    title = bookmark.title,
-                    url = bookmark.url,
-                    icons = icons,
-                    onClick = { onOpen(bookmark.url) },
-                    modifier = Modifier.animateItem(),
-                ) {
-                    Row {
-                        IconButton(onClick = { edited = bookmark }) {
-                            BrowserIcon(R.drawable.ic_edit, stringResource(R.string.bookmark_edit))
-                        }
-                        IconButton(
-                            onClick = {
-                                scope.launch {
-                                    browser.database.bookmarks().remove(bookmark.url)
-                                    val result = snackbar.showSnackbar(
-                                        resources.getString(R.string.bookmark_removed),
-                                        resources.getString(R.string.action_undo),
-                                        duration = SnackbarDuration.Long,
-                                    )
-                                    if (result == SnackbarResult.ActionPerformed) browser.database.bookmarks().add(bookmark)
-                                }
-                            },
-                        ) { BrowserIcon(R.drawable.ic_delete, stringResource(R.string.bookmark_remove)) }
-                    }
-                }
-            }
-        }
-    }
-    edited?.let { bookmark ->
-        EditBookmarkDialog(
-            bookmark,
-            onSave = { title ->
-                scope.launch { browser.database.bookmarks().update(bookmark.copy(title = title)) }
-                edited = null
-            },
-            onDismiss = { edited = null },
-        )
-    }
-}
-
-@Composable
-private fun EditBookmarkDialog(bookmark: Bookmark, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var title by remember { mutableStateOf(bookmark.title) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            Button(onClick = { onSave(title.trim()) }, enabled = title.isNotBlank()) { Text(stringResource(R.string.action_save)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-        title = { Text(stringResource(R.string.bookmark_edit)) },
-        text = {
-            OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.bookmark_title)) }, singleLine = true)
-        },
-    )
-}
-
-@Composable
 fun HistoryScreen(browser: Browser, onOpen: (String) -> Unit, onBack: () -> Unit) {
-    val history by remember(browser) { browser.database.history().latest(MAXIMUM_ENTRIES) }.collectAsStateWithLifecycle(null)
+    val dao = browser.database.history()
+    var query by rememberSaveable { mutableStateOf("") }
+    val history by remember(browser, query) {
+        if (query.isBlank()) dao.latest(MAXIMUM_ENTRIES) else dao.find(escapeForLike(query.trim()), MAXIMUM_ENTRIES)
+    }.collectAsStateWithLifecycle(null)
+    val closed by browser.tabs.closed.collectAsStateWithLifecycle()
     val icons by browser.icons.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var isClearing by remember { mutableStateOf(false) }
@@ -142,15 +71,13 @@ fun HistoryScreen(browser: Browser, onOpen: (String) -> Unit, onBack: () -> Unit
         stringResource(R.string.history),
         onBack,
         actions = {
-            if (!history.isNullOrEmpty()) {
-                IconButton(onClick = { isClearing = true }) {
-                    BrowserIcon(R.drawable.ic_delete, stringResource(R.string.history_clear))
-                }
+            IconButton(onClick = { isClearing = true }, Modifier.testTag("history_clear")) {
+                BrowserIcon(R.drawable.ic_clean, stringResource(R.string.clear_data))
             }
         },
     ) { padding ->
         val entries = history ?: return@BrowserPage
-        if (entries.isEmpty()) {
+        if (entries.isEmpty() && query.isEmpty() && closed.isEmpty()) {
             EmptyPage(
                 R.drawable.ic_history,
                 stringResource(R.string.history_empty_title),
@@ -162,6 +89,17 @@ fun HistoryScreen(browser: Browser, onOpen: (String) -> Unit, onBack: () -> Unit
         val zone = remember { ZoneId.systemDefault() }
         val days = remember(entries) { entries.groupBy { dayOf(it, zone) } }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
+            item(key = "search") {
+                SearchField(query, { query = it }, stringResource(R.string.history_search), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            }
+            if (closed.isNotEmpty() && query.isEmpty()) {
+                item(key = "closed") { SectionTitle(stringResource(R.string.history_closed_tabs)) }
+                items(closed.take(MAXIMUM_CLOSED_TABS), key = { "closed ${it.id}" }) { tab ->
+                    PageRow(tab.title, tab.url, icons, { browser.tabs.reopenClosedTab(tab.id) }, Modifier.animateItem()) {
+                        BrowserIcon(R.drawable.ic_undo, stringResource(R.string.history_reopen))
+                    }
+                }
+            }
             days.forEach { (day, entriesOfDay) ->
                 item(key = "day $day") {
                     val start = day.atStartOfDay(zone).toInstant().toEpochMilli()
@@ -171,7 +109,7 @@ fun HistoryScreen(browser: Browser, onOpen: (String) -> Unit, onBack: () -> Unit
                 }
                 items(entriesOfDay, key = HistoryEntry::url) { entry ->
                     PageRow(entry.title, entry.url, icons, { onOpen(entry.url) }, Modifier.animateItem()) {
-                        IconButton(onClick = { scope.launch { browser.database.history().remove(entry.url) } }) {
+                        IconButton(onClick = { scope.launch { dao.remove(entry.url) } }) {
                             BrowserIcon(R.drawable.ic_close, stringResource(R.string.history_remove))
                         }
                     }
@@ -180,23 +118,17 @@ fun HistoryScreen(browser: Browser, onOpen: (String) -> Unit, onBack: () -> Unit
         }
     }
     if (isClearing) {
-        AlertDialog(
-            onDismissRequest = { isClearing = false },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        isClearing = false
-                        scope.launch { browser.clearBrowsingData(history = true, icons = false) }
-                    },
-                ) { Text(stringResource(R.string.action_delete)) }
+        ClearDataSheet(
+            onClear = { choices, period ->
+                isClearing = false
+                scope.launch { browser.clear(choices, period) }
             },
-            dismissButton = { TextButton(onClick = { isClearing = false }) { Text(stringResource(R.string.action_cancel)) } },
-            title = { Text(stringResource(R.string.history_clear_title)) },
-            text = { Text(stringResource(R.string.history_clear_text)) },
+            onDismiss = { isClearing = false },
         )
     }
 }
 
+private const val MAXIMUM_CLOSED_TABS = 5
 private const val MAXIMUM_ENTRIES = 1000
 
 private fun dayOf(entry: HistoryEntry, zone: ZoneId): LocalDate = Instant.ofEpochMilli(entry.lastVisit).atZone(zone).toLocalDate()

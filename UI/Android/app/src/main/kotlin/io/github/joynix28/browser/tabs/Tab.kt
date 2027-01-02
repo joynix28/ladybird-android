@@ -1,6 +1,8 @@
 package io.github.joynix28.browser.tabs
 
 import androidx.compose.runtime.Immutable
+import io.github.joynix28.browser.engine.BROWSER_WINDOW
+import io.github.joynix28.browser.engine.PageEdges
 import io.github.joynix28.browser.engine.PageState
 import io.github.joynix28.browser.pages.PageAddress
 import java.io.File
@@ -27,6 +29,10 @@ data class Tab(
     val isFullscreen: Boolean = false,
     /** Whether the page is the one that sites have for computers, and as wide as there. */
     val isDesktop: Boolean = false,
+    /** The colors that the page has along its edges, once it showed something. */
+    val edges: PageEdges? = null,
+    /** The window that the tab is in, which is that of a web application if the tab is not one of the browser. */
+    val window: Int = BROWSER_WINDOW,
     /** The address that the user asked for, until the page of another one is there. */
     val pendingUrl: String? = null,
 ) {
@@ -58,12 +64,15 @@ data class TabsState(
         get() = tabs.find { it.id == selectedId }
 
     val regular: List<Tab>
-        get() = tabs.filterNot(Tab::isPrivate)
+        get() = tabs.filter { !it.isPrivate && it.window == BROWSER_WINDOW }
 
     val private: List<Tab>
-        get() = tabs.filter(Tab::isPrivate)
+        get() = tabs.filter { it.isPrivate && it.window == BROWSER_WINDOW }
 
     fun find(id: Long): Tab? = tabs.find { it.id == id }
+
+    /** The one tab of a web application. */
+    fun inWindow(window: Int): Tab? = tabs.find { it.window == window }
 
     fun findByView(viewId: Long?): Tab? = if (viewId == null) null else tabs.find { it.viewId == viewId }
 
@@ -79,12 +88,12 @@ data class TabsState(
         val closed = find(id) ?: return this
         val remaining = tabs.filterNot { it.id == id }
         if (selectedId != id) return copy(tabs = remaining)
-        val siblings = tabs.filter { it.isPrivate == closed.isPrivate }
+        val siblings = if (closed.isPrivate) private else regular
         val index = siblings.indexOfFirst { it.id == id }
         val next = remaining.find { it.id == closed.openedFrom && it.isPrivate == closed.isPrivate }
             ?: siblings.getOrNull(index + 1)
             ?: siblings.getOrNull(index - 1)
-            ?: remaining.maxByOrNull(Tab::lastUsed)
+            ?: remaining.filter { it.window == BROWSER_WINDOW }.maxByOrNull(Tab::lastUsed)
         return copy(tabs = remaining, selectedId = next?.id)
     }
 

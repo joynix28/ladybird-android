@@ -107,6 +107,29 @@ class TabManagerTest {
     }
 
     @Test
+    fun `a web application has a tab that the browser does not show`() = runTest {
+        val tabs = runningManager()
+        val id = tabs.open("https://example.com/")
+        tabs.createRequestedViews()
+        sent.clear()
+        tabs.openInWindow(3, "https://app.example/")
+        assertEquals(emptyList<String>(), sentNames)
+        tabs.setWindowShown(3, true)
+        tabs.setViewport(viewport, window = 3)
+        assertEquals("3", sent.single().getValue("window").jsonPrimitive.content)
+        tabs.createRequestedViews(firstView = 200)
+        assertEquals("3", sent.single().getValue("window").jsonPrimitive.content)
+        assertEquals(listOf("showTab"), sentNames)
+        assertEquals(id, tabs.state.value.selectedId)
+        assertEquals(false, tabs.state.value.regular.any { it.window == 3 })
+
+        tabs.closeWindow(3)
+        assertEquals(id, tabs.state.value.selectedId)
+        assertEquals(null, tabs.state.value.inWindow(3))
+        assertEquals(emptyList<Tab>(), tabs.closed.value)
+    }
+
+    @Test
     fun `each tab has its own kind of pages`() = runTest {
         val tabs = runningManager()
         tabs.setUserAgent("(Linux; Android 10; K) Mobile Safari")

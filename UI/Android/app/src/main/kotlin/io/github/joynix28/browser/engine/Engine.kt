@@ -1,9 +1,9 @@
 package io.github.joynix28.browser.engine
 
-import io.github.joynix28.browser.engine.PageInput.TouchAnswer
 import android.system.Os
 import android.util.Log
 import android.view.Surface
+import io.github.joynix28.browser.engine.PageInput.TouchAnswer
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
@@ -59,13 +60,15 @@ class Engine(
     val commands = EngineCommands(NativeEngine::send)
 
     /** The tab whose frames the page area shows by now. */
-    private val _shownFrameOf = MutableStateFlow<Long?>(null)
-    val shownFrameOf: StateFlow<Long?> = _shownFrameOf.asStateFlow()
+    private val _shownFramesOf = MutableStateFlow<Map<Int, Long>>(emptyMap())
+
+    /** The view whose frame each window shows. */
+    val shownFramesOf: StateFlow<Map<Int, Long>> = _shownFramesOf.asStateFlow()
 
     private val touchListeners = mutableSetOf<TouchListener>()
     private val rawEvents = Channel<String>(Channel.UNLIMITED)
     private var hasStarted = false
-    private var surface: Surface? = null
+    private val surfaces = mutableMapOf<Int, Surface>()
 
     private val listener = object : NativeEngine.Listener {
         override fun onEvent(event: String) {
@@ -79,7 +82,8 @@ class Engine(
         }
 
         override fun onFrameShown(viewId: Long) {
-            _shownFrameOf.value = viewId
+            val window = commands.windowsOfViews[viewId] ?: BROWSER_WINDOW
+            _shownFramesOf.update { if (it[window] == viewId) it else it + (window to viewId) }
         }
     }
 
@@ -108,7 +112,7 @@ class Engine(
                 }
                 NativeEngine.listener = listener
                 // The window is there long before the engine.
-                surface?.let(NativeEngine::setSurface)
+                surfaces.forEach(NativeEngine::setSurface)
                 NativeEngine.start(configuration(environment(), arguments()).toString())
             } catch (error: IOException) {
                 fail("The files of the engine could not be unpacked", error)
@@ -169,10 +173,13 @@ class Engine(
         variables.forEach { (name, value) -> Os.setenv(name, value, true) }
     }
 
-    /** Has the engine show its pages on a surface from now on. Returns once the engine no longer uses the one before. */
-    fun setSurface(surface: Surface?) {
-        this.surface = surface
-        if (NativeEngine.listener != null) NativeEngine.setSurface(surface)
+    /**
+     * Has the engine show the pages of a window on a surface from now on. Returns once the engine no longer uses the one
+     * before.
+     */
+    fun setSurface(window: Int, surface: Surface?) {
+        if (surface == null) surfaces.remove(window) else surfaces[window] = surface
+        if (NativeEngine.listener != null) NativeEngine.setSurface(window, surface)
     }
 
     /** Has the engine show a video on a surface of its own. Returns once the engine no longer uses the one before. */

@@ -32,6 +32,7 @@ import io.github.joynix28.browser.engine.Viewport
 class PageView(
     context: Context,
     private val engine: Engine,
+    private val window: Int,
     private val onViewportChanged: (Viewport) -> Unit,
 ) : SurfaceView(context), SurfaceHolder.Callback, Engine.TouchListener {
     interface Listener {
@@ -42,13 +43,9 @@ class PageView(
         fun onPull(distance: Float)
 
         fun onPullEnd(isCanceled: Boolean)
-
-        fun onEdgesRead(edges: PageEdges)
     }
 
     var listener: Listener? = null
-
-    private val edges = PageEdgeReader(this) { edges -> if (viewId != null) listener?.onEdgesRead(edges) }
 
     private val handler = Handler(Looper.getMainLooper())
     private val longPressTimeout: Runnable = Runnable { gestures.onLongPressTimeout() }
@@ -108,7 +105,6 @@ class PageView(
             field = value
             gestures.viewId = value
             accessibility.viewId = value
-            edges.settle()
             onInputMethodChanged(InputMethodState())
         }
 
@@ -129,13 +125,12 @@ class PageView(
     override fun onDetachedFromWindow() {
         engine.removeTouchListener(this)
         gestures.cancel()
-        edges.stop()
         super.onDetachedFromWindow()
     }
 
     // --- The surface
 
-    override fun surfaceCreated(holder: SurfaceHolder) = engine.setSurface(holder.surface)
+    override fun surfaceCreated(holder: SurfaceHolder) = engine.setSurface(window, holder.surface)
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         val framesPerSecond = display?.refreshRate ?: 60f
@@ -143,10 +138,7 @@ class PageView(
         onViewportChanged(Viewport(width, height, resources.displayMetrics.density.toDouble(), framesPerSecond))
     }
 
-    override fun surfaceDestroyed(holder: SurfaceHolder) = engine.setSurface(null)
-
-    /** What the page shows has changed by itself. */
-    fun onPageChanged() = edges.settle()
+    override fun surfaceDestroyed(holder: SurfaceHolder) = engine.setSurface(window, null)
 
     // --- Touch, mouse and keys
 
@@ -154,10 +146,8 @@ class PageView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) requestFocus()
         when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> edges.follow()
             MotionEvent.ACTION_UP -> {
                 accessibility.followMovement()
-                edges.settle()
                 // A tap on the field that has the focus already changes nothing for the page. It takes the focus away from
                 // the field soon enough if the tap was anywhere else.
                 val isTap = event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout()

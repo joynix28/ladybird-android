@@ -14,6 +14,7 @@
 #include <Hub/HubServerEndpoint.h>
 #include <LibIPC/ConnectionToServer.h>
 #include <LibIPC/Reply.h>
+#include <UI/Android/native/PageSurface.h>
 #include <UI/Android/native/Tab.h>
 
 namespace AndroidUI {
@@ -32,7 +33,7 @@ public:
     void did_initialize() { m_did_initialize = true; }
 
     Tab* find_tab(u64 view_id);
-    Tab& add_tab(u64 view_id, Hub::ViewState);
+    Tab& add_tab(u64 view_id, Hub::ViewState, u32 window = PageSurface::browser_window);
     // The view with the video that goes on in a small window of its own, if there is one.
     Tab* picture_in_picture();
     void remove_tab(u64 view_id);
@@ -42,6 +43,9 @@ public:
     void answer(u64 question_id, JsonObject const& answer);
 
     void did_receive_watched_position(u64 watch_id, JsonObject const& position);
+
+    // Fills in the fields around the one that the user last went into, if its document still is of the origin.
+    void fill_in_fields(u64 view_id, URL::Origin const&, Vector<Utf16String> names, Vector<Utf16String> values);
 
 private:
     virtual void die() override;
@@ -55,6 +59,7 @@ private:
 
     HashMap<u64, NonnullOwnPtr<Tab>> m_tabs;
     Optional<u64> m_picture_in_picture_view_id;
+    Optional<Web::HTML::CrossProcessId> m_document_to_fill_in;
     HashMap<u64, Function<void(JsonObject const&)>> m_questions;
     u64 m_next_question_id { 1 };
     bool m_did_initialize { false };
@@ -251,6 +256,8 @@ private:
     virtual void view_picture_in_picture_control_activated(u64 view_id, Compositing::PictureInPictureControl control) override;
     virtual void view_find_in_page(u64 view_id, size_t current_match_index, Optional<size_t> total_match_count) override;
     virtual void view_page_background_color_change(u64 view_id, Gfx::Color color) override;
+    virtual void view_enter_autofill_field(u64 view_id, Web::HTML::CrossProcessId document_id, URL::Origin origin, Utf16String name) override;
+    virtual void view_submit_autofill_fields(u64 view_id, URL::Origin origin, Vector<Utf16String> names, Vector<Utf16String> values) override;
     virtual void view_screen_wake_lock_state_changed(u64 view_id, Web::ScreenWakeLockState state) override;
     virtual void view_web_content_crashed(u64 view_id, WebView::ViewImplementation::WebContentCrashReason reason) override;
     virtual void view_crash_overlay_state_change(u64 view_id, bool active) override;

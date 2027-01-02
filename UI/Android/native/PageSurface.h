@@ -16,7 +16,7 @@ struct ANativeWindow;
 
 namespace AndroidUI {
 
-// A surface of the application, which shows the frames of one view: that in the page area of its window, or that in the
+// A surface of the application, which shows the frames of one view: that in the page area of a window, or that in the
 // small window in which a video goes on.
 //
 // NB: The system takes the surface away on the thread of the window, and may not get it back while the engine draws into
@@ -26,7 +26,9 @@ class PageSurface {
     AK_MAKE_NONMOVABLE(PageSurface);
 
 public:
-    static PageSurface& the();
+    // The windows of the application that show pages: that of the browser, and one for each web application that is open.
+    static constexpr u32 browser_window = 0;
+    static PageSurface& of_window(u32 window);
     static PageSurface& of_picture_in_picture();
 
     // Takes over the reference to the window, if there is one. Without one, nothing is shown.

@@ -4,8 +4,10 @@ import android.app.PictureInPictureParams
 import android.app.SearchManager
 import android.content.ContentResolver
 import android.content.Intent
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
+import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -53,7 +55,13 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(tab?.isFullscreen, tab?.page?.indicators) {
                 // A video that fills the screen goes on in a small window once the user leaves.
                 val isPlaying = tab?.isFullscreen == true && PageState.Indicator.PlayingAudio in tab.page.indicators
-                setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(isPlaying).build())
+                setPictureInPictureParams(
+                    PictureInPictureParams.Builder()
+                        .setAutoEnterEnabled(isPlaying)
+                        .setAspectRatio(SHAPE_OF_VIDEOS)
+                        .setSourceRectHint(whereFullscreenVideoIs())
+                        .build(),
+                )
             }
             LaunchedEffect(tab?.isPrivate, currentSettings.hidesPrivateTabsInRecents) {
                 setSecure(tab?.isPrivate == true && currentSettings.hidesPrivateTabsInRecents)
@@ -146,6 +154,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Most videos have this shape, and are in the middle of the screen. The window shrinks from there. */
+    private fun whereFullscreenVideoIs(): Rect {
+        val window = windowManager.currentWindowMetrics.bounds
+        val width = minOf(window.width(), window.height() * SHAPE_OF_VIDEOS.numerator / SHAPE_OF_VIDEOS.denominator)
+        val height = width * SHAPE_OF_VIDEOS.denominator / SHAPE_OF_VIDEOS.numerator
+        val left = (window.width() - width) / 2
+        val top = (window.height() - height) / 2
+        return Rect(left, top, left + width, top + height)
+    }
+
     private fun setFullscreen(isFullscreen: Boolean) {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -165,6 +183,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val PREFIX = "io.github.joynix28.browser"
+        private val SHAPE_OF_VIDEOS = Rational(16, 9)
         const val ACTION_NEW_TAB = "$PREFIX.NEW_TAB"
         const val ACTION_NEW_PRIVATE_TAB = "$PREFIX.NEW_PRIVATE_TAB"
         const val ACTION_SEARCH = "$PREFIX.SEARCH"

@@ -1,5 +1,6 @@
 package io.github.joynix28.browser.data
 
+import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -117,5 +118,59 @@ class DatabaseTest {
         assertEquals(listOf("b.pdf"), downloads.all().first().map(FinishedDownload::fileName))
         downloads.removeAll()
         assertEquals(emptyList<FinishedDownload>(), downloads.all().first())
+    }
+
+    @Test
+    fun `bookmarks of another browser are added once, with their folders`() = runBlocking {
+        bookmarks.add(bookmark("https://a.example/", "Mine"))
+        val entries = listOf(
+            BookmarkFile.Page("https://a.example/", "Theirs"),
+            BookmarkFile.Folder("News", listOf(BookmarkFile.Page("https://b.example/", "B"), BookmarkFile.Page("https://b.example/", "B"))),
+        )
+        assertEquals(1, bookmarks.addAll(entries, now = 100))
+        assertEquals(listOf("Mine", "B"), bookmarks.all().first().map(Bookmark::title))
+        val folder = bookmarks.folders().first().single()
+        assertEquals("News", folder.name)
+        assertEquals(folder.id, bookmarks.all().first().last().folder)
+    }
+
+    @Test
+    fun `what was in a folder stays once the folder goes`() = runBlocking {
+        val outer = bookmarks.addFolder(BookmarkFolder(name = "Outer", createdAt = 0))
+        val inner = bookmarks.addFolder(BookmarkFolder(name = "Inner", parent = outer, createdAt = 0))
+        bookmarks.add(bookmark("https://a.example/", "A").copy(folder = inner))
+        bookmarks.removeFolder(bookmarks.folders().first().first { it.id == inner })
+        assertEquals(outer, bookmarks.all().first().single().folder)
+        bookmarks.removeFolder(bookmarks.folders().first().single())
+        assertEquals(null, bookmarks.all().first().single().folder)
+    }
+
+    @Test
+    fun `the bookmarks of the first betas are still there`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.openOrCreateDatabase("old.db", Context.MODE_PRIVATE, null).use { old ->
+            for (statement in firstSchema) old.execSQL(statement)
+            old.execSQL("INSERT INTO bookmarks (url, title, createdAt, position) VALUES ('https://a.example/', 'A', 1, 1)")
+            old.version = 1
+        }
+        val opened = Room.databaseBuilder(context, BrowserDatabase::class.java, "old.db")
+            .addMigrations(BrowserDatabase.FoldersForBookmarks).allowMainThreadQueries().build()
+        assertEquals(listOf(Bookmark(1, "https://a.example/", "A", 1, 1)), opened.bookmarks().all().first())
+        opened.close()
+    }
+
+    private companion object {
+        /** What Room made for the version 1. */
+        val firstSchema = listOf(
+            "CREATE TABLE `history` (`url` TEXT NOT NULL, `title` TEXT NOT NULL, `lastVisit` INTEGER NOT NULL, " +
+                "`visitCount` INTEGER NOT NULL, PRIMARY KEY(`url`))",
+            "CREATE INDEX `index_history_lastVisit` ON `history` (`lastVisit`)",
+            "CREATE TABLE `bookmarks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `url` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`createdAt` INTEGER NOT NULL, `position` INTEGER NOT NULL)",
+            "CREATE UNIQUE INDEX `index_bookmarks_url` ON `bookmarks` (`url`)",
+            "CREATE TABLE `icons` (`host` TEXT NOT NULL, `png` BLOB NOT NULL, PRIMARY KEY(`host`))",
+            "CREATE TABLE `downloads` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `fileName` TEXT NOT NULL, `url` TEXT NOT NULL, " +
+                "`size` INTEGER NOT NULL, `mimeType` TEXT NOT NULL, `contentUri` TEXT NOT NULL, `finishedAt` INTEGER NOT NULL)",
+        )
     }
 }
