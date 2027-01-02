@@ -42,6 +42,15 @@ enum class DownloadRemoval { Ask, DeleteFile, KeepFile }
 @Serializable
 data class OwnSearchEngine(val title: String, val url: String)
 
+/** What the browser tells sites that it is. */
+enum class SiteIdentity {
+    /** Itself, apart from the sites that are known to turn it away, see `WebCompat.json`. */
+    Own,
+
+    /** Itself and Firefox, to all sites. */
+    Compatible,
+}
+
 /** What makes the pictures of pages. */
 enum class Painting {
     Processor,
@@ -81,6 +90,7 @@ data class BrowserSettings(
     val warnsOfDangers: Boolean = true,
     val readingHelp: Set<ReadingHelp> = emptySet(),
     val sendsPrivacySignal: Boolean = true,
+    val identity: SiteIdentity = SiteIdentity.Own,
     val prefersHttps: Boolean = true,
     val dnsProvider: DnsProvider = DnsProvider.System,
     /** The address of a resolver of the user's own, for [DnsProvider.Own]. */
@@ -198,9 +208,8 @@ data class BrowserSettings(
     }
 }
 
-/**
- * The identification of the browser for sites that only make a page for a phone unless told otherwise. It is the one of
- * the engine on Linux.
- */
-fun desktopUserAgent(mobileUserAgent: String): String =
-    mobileUserAgent.replace(Regex("""\(Android [^;]*; Mobile; (rv:[^)]*)\) Gecko/\S+""")) { "(X11; Linux x86_64; ${it.groupValues[1]}) Gecko/20100101" }
+/** What the browser says that it is to a site that is to send its page for computers. */
+fun desktopUserAgent(mobileUserAgent: String): String = mobileUserAgent
+    .replace(Regex("""\(Android [^;]*; Mobile"""), "(X11; Linux x86_64")
+    // NB: On computers, Firefox gives the same date in all of its versions.
+    .replace(Regex("""Gecko/\S+"""), "Gecko/20100101")

@@ -88,11 +88,14 @@ namespace Web {
 #endif
 
 #if defined(AK_OS_ANDROID)
-// NB: Servers that do not know a browser send it a page for very old ones, so each has to name one that they do know. This
-//     one names that of Firefox, whose pages keep to the standards, and never that of Chrome. They only send their pages for
-//     phones to a browser that says "Mobile". The version is the one of the release that is current.
-#    define NAMED_VERSION "162.0"
-constexpr auto default_user_agent = "Mozilla/5.0 (Android 10; Mobile; rv:" NAMED_VERSION ") Gecko/" NAMED_VERSION " Firefox/" NAMED_VERSION " " ENGINE_NAME "/" BROWSER_VERSION ""sv;
+// NB: The browser goes by its own name. Every browser begins with "Mozilla/5.0", which the HTML standard asks for, and servers
+//     only send their pages for phones to one that says "Mobile".
+constexpr auto default_user_agent = "Mozilla/5.0 (Android 10; Mobile) " ENGINE_NAME "/" BROWSER_VERSION ""sv;
+
+// The release of Firefox that is current. Some sites turn away a browser that they have never heard of, so for those this
+// one says that it can do what Firefox can: see WebCompat.json, and the setting of the application.
+#    define FIREFOX_VERSION "162.0"
+constexpr auto compatible_user_agent = "Mozilla/5.0 (Android 10; Mobile; rv:" FIREFOX_VERSION ") Gecko/" FIREFOX_VERSION " Firefox/" FIREFOX_VERSION " " ENGINE_NAME "/" BROWSER_VERSION ""sv;
 #else
 constexpr auto default_user_agent = "Mozilla/5.0 (" UA_PLATFORM_STRING ") " ENGINE_NAME "/" BROWSER_VERSION " " SAD_COMPATIBILITY_HACK ""sv;
 #endif

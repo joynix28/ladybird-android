@@ -109,16 +109,17 @@ class EngineSettingsTest {
 }
 
 class UserAgentTest {
-    private val mobile = "Mozilla/5.0 (Android 10; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0 Lagon/1.0"
+    private val own = "Mozilla/5.0 (Android 10; Mobile) Lagon/16"
+    private val compatible = "Mozilla/5.0 (Android 10; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0 Lagon/16"
 
     @Test
     fun `a desktop browser is none of a phone`() {
-        assertEquals(
-            "Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0 Lagon/1.0",
-            desktopUserAgent(mobile),
-        )
+        assertEquals("Mozilla/5.0 (X11; Linux x86_64) Lagon/16", desktopUserAgent(own))
+        assertEquals("Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0 Lagon/16", desktopUserAgent(compatible))
     }
 
     @Test
-    fun `a desktop browser stays one`() = assertEquals(desktopUserAgent(mobile), desktopUserAgent(desktopUserAgent(mobile)))
+    fun `a desktop browser stays one`() {
+        for (name in listOf(own, compatible)) assertEquals(desktopUserAgent(name), desktopUserAgent(desktopUserAgent(name)))
+    }
 }

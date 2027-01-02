@@ -86,13 +86,13 @@ use super::web_gl_uniform_location::WebGLUniformLocation;
 use crate::bindings::interface::{NavigatorCompatibilityMode, navigator_compatibility_mode};
 
 /// VENDOR, RENDERER, VERSION, and SHADING_LANGUAGE_VERSION name the browser's WebGL implementation rather than the
-/// GPU, whose own strings are only behind WEBGL_debug_renderer_info. Each engine words them its own way, so the answer
-/// follows the navigator compatibility mode.
+/// GPU, whose own strings are only behind WEBGL_debug_renderer_info. Each engine words them its own way, and so does Lagon,
+/// unless it was told to answer as another one.
 fn masked_string_parameter(context: &ContextState, cx: &BrandedCallContext<'_>, pname: u32) -> Value {
     let mode = navigator_compatibility_mode();
     let webgl2 = context.is_webgl2();
     let text: &str = match (pname, mode) {
-        (GL_VENDOR, NavigatorCompatibilityMode::Gecko) => "Mozilla",
+        (GL_VENDOR, NavigatorCompatibilityMode::Gecko) => "Lagon",
         (GL_VENDOR, _) => "WebKit",
         (GL_RENDERER, NavigatorCompatibilityMode::Gecko) => return string_value(cx, sanitized_renderer(context)),
         (GL_RENDERER, _) => "WebKit WebGL",

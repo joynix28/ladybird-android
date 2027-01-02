@@ -145,6 +145,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val warnOfDangers = booleanPreferencesKey("warn_of_dangers")
         val readingHelp = stringSetPreferencesKey("reading_help")
         val privacySignal = booleanPreferencesKey("privacy_signal")
+        val siteIdentity = stringPreferencesKey("site_identity")
         val preferHttps = booleanPreferencesKey("prefer_https")
         val dnsProvider = stringPreferencesKey("dns_provider")
         val blockPopUps = booleanPreferencesKey("block_pop_ups")
@@ -195,6 +196,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             warnsOfDangers = preferences[Keys.warnOfDangers] ?: default.warnsOfDangers,
             readingHelp = preferences.choices<ReadingHelp>(Keys.readingHelp) ?: default.readingHelp,
             sendsPrivacySignal = preferences[Keys.privacySignal] ?: default.sendsPrivacySignal,
+            identity = preferences.choice(Keys.siteIdentity, default.identity),
             prefersHttps = preferences[Keys.preferHttps] ?: default.prefersHttps,
             dnsProvider = preferences.choice(Keys.dnsProvider, default.dnsProvider),
             blocksPopUps = preferences[Keys.blockPopUps] ?: default.blocksPopUps,
@@ -244,6 +246,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         preferences[Keys.warnOfDangers] = settings.warnsOfDangers
         preferences[Keys.readingHelp] = settings.readingHelp.map(ReadingHelp::name).toSet()
         preferences[Keys.privacySignal] = settings.sendsPrivacySignal
+        preferences[Keys.siteIdentity] = settings.identity.name
         preferences[Keys.preferHttps] = settings.prefersHttps
         preferences[Keys.dnsProvider] = settings.dnsProvider.name
         preferences[Keys.blockPopUps] = settings.blocksPopUps

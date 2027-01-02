@@ -903,6 +903,10 @@ Password: %3$s</string>
     <string name="transfer_film_text">Aim at the codes that move on the other phone</string>
     <string name="transfer_film_progress">%1$d of %2$d</string>
     <string name="transfer_too_much">There is too much for the camera. The file takes it all.</string>
+    <string name="site_identity">Name given to sites</string>
+    <string name="identity_own">Lagon</string>
+    <string name="identity_compatible">Lagon, like Firefox</string>
+    <string name="site_identity_text">Some sites turn away a browser that they do not know. The second name opens them. Lagon already gives it to the sites that are known for this, such as Google and Netflix.</string>
     <plurals name="tabs_count">
         <item quantity="one">%1$d open tab</item>
         <item quantity="other">%1$d open tabs</item>

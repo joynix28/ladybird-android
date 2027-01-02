@@ -79,6 +79,7 @@ import io.github.joynix28.browser.settings.LinkOpening
 import io.github.joynix28.browser.settings.Painting
 import io.github.joynix28.browser.settings.Protection
 import io.github.joynix28.browser.settings.SettingsRepository
+import io.github.joynix28.browser.settings.SiteIdentity
 import io.github.joynix28.browser.settings.Theme
 import io.github.joynix28.browser.settings.WELCOME_VERSION
 import io.github.joynix28.browser.tabs.SessionStore
@@ -93,6 +94,8 @@ import io.github.joynix28.browser.ui.theme.colorSchemeOf
 import io.github.joynix28.browser.ui.theme.waterColors
 import io.github.joynix28.browser.updates.Updater
 import io.github.joynix28.browser.widget.WidgetUpdater
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
@@ -118,8 +121,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.io.File
-import java.io.IOException
 
 /** All that the browser is made of, and how its parts hear of each other. There is one for the life of the process. */
 class Browser(private val context: Context, val scope: CoroutineScope) {
@@ -352,7 +353,7 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
             engine.commands.updateSettings(settings.toEngineSettings(dangerRules))
             engine.commands.updateEnvironment(environment(settings))
             tabs.opensDesktopSites = settings.requestsDesktopSites
-            tabs.setUserAgent(status.userAgent)
+            tabs.setUserAgent(if (settings.identity == SiteIdentity.Compatible) status.compatibleUserAgent else status.userAgent)
             engine.commands.setBlocksPopUps(settings.blocksPopUps)
             tabs.setPrefersDark(prefersDark(settings))
         }

@@ -902,6 +902,10 @@ Mot de passe : %3$s</string>
     <string name="transfer_film_text">Viser les codes qui défilent sur l’autre téléphone</string>
     <string name="transfer_film_progress">%1$d sur %2$d</string>
     <string name="transfer_too_much">Trop de données pour la caméra. Le fichier emporte tout.</string>
+    <string name="site_identity">Nom donné aux sites</string>
+    <string name="identity_own">Lagon</string>
+    <string name="identity_compatible">Lagon, compatible Firefox</string>
+    <string name="site_identity_text">Certains sites refusent un navigateur qu’ils ne connaissent pas. Le second nom les ouvre. Lagon le donne déjà aux sites connus pour cela, comme Google et Netflix.</string>
     <plurals name="tabs_count">
         <item quantity="one">%1$d onglet ouvert</item>
         <item quantity="many">%1$d onglets ouverts</item>

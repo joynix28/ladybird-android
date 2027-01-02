@@ -347,7 +347,12 @@ data class PageNode(
 
 /** What the engine tells the application. `HubConnection.cpp` sends these. */
 sealed interface EngineEvent {
-    data class Started(val userAgent: String, val isSandboxDisabled: Boolean, val paintsWithGpu: Boolean) : EngineEvent
+    data class Started(
+        val userAgent: String,
+        val compatibleUserAgent: String,
+        val isSandboxDisabled: Boolean,
+        val paintsWithGpu: Boolean,
+    ) : EngineEvent
 
     data class FailedToStart(val reason: String) : EngineEvent
 
@@ -521,6 +526,7 @@ sealed interface EngineEvent {
             return when (json.text("event")) {
                 "engineStarted" -> Started(
                     json.text("userAgent").orEmpty(),
+                    json.text("compatibleUserAgent").orEmpty(),
                     json.boolean("isSandboxDisabled"),
                     json.boolean("paintsWithGpu"),
                 )

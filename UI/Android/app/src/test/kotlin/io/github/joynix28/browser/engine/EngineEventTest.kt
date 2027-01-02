@@ -20,7 +20,7 @@ private fun json(text: String): JsonObject = Json.parseToJsonElement(text).jsonO
 
 /** Each event of the engine, as HubConnection.cpp writes it. */
 internal val sampleEvents = mapOf(
-    "engineStarted" to """{"userAgent":"Mozilla/5.0","isSandboxDisabled":true,"paintsWithGpu":false}""",
+    "engineStarted" to """{"userAgent":"Mozilla/5.0","compatibleUserAgent":"Mozilla/5.0","isSandboxDisabled":true,"paintsWithGpu":false}""",
     "engineFailed" to """{"reason":"No reason"}""",
     "engineStopped" to "{}",
     "tabCreated" to """{"request":3,"view":7,"state":{"url":"https://example.com/","title":"Example"}}""",

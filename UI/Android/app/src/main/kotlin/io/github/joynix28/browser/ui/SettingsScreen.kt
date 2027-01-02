@@ -515,6 +515,7 @@ fun <T> ChoiceDialog(
     selected: T,
     label: @Composable (T) -> String,
     onDismiss: () -> Unit,
+    explanation: String? = null,
     onChoose: (T) -> Unit,
 ) = AlertDialog(
     onDismissRequest = onDismiss,
@@ -527,6 +528,7 @@ fun <T> ChoiceDialog(
                     onDismiss()
                 }, Modifier.padding(horizontal = 0.dp))
             }
+            if (explanation != null) Text(explanation, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium)
         }
     },
     confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.action_cancel)) } },

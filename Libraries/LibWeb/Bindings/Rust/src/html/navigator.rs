@@ -235,10 +235,6 @@ impl Navigator {
         Ok(navigator_mixins::oscpu(&self.settings()))
     }
 
-    pub(crate) fn build_id(&self, _: &BrandedCallContext<'_>) -> WebIdlResult<Utf16String> {
-        Ok(navigator_mixins::build_id())
-    }
-
     pub(crate) fn language(&self, _: &BrandedCallContext<'_>) -> WebIdlResult<Utf16String> {
         Ok(navigator_mixins::language())
     }

@@ -220,11 +220,6 @@ pub(crate) fn oscpu(settings: &CppEnvironmentSettingsObject) -> Utf16String {
     Utf16String::from_utf8(&output)
 }
 
-// NB: The build date every Gecko release reports since its build identifier was frozen.
-pub(crate) fn build_id() -> Utf16String {
-    Utf16String::from_ascii(b"20181001000000")
-}
-
 // https://html.spec.whatwg.org/multipage/system-state.html#dom-navigator-language
 // FIXME: Honor WebDriver BiDi emulated language.
 pub(crate) fn language() -> Utf16String {

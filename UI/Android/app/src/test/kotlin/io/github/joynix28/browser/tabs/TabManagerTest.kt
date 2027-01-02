@@ -60,7 +60,7 @@ class TabManagerTest {
         restore(restoresTabs = true)
         setViewport(viewport)
         setInForeground(true)
-        handle(EngineEvent.Started("Mozilla/5.0", isSandboxDisabled = true, paintsWithGpu = false))
+        handle(EngineEvent.Started("Mozilla/5.0", "Mozilla/5.0", isSandboxDisabled = true, paintsWithGpu = false))
     }
 
     /** The open tabs are written down a moment after they change. */
@@ -93,14 +93,14 @@ class TabManagerTest {
     @Test
     fun `a page for computers is as wide as there, and says so to the site`() = runTest {
         val tabs = runningManager()
-        tabs.setUserAgent("Mozilla/5.0 (Linux; Android 10; K) Ladybird/1.0 Mobile Safari/537.36")
+        tabs.setUserAgent("Mozilla/5.0 (Android 10; Mobile) Lagon/16")
         val id = tabs.open("https://example.com/")
         tabs.createRequestedViews()
         sent.clear()
         tabs.setDesktop(id, true)
         assertEquals(listOf("setUserAgent", "setViewport", "reload"), sentNames)
         assertEquals(
-            "Mozilla/5.0 (X11; Linux x86_64) Ladybird/1.0 Safari/537.36",
+            "Mozilla/5.0 (X11; Linux x86_64) Lagon/16",
             sent.first().getValue("userAgent").jsonPrimitive.content,
         )
         assertEquals(1100.0, 1080 / sent[1].ratio(), 0.5)
@@ -135,14 +135,14 @@ class TabManagerTest {
     @Test
     fun `each tab has its own kind of pages`() = runTest {
         val tabs = runningManager()
-        tabs.setUserAgent("(Linux; Android 10; K) Mobile Safari")
+        tabs.setUserAgent("(Android 10; Mobile) Lagon/16")
         val first = tabs.open("https://example.com/1")
         tabs.open("https://example.com/2")
         tabs.createRequestedViews()
         tabs.setDesktop(first, true)
         sent.clear()
         tabs.select(first)
-        assertEquals("(X11; Linux x86_64) Safari", sent.single { "userAgent" in it }.getValue("userAgent").jsonPrimitive.content)
+        assertEquals("(X11; Linux x86_64) Lagon/16", sent.single { "userAgent" in it }.getValue("userAgent").jsonPrimitive.content)
         val third = tabs.open("https://example.com/3", openedFrom = first)
         assertEquals(true, tabs.state.value.find(third)?.isDesktop)
         val fourth = tabs.open("https://example.com/4")
@@ -179,7 +179,7 @@ class TabManagerTest {
         val tabs = manager()
         tabs.open("https://example.com/")
         assertEquals(emptyList<String>(), sentNames)
-        tabs.handle(EngineEvent.Started("", isSandboxDisabled = true, paintsWithGpu = false))
+        tabs.handle(EngineEvent.Started("", "", isSandboxDisabled = true, paintsWithGpu = false))
         assertEquals(emptyList<String>(), sentNames)
         tabs.setViewport(viewport)
         assertEquals(listOf("openTab"), sentNames)

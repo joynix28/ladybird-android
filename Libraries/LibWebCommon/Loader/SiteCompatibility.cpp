@@ -53,6 +53,8 @@ static ErrorOr<Vector<UserAgentTransformation>> parse_user_agent_transformations
             TRY(result.try_append(UserAgentTransformation::HideLadybird));
         else if (transformation.as_string() == "hide_Chromium"sv)
             TRY(result.try_append(UserAgentTransformation::HideChromium));
+        else if (transformation.as_string() == "name_Firefox"sv)
+            TRY(result.try_append(UserAgentTransformation::NameFirefox));
         else
             return Error::from_string_literal("Unknown User-Agent transformation");
     }
@@ -180,6 +182,20 @@ static String remove_product(StringView user_agent, StringView name)
     return MUST(builder.to_string());
 }
 
+#if defined(AK_OS_ANDROID)
+// Has the browser name Firefox besides itself, as in the compatible User-Agent, whatever device it says that it is on.
+static String name_Firefox(StringView user_agent)
+{
+    auto end_of_platform = user_agent.find(')');
+    if (!end_of_platform.has_value() || user_agent.contains("Firefox/"sv))
+        return MUST(String::from_utf8(user_agent));
+    // NB: On computers, Firefox gives the same date in all of its versions.
+    auto engine_version = user_agent.contains("Mobile"sv) ? FIREFOX_VERSION ""sv : "20100101"sv;
+    return MUST(String::formatted("{}; rv:{}) Gecko/{} Firefox/{}{}", user_agent.substring_view(0, *end_of_platform),
+        FIREFOX_VERSION, engine_version, FIREFOX_VERSION, user_agent.substring_view(*end_of_platform + 1)));
+}
+#endif
+
 static String cap_chromium_version(String const& user_agent, u32 maximum)
 {
     GenericLexer lexer { user_agent.bytes_as_string_view() };
@@ -213,6 +229,11 @@ String SiteCompatibilityRule::apply_user_agent_transformations(StringView user_a
             transformed_user_agent = move(without_chrome);
             break;
         }
+        case UserAgentTransformation::NameFirefox:
+#if defined(AK_OS_ANDROID)
+            transformed_user_agent = name_Firefox(transformed_user_agent);
+#endif
+            break;
         }
     }
     if (m_max_chromium_major_version.has_value())

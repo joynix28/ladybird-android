@@ -39,7 +39,13 @@ class Engine(
     sealed interface Status {
         data object Starting : Status
 
-        data class Running(val userAgent: String, val isSandboxDisabled: Boolean, val paintsWithGpu: Boolean) : Status
+        data class Running(
+            val userAgent: String,
+            /** What the browser says that it is to a site that turns away those that it does not know. */
+            val compatibleUserAgent: String,
+            val isSandboxDisabled: Boolean,
+            val paintsWithGpu: Boolean,
+        ) : Status
 
         /** The engine ran, and then ended by mistake, or because the system needed the memory. */
         data object Stopped : Status
@@ -158,7 +164,8 @@ class Engine(
 
     private fun follow(event: EngineEvent) {
         when (event) {
-            is EngineEvent.Started -> _status.value = Status.Running(event.userAgent, event.isSandboxDisabled, event.paintsWithGpu)
+            is EngineEvent.Started -> _status.value =
+                Status.Running(event.userAgent, event.compatibleUserAgent, event.isSandboxDisabled, event.paintsWithGpu)
             is EngineEvent.FailedToStart -> _status.value = Status.Failed(event.reason)
             EngineEvent.Stopped -> _status.value = Status.Stopped
             else -> {}

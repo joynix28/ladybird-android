@@ -20,6 +20,7 @@ import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.settings.CookiePolicy
 import io.github.joynix28.browser.settings.HttpsOnly
 import io.github.joynix28.browser.settings.Protection
+import io.github.joynix28.browser.settings.SiteIdentity
 import io.github.joynix28.browser.settings.Technology
 
 interface ProtectionActions {
@@ -46,6 +47,7 @@ fun ProtectionScreen(
     val protection = settings.protection
     var isChoosingHttps by rememberSaveable { mutableStateOf(false) }
     var isChoosingCookies by rememberSaveable { mutableStateOf(false) }
+    var isChoosingIdentity by rememberSaveable { mutableStateOf(false) }
 
     fun change(change: (Protection) -> Protection) = actions.change { it.copy(protection = change(it.protection)) }
 
@@ -84,6 +86,11 @@ fun ProtectionScreen(
                 actions.change { it.copy(sendsPrivacySignal = isOn) }
             })
         }
+        item {
+            ChoiceRow(stringResource(R.string.site_identity), Modifier.testTag("site_identity"), detail = stringResource(settings.identity.label)) {
+                isChoosingIdentity = true
+            }
+        }
         title(R.string.sites_cookies)
         item {
             ChoiceRow(stringResource(R.string.cookies_policy), detail = stringResource(protection.cookies.label)) { isChoosingCookies = true }
@@ -109,6 +116,16 @@ fun ProtectionScreen(
             { isChoosingCookies = false },
         ) { policy -> change { it.copy(cookies = policy) } }
     }
+    if (isChoosingIdentity) {
+        ChoiceDialog(
+            stringResource(R.string.site_identity),
+            SiteIdentity.entries,
+            settings.identity,
+            { stringResource(it.label) },
+            { isChoosingIdentity = false },
+            explanation = stringResource(R.string.site_identity_text),
+        ) { identity -> actions.change { it.copy(identity = identity) } }
+    }
     if (isChoosingHttps) {
         ChoiceDialog(
             stringResource(R.string.https_only),
@@ -119,6 +136,13 @@ fun ProtectionScreen(
         ) { choice -> change { it.withHttpsOnly(choice) } }
     }
 }
+
+@get:StringRes
+private val SiteIdentity.label: Int
+    get() = when (this) {
+        SiteIdentity.Own -> R.string.identity_own
+        SiteIdentity.Compatible -> R.string.identity_compatible
+    }
 
 @get:StringRes
 private val HttpsOnly.label: Int
