@@ -20,6 +20,10 @@ import io.github.joynix28.browser.data.SiteIcon
 import io.github.joynix28.browser.downloads.DownloadManager
 import io.github.joynix28.browser.downloads.DownloadNotifications
 import io.github.joynix28.browser.downloads.DownloadStore
+import io.github.joynix28.browser.drm.KeySystem
+import io.github.joynix28.browser.drm.MediaKeysHost
+import io.github.joynix28.browser.drm.PlatformContentKeys
+import io.github.joynix28.browser.drm.SiteNames
 import io.github.joynix28.browser.engine.Engine
 import io.github.joynix28.browser.engine.EngineEvent
 import io.github.joynix28.browser.engine.EngineFiles
@@ -56,8 +60,11 @@ import io.github.joynix28.browser.ui.ClearableData
 import io.github.joynix28.browser.ui.Period
 import io.github.joynix28.browser.updates.Updater
 import io.github.joynix28.browser.widget.WidgetUpdater
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -71,8 +78,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.io.File
-import java.io.IOException
 
 /** All that the browser is made of, and how its parts hear of each other. There is one for the life of the process. */
 class Browser(private val context: Context, val scope: CoroutineScope) {
@@ -127,6 +132,20 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         offersToKeep = { origin -> settings.value?.let { it.savesPasswords && origin !in it.sitesWithoutPasswords } == true },
     )
     val passkeySecret = PasskeySecret(files.passkeys)
+
+    private val siteNames = SiteNames(File(context.noBackupFilesDir, "key-systems"))
+    private val keysDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val mediaKeys = MediaKeysHost(
+        scope = scope,
+        dispatcher = keysDispatcher,
+        available = KeySystem::available,
+        isAllowed = { settings.value?.playsProtectedContent == true },
+        open = { keySystem, question ->
+            val isPrivate = question.viewId?.let(::isPrivate) ?: true
+            PlatformContentKeys(keySystem, siteNames.nameOf(question.origin, isPrivate), keysDispatcher.asExecutor())
+        },
+        answer = { question, reply -> engine.commands.answer(question, reply) },
+    )
     val appLinks = AppLinks(context)
 
     val updater = Updater(context, settingsRepository, scope)
@@ -152,6 +171,7 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
                 pictureInPicture.handle(event)
                 webNotifications.handle(event)
                 logins.handle(event)
+                mediaKeys.handle(event)
                 record(event)
             }
         }
@@ -264,6 +284,7 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
     /** Answers what the user has no say in. Returns false for what the user has to answer. */
     private fun answerWithoutUser(question: Question): Boolean {
         when (question) {
+            is Question.MediaKeys -> mediaKeys.handle(question)
             is Question.ReadClipboard -> clipboard.answer(question)
             is Question.DownloadPath -> downloads.answer(question)
             is Question.Position -> location.answer(question)

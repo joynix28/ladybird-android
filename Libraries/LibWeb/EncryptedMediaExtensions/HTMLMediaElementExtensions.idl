@@ -1,0 +1,7 @@
+// https://w3c.github.io/encrypted-media/#htmlmediaelement-extensions
+partial interface HTMLMediaElement {
+    [SecureContext] readonly attribute MediaKeys? mediaKeys;
+    attribute EventHandler onencrypted;
+    attribute EventHandler onwaitingforkey;
+    [CreatesPromise, SecureContext] Promise<undefined> setMediaKeys(MediaKeys? mediaKeys);
+};

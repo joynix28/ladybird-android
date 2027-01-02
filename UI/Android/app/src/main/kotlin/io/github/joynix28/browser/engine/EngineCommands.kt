@@ -358,6 +358,8 @@ class EngineCommands(private val send: (String) -> Unit) {
     fun answer(question: Question.CaptureAuthorization, granted: Boolean) =
         answer(question) { put("granted", granted) }
 
+    fun answer(question: Question.MediaKeys, reply: JsonObject) = answer(question) { put("answer", reply.toString()) }
+
     fun answer(question: Question.ReadClipboard, text: String?, html: String?) = answer(question) {
         text?.let { put("text", it) }
         html?.let { put("html", it) }

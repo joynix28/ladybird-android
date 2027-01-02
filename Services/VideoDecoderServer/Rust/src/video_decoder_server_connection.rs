@@ -4,8 +4,12 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+use crate::audio_decoder_session::AudioDecoderSession;
+use crate::encryption::frame_encryption_from_message;
 use crate::ipc_types::video_decoder_server::messages::{
-    CreateDecoder, CreateDecoderResponse, SignalEndOfStream, SignalEndOfStreamResponse, SubmitCodedFrameResponse,
+    CreateAudioDecoder, CreateAudioDecoderResponse, CreateDecoder, CreateDecoderResponse, DecodeAudioFrame,
+    DecodeAudioFrameResponse, DestroyAudioDecoder, DrainAudioDecoder, DrainAudioDecoderResponse, FlushAudioDecoder,
+    SignalEndOfStream, SignalEndOfStreamResponse, SubmitCodedFrameResponse,
 };
 use crate::ipc_types::{video_decoder_client, video_decoder_server};
 use ak::time::Duration;
@@ -20,6 +24,7 @@ use libmedia_rust::coded_frame::CodedFrame;
 use libmedia_rust::color::color_metadata::ColorMetadata;
 use libmedia_rust::decoder_capabilities::CodecQuery;
 use libmedia_rust::decoder_error::{DecoderError, DecoderErrorCategory, DecoderErrorOr};
+use libmedia_rust::encryption::FrameEncryption;
 use libmedia_rust::frame_flags::FrameFlags;
 use libmedia_rust::thread_safe_weakable::{ThreadSafeWeakRef, ThreadSafeWeakable};
 use libmedia_rust::video_bitstream_metadata::VideoBitstreamMetadata;
@@ -48,12 +53,13 @@ struct Submission {
     maximum_scene_luminance: Option<f32>,
     bitstream_metadata: VideoBitstreamMetadata,
     new_codec_configuration: Option<Vec<u8>>,
+    encryption: Option<Arc<FrameEncryption>>,
     intent: DecodeIntent,
     output_target: Option<Duration>,
 }
 
 enum Command {
-    Submission(Submission, Reply<SubmitCodedFrameResponse>),
+    Submission(Box<Submission>, Reply<SubmitCodedFrameResponse>),
     EndOfStream(Reply<SignalEndOfStreamResponse>),
     Flush { generation: u32 },
     ReplaceRing { ring: Option<SharedMemoryMapping> },
@@ -354,6 +360,7 @@ impl DecoderSessionThread {
             new_codec_configuration,
         );
         coded_frame.set_maximum_scene_luminance(submission.maximum_scene_luminance);
+        coded_frame.set_encryption(submission.encryption.take());
         Ok(coded_frame)
     }
 
@@ -369,6 +376,14 @@ impl DecoderSessionThread {
                 return;
             }
         };
+
+        if coded_frame.encryption().is_some() && !self.decoder.as_ref().unwrap().decodes_encrypted_frames() {
+            self.fail(DecoderError::with_description(
+                DecoderErrorCategory::NotImplemented,
+                "The decoder takes no encrypted frames",
+            ));
+            return;
+        }
 
         let receive_result = self.decoder.as_mut().unwrap().receive_analyzed_coded_data(
             &coded_frame,
@@ -545,6 +560,8 @@ pub struct VideoDecoderServerConnection {
     hosted_decoders: &'static [VideoDecoderRegistration],
     // Only the connection's thread uses this.
     sessions: Mutex<HashMap<u64, Arc<DecoderSession>>>,
+    // Likewise.
+    audio_sessions: Mutex<HashMap<u64, AudioDecoderSession>>,
 
     held_frames: Mutex<HeldFrames>,
 
@@ -579,6 +596,7 @@ impl VideoDecoderServerConnection {
                 event_loop,
                 hosted_decoders,
                 sessions: Mutex::new(HashMap::new()),
+                audio_sessions: Mutex::new(HashMap::new()),
                 held_frames: Mutex::new(HeldFrames {
                     frames: HashMap::new(),
                     next_held_frame_id: 1,
@@ -639,6 +657,7 @@ impl VideoDecoderServerConnection {
             session.exit_and_join();
         }
         drop(sessions);
+        self.audio_sessions.lock().unwrap().clear();
 
         let held_frames = {
             let mut held_frames = self.held_frames.lock().unwrap();
@@ -764,6 +783,15 @@ impl video_decoder_server::Handler for Arc<VideoDecoderServerConnection> {
         let Some(session) = sessions.get(&message.decoder_id) else {
             return Ok(());
         };
+        let encryption = match message.encryption {
+            Some(encryption) => {
+                let Some(encryption) = frame_encryption_from_message(encryption) else {
+                    return Err(Misbehavior("submit_coded_frame: the encryption makes no sense"));
+                };
+                Some(encryption)
+            }
+            None => None,
+        };
         let submission = Submission {
             generation: message.generation,
             ring_offset: message.ring_offset,
@@ -775,10 +803,11 @@ impl video_decoder_server::Handler for Arc<VideoDecoderServerConnection> {
             maximum_scene_luminance: message.maximum_scene_luminance,
             bitstream_metadata: message.bitstream_metadata,
             new_codec_configuration: message.new_codec_configuration,
+            encryption,
             intent: message.intent,
             output_target: message.output_target,
         };
-        session.enqueue(Command::Submission(submission, reply));
+        session.enqueue(Command::Submission(Box::new(submission), reply));
         Ok(())
     }
 
@@ -809,6 +838,56 @@ impl video_decoder_server::Handler for Arc<VideoDecoderServerConnection> {
             held_frames.frames.remove(&message.frame_id)
         };
         drop(frame);
+        Ok(())
+    }
+
+    fn create_audio_decoder(
+        &mut self,
+        message: CreateAudioDecoder,
+        reply: Reply<CreateAudioDecoderResponse>,
+    ) -> Result<(), Misbehavior> {
+        let mut audio_sessions = self.audio_sessions.lock().unwrap();
+        if audio_sessions.contains_key(&message.decoder_id) {
+            return Err(Misbehavior("create_audio_decoder: decoder ID already exists"));
+        }
+        let decoder_id = message.decoder_id;
+        if let Ok(session) = AudioDecoderSession::create(message, reply) {
+            audio_sessions.insert(decoder_id, session);
+        }
+        Ok(())
+    }
+
+    fn destroy_audio_decoder(&mut self, message: DestroyAudioDecoder) -> Result<(), Misbehavior> {
+        self.audio_sessions.lock().unwrap().remove(&message.decoder_id);
+        Ok(())
+    }
+
+    fn decode_audio_frame(
+        &mut self,
+        message: DecodeAudioFrame,
+        reply: Reply<DecodeAudioFrameResponse>,
+    ) -> Result<(), Misbehavior> {
+        if let Some(session) = self.audio_sessions.lock().unwrap().get(&message.decoder_id) {
+            session.decode(message, reply);
+        }
+        Ok(())
+    }
+
+    fn drain_audio_decoder(
+        &mut self,
+        message: DrainAudioDecoder,
+        reply: Reply<DrainAudioDecoderResponse>,
+    ) -> Result<(), Misbehavior> {
+        if let Some(session) = self.audio_sessions.lock().unwrap().get(&message.decoder_id) {
+            session.drain(reply);
+        }
+        Ok(())
+    }
+
+    fn flush_audio_decoder(&mut self, message: FlushAudioDecoder) -> Result<(), Misbehavior> {
+        if let Some(session) = self.audio_sessions.lock().unwrap().get(&message.decoder_id) {
+            session.flush();
+        }
         Ok(())
     }
 

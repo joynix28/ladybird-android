@@ -38,7 +38,11 @@ impl TouchBehaviors {
     pub(super) fn at(vm: &Vm, target: DomNode) -> Self {
         let cx = on_main_thread(vm);
         let mut behaviors = Self::ALL;
-        for ancestor in shadow_including_inclusive_ancestors(vm, Some(target)).values().iter().copied() {
+        for ancestor in shadow_including_inclusive_ancestors(vm, Some(target))
+            .values()
+            .iter()
+            .copied()
+        {
             if !pointer_input::is_element(cx, ancestor.cell()) {
                 continue;
             }

@@ -6,6 +6,7 @@
  */
 
 use crate::decoders::registry::create_audio_decoder;
+use crate::remote_audio_decoder::RemoteAudioDecoder;
 use libmedia_rust::audio_decoder::AudioDecoder;
 use libmedia_rust::audio_decoder_registry::CreatedAudioDecoder;
 use libmedia_rust::codec_id::CodecID;
@@ -101,6 +102,17 @@ impl AudioDecoderSequence {
                 "Coded frame starting a decode sequence carries no codec configuration",
             ));
         };
+        // The decoders of this process have no keys.
+        if frame.encryption().is_some() {
+            return Ok(CreatedAudioDecoder {
+                decoder: RemoteAudioDecoder::try_create(
+                    self.codec.codec_id(),
+                    &track.audio_data().sample_specification,
+                    codec_initialization_data,
+                )?,
+                selection: AudioDecoderSelection::default(),
+            });
+        }
         create_audio_decoder(
             &self.codec,
             &track.audio_data().sample_specification,
@@ -132,7 +144,8 @@ impl AudioDecoderSequence {
             return self.receive_into_decoder(frame, on_fallback);
         }
 
-        let codec_changed = self.decoder_codec_id != frame.codec_id();
+        let codec_changed = self.decoder_codec_id != frame.codec_id()
+            || frame.encryption().is_some() != self.decoder.as_ref().unwrap().decodes_encrypted_frames();
         if codec_changed && frame.new_codec_configuration().is_none() {
             self.replace_decoder_once_drained(frame, None);
             return Ok(());

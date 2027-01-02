@@ -8,7 +8,9 @@ endif()
 
 add_executable(VideoDecoderServer main.cpp)
 
-if (LINUX OR ANDROID)
+if (ANDROID)
+    target_sources(VideoDecoderServer PRIVATE SandboxAndroid.cpp)
+elseif (LINUX)
     target_sources(VideoDecoderServer PRIVATE SandboxLinux.cpp)
 elseif (APPLE)
     target_sources(VideoDecoderServer PRIVATE SandboxMacOS.cpp)

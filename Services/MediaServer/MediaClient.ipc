@@ -21,6 +21,9 @@ endpoint MediaClient
     playback_session_media_stream_scan_state_changed(u64 session_id, u64 stream_id, Media::DemuxerScanState scan_state) =|
     playback_session_error(u64 session_id, Media::DecoderError error) =|
     playback_session_refused(u64 session_id, Media::DecoderError error) =|
+    playback_session_initialization_data_encountered(u64 session_id, String initialization_data_type, ByteBuffer initialization_data) =|
+    // Playback needs a key that it was not given. This can come more than once for the same key.
+    playback_session_waiting_for_key(u64 session_id) =|
     playback_session_video_resized(u64 session_id, Media::VideoSinkHandle handle, u32 width, u32 height) =|
 
     playback_session_live_source_added(u64 session_id, u64 source_id, Media::Track track) =|

@@ -12,6 +12,7 @@ use crate::ipc_types::media_server::{self, messages};
 use crate::ipc_types::{media_client, media_server as media_server_endpoint, video_presentation_server};
 use crate::live_audio_source::LiveAudioSource;
 use crate::live_picture_source::LivePictureSource;
+use crate::media_keys::{platform_key_from_message, remember_platform_keys};
 use crate::media_source_extensions::source_buffer_processor::{Command, commands};
 use crate::media_support::{file_media_support, trim_whitespace};
 use crate::playback_manager::{PlaybackManager, PlaybackManagerVideoEdgeRegistry};
@@ -780,6 +781,24 @@ impl media_server::Handler for Rc<ConnectionFromClient> {
     fn set_duration(&mut self, message: messages::SetDuration) -> Result<(), Misbehavior> {
         if let Some(session) = self.find_playback_session(message.session_id) {
             session.manager().set_duration(message.duration);
+        }
+        Ok(())
+    }
+
+    fn set_playback_session_media_keys(
+        &mut self,
+        message: messages::SetPlaybackSessionMediaKeys,
+    ) -> Result<(), Misbehavior> {
+        let keys = message
+            .keys
+            .iter()
+            .map(platform_key_from_message)
+            .collect::<Option<Vec<_>>>()
+            .ok_or(Misbehavior("set_playback_session_media_keys: Malformed key"))?;
+        let key_ids = keys.iter().map(|(key_id, _)| *key_id).collect();
+        remember_platform_keys(keys);
+        if let Some(session) = self.find_playback_session(message.session_id) {
+            session.set_available_keys(key_ids);
         }
         Ok(())
     }

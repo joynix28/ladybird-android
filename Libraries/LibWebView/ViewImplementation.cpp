@@ -234,6 +234,7 @@ void ViewImplementation::leave_browser()
     on_update_phone_prompt = nullptr;
     on_dismiss_passkey_prompt = nullptr;
     on_request_pin = nullptr;
+    on_request_media_keys = nullptr;
     on_show_passkey_message = nullptr;
     // Nor does the frontend take back what the view asked it, as those requests went with it.
     on_cancel_permission_prompts = nullptr;

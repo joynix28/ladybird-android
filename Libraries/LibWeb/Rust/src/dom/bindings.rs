@@ -6626,6 +6626,8 @@ pub enum MediaObject {
     TextTracks,
     /// https://w3c.github.io/media-source/#mediasource-attach
     AttachedMediaSource,
+    /// https://w3c.github.io/encrypted-media/#dom-htmlmediaelement-mediakeys
+    MediaKeys,
 }
 
 /// The object `object` of `this`, a media element, if it has one.
@@ -6638,6 +6640,17 @@ pub fn media_object(cx: impl OnMainThread, this: &NodeCell, object: MediaObject)
         MediaObject::VideoTracks => core.video_tracks.get(),
         MediaObject::TextTracks => core.text_tracks.get(),
         MediaObject::AttachedMediaSource => core.attached_media_source.get(),
+        MediaObject::MediaKeys => core.state.get().and_then(|state| state.media_keys.get()),
+    }
+}
+
+/// Makes the object the media keys of `this`, a media element, or takes them away.
+/// https://w3c.github.io/encrypted-media/#dom-htmlmediaelement-setmediakeys
+pub fn set_media_keys_of_media_element(cx: impl OnMainThread, this: &NodeCell, media_keys: Option<InterfaceObjectRef>) {
+    let media_keys_member = &media_core_of(cx, this).state.ensure().media_keys;
+    match media_keys {
+        Some(media_keys) => media_keys_member.set(media_keys),
+        None => media_keys_member.clear(),
     }
 }
 

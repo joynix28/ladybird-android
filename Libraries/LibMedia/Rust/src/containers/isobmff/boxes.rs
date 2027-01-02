@@ -9,6 +9,7 @@ use crate::codec_parameters::ParsedCodec;
 use crate::color::coding_independent_code_points::CodingIndependentCodePoints;
 use crate::color::color_metadata::{ColorMetadata, ContentLightLevelInformation, MasteringDisplayColorVolume};
 use crate::containers::isobmff::box_types::FourCC;
+use crate::encryption::{FrameEncryption, TrackEncryption};
 use crate::insertion_ordered_map::InsertionOrderedMap;
 use crate::track::{AudioData, Kind, Track, VideoData};
 use crate::track_type::TrackType;
@@ -82,6 +83,7 @@ pub struct SampleEntry {
     pub parsed_codec: Option<ParsedCodec>,
     pub video: Option<VideoSampleData>,
     pub audio: Option<AudioSampleData>,
+    pub encryption: Option<TrackEncryption>,
 }
 
 impl Default for SampleEntry {
@@ -93,6 +95,7 @@ impl Default for SampleEntry {
             parsed_codec: None,
             video: None,
             audio: None,
+            encryption: None,
         }
     }
 }
@@ -238,6 +241,8 @@ pub struct Movie {
     pub duration: Option<u64>,
     pub has_movie_extends_box: bool,
     pub tracks: TrackEntries,
+    // The Protection System Specific Header boxes, one after the other, for the key systems to read.
+    pub protection_headers: Vec<u8>,
 }
 
 impl Default for Movie {
@@ -247,6 +252,7 @@ impl Default for Movie {
             duration: None,
             has_movie_extends_box: false,
             tracks: TrackEntries::default(),
+            protection_headers: Vec::new(),
         }
     }
 }
@@ -262,13 +268,15 @@ impl Movie {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrackFragmentContext {
     pub timescale: u32,
     pub composition_to_presentation_offset: i64,
     pub sample_description_count: usize,
     pub sample_defaults: TrackFragmentSampleDefaults,
     pub next_decode_time: i64,
+    // How the samples of each sample description are encrypted, in the order of the descriptions.
+    pub encryption_of_sample_descriptions: Arc<Vec<Option<TrackEncryption>>>,
 }
 
 impl Default for TrackFragmentContext {
@@ -279,6 +287,7 @@ impl Default for TrackFragmentContext {
             sample_description_count: 0,
             sample_defaults: TrackFragmentSampleDefaults::default(),
             next_decode_time: 0,
+            encryption_of_sample_descriptions: Arc::default(),
         }
     }
 }
@@ -305,6 +314,8 @@ pub struct TrackRun {
     pub sample_sizes: Vec<u32>,
     pub sample_flags: Vec<u32>,
     pub sample_composition_time_offsets: Vec<i64>,
+    // Empty if no sample of the run is encrypted.
+    pub sample_encryption: Vec<Option<Arc<FrameEncryption>>>,
 }
 
 impl Default for TrackRun {
@@ -323,6 +334,7 @@ impl Default for TrackRun {
             sample_sizes: Vec::new(),
             sample_flags: Vec::new(),
             sample_composition_time_offsets: Vec::new(),
+            sample_encryption: Vec::new(),
         }
     }
 }
@@ -373,6 +385,10 @@ impl TrackRun {
         self.defaults.sample_flags
     }
 
+    pub fn encryption_of_sample(&self, index: u32) -> Option<&Arc<FrameEncryption>> {
+        self.sample_encryption.get(index as usize)?.as_ref()
+    }
+
     pub fn composition_time_offset_of_sample(&self, index: u32) -> i64 {
         if self.sample_composition_time_offsets.is_empty() {
             0
@@ -389,6 +405,8 @@ pub struct MovieFragment {
     pub uses_movie_fragment_relative_addressing: bool,
     pub all_track_fragments_have_decode_times: bool,
     pub track_runs: Vec<TrackRun>,
+    // As those of the movie. A stream that changes its keys as it goes on has them here.
+    pub protection_headers: Vec<u8>,
 }
 
 impl Default for MovieFragment {
@@ -399,6 +417,7 @@ impl Default for MovieFragment {
             uses_movie_fragment_relative_addressing: false,
             all_track_fragments_have_decode_times: true,
             track_runs: Vec::new(),
+            protection_headers: Vec::new(),
         }
     }
 }

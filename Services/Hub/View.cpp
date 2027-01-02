@@ -336,6 +336,17 @@ void View::forward_callbacks_to_ui(bool is_tab)
             }));
         };
 
+        on_request_media_keys = [this](URL::Origin const& origin, String const& request, Function<void(String const&)> on_answer) {
+            auto* ui = ConnectionFromUI::the();
+            if (!ui) {
+                on_answer({});
+                return;
+            }
+            FFI::async_view_request_media_keys(ui->service(), view_id(), origin, request, m_replies.track([on_answer = move(on_answer)](IPC::ReplyOr<String> reply) {
+                on_answer(reply.value_or({}));
+            }));
+        };
+
         on_show_passkey_message = [this](WebView::PasskeyMessage message, String const& rp_id) {
             if (auto* ui = ConnectionFromUI::the())
                 ui->send<Messages::HubClient::ViewShowPasskeyMessage>(view_id(), message, rp_id);

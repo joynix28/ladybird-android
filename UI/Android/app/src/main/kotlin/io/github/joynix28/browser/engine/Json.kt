@@ -1,5 +1,7 @@
 package io.github.joynix28.browser.engine
 
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -11,6 +13,12 @@ import kotlinx.serialization.json.longOrNull
 
 // What the engine sends comes from a process that reads pages, so a member that is missing or of another type is as good
 // as none, rather than a reason to stop.
+
+internal fun jsonObjectOf(text: String): JsonObject? = try {
+    Json.parseToJsonElement(text) as? JsonObject
+} catch (_: SerializationException) {
+    null
+}
 
 internal fun JsonObject.primitive(key: String): JsonPrimitive? = this[key] as? JsonPrimitive
 

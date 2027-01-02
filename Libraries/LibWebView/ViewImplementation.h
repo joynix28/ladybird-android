@@ -962,6 +962,8 @@ public:
     Function<void(Gfx::Color)> on_theme_color_change;
     Function<void(Web::HTML::CrossProcessId document_id, URL::Origin const&, Utf16String const& name)> on_enter_autofill_field;
     Function<void(URL::Origin const&, Vector<Utf16String> const& names, Vector<Utf16String> const& values)> on_submit_autofill_fields;
+    // A document of the origin asks a key system for protected media, which the application holds, for something.
+    Function<void(URL::Origin const&, String const& request, Function<void(String const&)> on_answer)> on_request_media_keys;
     Function<void(Gfx::Color)> on_page_background_color_change;
     Function<void(Web::ScreenWakeLockState)> on_screen_wake_lock_state_changed;
     enum class WebContentCrashReason {

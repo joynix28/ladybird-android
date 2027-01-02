@@ -7,6 +7,7 @@
 use crate::callback_slot::CallbackSlot;
 use crate::client::{Client, media_server_gone_error};
 use crate::event_loop::current_event_loop;
+pub use crate::ipc_types::Media_PlatformMediaKey as PlatformMediaKey;
 use crate::ipc_types::{media_client, media_server};
 use crate::promise::Promise;
 use crate::remote_live_source::RemoteLiveSource;
@@ -49,6 +50,8 @@ pub type DurationChangeCallback = Rc<dyn Fn(Duration)>;
 pub type SeekDecidedCallback = Rc<dyn Fn(SeekDecision)>;
 pub type ErrorCallback = Rc<dyn Fn(DecoderError)>;
 pub type VideoResizeHandler = Rc<dyn Fn(Size<u32>)>;
+// The type of the initialization data, https://www.w3.org/TR/eme-initdata-registry/, and the data.
+pub type InitializationDataCallback = Rc<dyn Fn(&str, &[u8])>;
 
 struct VideoSink {
     track_identifier: u64,
@@ -129,6 +132,8 @@ pub struct RemotePlaybackManager {
     // range.
     on_seekable_ranges_change: CallbackSlot<PlaybackManagerCallback>,
     on_error: CallbackSlot<ErrorCallback>,
+    on_initialization_data: CallbackSlot<InitializationDataCallback>,
+    on_waiting_for_key: CallbackSlot<PlaybackManagerCallback>,
 }
 
 fn call(callback: &CallbackSlot<PlaybackManagerCallback>) {
@@ -212,6 +217,8 @@ impl RemotePlaybackManager {
             on_seek_decided: CallbackSlot::new(),
             on_seekable_ranges_change: CallbackSlot::new(),
             on_error: CallbackSlot::new(),
+            on_initialization_data: CallbackSlot::new(),
+            on_waiting_for_key: CallbackSlot::new(),
         }
     }
 
@@ -292,6 +299,36 @@ impl RemotePlaybackManager {
 
     pub fn set_on_error(&self, callback: Option<ErrorCallback>) {
         self.on_error.set(callback);
+    }
+
+    // Called with what a page needs to ask for the keys of encrypted media, as the media turns up.
+    pub fn set_on_initialization_data(&self, callback: Option<InitializationDataCallback>) {
+        self.on_initialization_data.set(callback);
+    }
+
+    // Called each time that playback needs a key that it was not given.
+    pub fn set_on_waiting_for_key(&self, callback: Option<PlaybackManagerCallback>) {
+        self.on_waiting_for_key.set(callback);
+    }
+
+    // Tells the server which keys it can have media decoded with from now on.
+    pub fn set_media_keys(&self, keys: Vec<PlatformMediaKey>) {
+        if self.can_send() {
+            self.send(media_server::messages::SetPlaybackSessionMediaKeys {
+                session_id: self.session_id,
+                keys,
+            });
+        }
+    }
+
+    pub(crate) fn initialization_data_encountered(&self, r#type: &str, data: &[u8]) {
+        if let Some(on_initialization_data) = self.on_initialization_data.get() {
+            on_initialization_data(r#type, data);
+        }
+    }
+
+    pub(crate) fn waiting_for_key(&self) {
+        call(&self.on_waiting_for_key);
     }
 
     fn can_send(&self) -> bool {

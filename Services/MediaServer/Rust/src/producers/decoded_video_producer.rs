@@ -636,6 +636,7 @@ impl ThreadData {
         };
         let traits = VideoStreamTraits {
             has_alpha_coded_beside_pictures: has_flag(frame.flags(), FrameFlags::AlphaIsCodedBesidePictures),
+            is_encrypted: frame.encryption().is_some(),
         };
         create_video_decoder(&decode_thread.codec, codec_initialization_data, after, &traits)
     }
@@ -842,7 +843,12 @@ impl ThreadData {
         // does.
         let stream_kind_changed = decode_thread.decoder_codec_id != frame.codec_id()
             || decode_thread.decoder_was_created_for_alpha_coded_beside_pictures
-                != has_flag(frame.flags(), FrameFlags::AlphaIsCodedBesidePictures);
+                != has_flag(frame.flags(), FrameFlags::AlphaIsCodedBesidePictures)
+            || frame.encryption().is_some()
+                && decode_thread
+                    .decoder
+                    .as_ref()
+                    .is_some_and(|decoder| !decoder.decodes_encrypted_frames());
         if decode_thread.decoder.is_none() {
             decode_thread.awaiting_sequence_parameter_set = !coded_frame_describes_its_codec(frame);
             if decode_thread.awaiting_sequence_parameter_set {

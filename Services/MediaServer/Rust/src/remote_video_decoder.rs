@@ -6,6 +6,7 @@
 
 use crate::ipc_types::video_decoder_client;
 use crate::ipc_types::{Media_DecoderCreationResult, Media_HostedDecoderInfo, video_decoder_server};
+use crate::media_keys::encryption_to_send;
 use ak::error::{Error, ErrorOr};
 use ak::time::{Duration, MonotonicTime};
 use libcore_rust::anonymous_buffer::{AnonymousBuffer, WritableSharedMemoryMapping};
@@ -51,7 +52,7 @@ fn size_of_ring_to_replace(ring_size: usize, frame_size: usize) -> usize {
     new_ring_size.min(MAXIMUM_RING_SIZE)
 }
 
-type ServerConnection = Connection<video_decoder_client::Endpoint, video_decoder_server::Endpoint>;
+pub(crate) type ServerConnection = Connection<video_decoder_client::Endpoint, video_decoder_server::Endpoint>;
 type ServerDispatcherSlot = DispatcherSlot<video_decoder_client::Endpoint, video_decoder_server::Endpoint>;
 
 type ConnectionEventLoopTask = Box<dyn FnOnce() + Send>;
@@ -340,7 +341,7 @@ struct OwnedConnection {
 
 // The connection to the VideoDecoderServer, used only on the connection thread except through weak references, whose
 // targets are reached under the reference's lock.
-struct VideoDecoderClientConnection {
+pub(crate) struct VideoDecoderClientConnection {
     connection: Arc<ServerConnection>,
 
     // Only the connection thread uses these.
@@ -351,7 +352,11 @@ struct VideoDecoderClientConnection {
 }
 
 impl VideoDecoderClientConnection {
-    fn acquire() -> ErrorOr<ThreadSafeWeakRef<VideoDecoderClientConnection>> {
+    pub(crate) fn server(&self) -> &ServerConnection {
+        &self.connection
+    }
+
+    pub(crate) fn acquire() -> ErrorOr<ThreadSafeWeakRef<VideoDecoderClientConnection>> {
         assert!(!is_current_thread(connection_thread().thread_id));
         if let Some(connection) = Self::current() {
             return Ok(connection);
@@ -428,7 +433,7 @@ impl VideoDecoderClientConnection {
     // Reports the server and shuts the connection down on its own thread, where its death is handled, for a caller
     // that found the server stuck from any other thread. The report is posted before the death is handled, so that it
     // reaches the reporter's event loop before any request for a replacement.
-    fn disconnect_from_unresponsive_server(connection: ThreadSafeWeakRef<VideoDecoderClientConnection>) {
+    pub(crate) fn disconnect_from_unresponsive_server(connection: ThreadSafeWeakRef<VideoDecoderClientConnection>) {
         connection_thread().event_loop.deferred_invoke(move || {
             // Shutting down revokes the weak reference, so it happens outside the reference's lock.
             let Some(strong_connection) = Self::current_on_connection_thread() else {
@@ -1209,8 +1214,13 @@ impl VideoDecoder for RemoteVideoDecoder {
             self.codec_configuration = try_copy_bytes(configuration)?.into_vec();
         }
 
+        let encryption = coded_frame
+            .encryption()
+            .map(|encryption| encryption_to_send(encryption))
+            .transpose()?;
         let mut frame_count = 1;
-        if self.codec.codec_id() == CodecID::VP9 {
+        // Nothing can be read from a frame that is encrypted.
+        if self.codec.codec_id() == CodecID::VP9 && encryption.is_none() {
             frame_count = vp9::frame_count(frame_to_send.data()).max(1);
         }
 
@@ -1237,6 +1247,7 @@ impl VideoDecoder for RemoteVideoDecoder {
             maximum_scene_luminance: coded_frame.maximum_scene_luminance(),
             bitstream_metadata: analyzed_frame.bitstream_metadata,
             new_codec_configuration,
+            encryption,
             intent,
             output_target: self.output_target,
         };
@@ -1257,6 +1268,10 @@ impl VideoDecoder for RemoteVideoDecoder {
             });
         });
         Ok(())
+    }
+
+    fn decodes_encrypted_frames(&self) -> bool {
+        true
     }
 
     fn signal_end_of_stream(&mut self) {

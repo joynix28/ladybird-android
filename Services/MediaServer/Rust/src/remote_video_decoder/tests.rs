@@ -15,17 +15,27 @@ use crate::decoders::raw_yuv_video_decoder::{RawYUVVideoDecoder, VideoFramePool}
 use crate::decoders::registry::tests::lock_installed_decoders_for_test;
 use crate::decoders::registry::{create_video_decoder, install_video_decoders};
 use crate::ipc_types::video_decoder_server::messages::{
-    CreateDecoder, CreateDecoderResponse, SignalEndOfStream, SignalEndOfStreamResponse, SubmitCodedFrameResponse,
+    CreateAudioDecoder, CreateAudioDecoderResponse, CreateDecoder, CreateDecoderResponse, DecodeAudioFrame,
+    DecodeAudioFrameResponse, DestroyAudioDecoder, DrainAudioDecoder, DrainAudioDecoderResponse, FlushAudioDecoder,
+    SignalEndOfStream, SignalEndOfStreamResponse, SubmitCodedFrameResponse,
 };
+use crate::ipc_types::{Media_DecodedAudio, Media_PlatformMediaKey};
+use crate::media_keys::{platform_key_from_message, remember_platform_keys};
+use crate::remote_audio_decoder::RemoteAudioDecoder;
 use crate::tests::withholding_video_decoder::{WithheldOutputs, WithholdingVideoDecoder};
 use crate::tests::{HEVC_HDR10_PLUS_IN_SEI_SCENE_PEAKS, ScenePeakChecker, TimeLimit};
+use libaudio_rust::channel_map::ChannelMap;
+use libaudio_rust::sample_specification::SampleSpecification;
 use libcore_rust::anonymous_buffer::SharedMemoryMapping;
 use libcore_rust::test_support::ManuallyPumpedEventLoop;
 use libipc_rust::Reply;
 use libipc_rust::{Arrival, DispatchStatus};
+use libmedia_rust::audio_block::AudioBlock;
+use libmedia_rust::audio_decoder::AudioDecoder;
 use libmedia_rust::codec_id::CodecID;
 use libmedia_rust::decoder_capabilities::CodecQuery;
 use libmedia_rust::decoder_selection::VideoDecoderSelection;
+use libmedia_rust::encryption::{EncryptionPattern, EncryptionScheme, FrameEncryption};
 use libmedia_rust::frame_flags::FrameFlags;
 use libmedia_rust::gfx::Size;
 use libmedia_rust::subsampling::Subsampling;
@@ -851,10 +861,76 @@ impl video_decoder_server::Handler for ServerHandler {
         Ok(())
     }
 
+    fn create_audio_decoder(
+        &mut self,
+        message: CreateAudioDecoder,
+        reply: Reply<CreateAudioDecoderResponse>,
+    ) -> Result<(), Misbehavior> {
+        let error = (message.codec_id != CodecID::AAC).then(|| {
+            DecoderError::with_description(DecoderErrorCategory::NotImplemented, "The test server only decodes AAC")
+        });
+        reply.send(CreateAudioDecoderResponse { error });
+        Ok(())
+    }
+
+    fn destroy_audio_decoder(&mut self, _: DestroyAudioDecoder) -> Result<(), Misbehavior> {
+        AUDIO_DECODERS_DESTROYED.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+
+    // The samples are those that the "encrypted" data holds.
+    fn decode_audio_frame(
+        &mut self,
+        message: DecodeAudioFrame,
+        reply: Reply<DecodeAudioFrameResponse>,
+    ) -> Result<(), Misbehavior> {
+        let Some(encryption) = message.encryption else {
+            return Err(Misbehavior("decode_audio_frame: the frame is not encrypted"));
+        };
+        let has_key = encryption.session_id == b"session";
+        reply.send(DecodeAudioFrameResponse {
+            error: (!has_key)
+                .then(|| DecoderError::with_description(DecoderErrorCategory::Invalid, "The session has no such key")),
+            output: if has_key {
+                vec![Media_DecodedAudio {
+                    timestamp: message.presentation_timestamp,
+                    sample_rate: 48_000,
+                    channel_count: 1,
+                    samples: message.data,
+                }]
+            } else {
+                Vec::new()
+            },
+        });
+        Ok(())
+    }
+
+    fn drain_audio_decoder(
+        &mut self,
+        _: DrainAudioDecoder,
+        reply: Reply<DrainAudioDecoderResponse>,
+    ) -> Result<(), Misbehavior> {
+        reply.send(DrainAudioDecoderResponse {
+            output: vec![Media_DecodedAudio {
+                timestamp: Duration::from_seconds(9),
+                sample_rate: 48_000,
+                channel_count: 1,
+                samples: 0.75f32.to_le_bytes().to_vec(),
+            }],
+        });
+        Ok(())
+    }
+
+    fn flush_audio_decoder(&mut self, _: FlushAudioDecoder) -> Result<(), Misbehavior> {
+        Ok(())
+    }
+
     fn peer_disconnected(&mut self) {
         self.server.die();
     }
 }
+
+static AUDIO_DECODERS_DESTROYED: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Default)]
 struct ServerLog {
@@ -2462,3 +2538,104 @@ fn a_task_posted_to_a_connection_event_loop_whose_thread_is_gone_is_neither_run_
 
 #[cfg(cpp_media_libraries)]
 mod real_server;
+
+fn encrypted_audio_frame(key_id: u8, samples: &[f32]) -> CodedFrame {
+    let mut frame = CodedFrame::new(
+        CodecID::AAC,
+        Duration::from_milliseconds(40),
+        Duration::from_milliseconds(40),
+        Duration::from_milliseconds(20),
+        FrameFlags::Keyframe,
+        samples.iter().flat_map(|sample| sample.to_le_bytes()).collect(),
+        None,
+    );
+    frame.set_encryption(Some(Arc::new(FrameEncryption {
+        scheme: EncryptionScheme::Counter,
+        pattern: EncryptionPattern::default(),
+        key_id: [key_id; 16],
+        initialization_vector: [1; 16],
+        subsamples: Vec::new(),
+        key: None,
+    })));
+    frame
+}
+
+fn remember_key(key_id: u8, session_id: &[u8]) {
+    let key = Media_PlatformMediaKey {
+        key_id: vec![key_id; 16],
+        key_system: vec![9; 16],
+        session_id: session_id.to_vec(),
+    };
+    remember_platform_keys(vec![platform_key_from_message(&key).unwrap()]);
+}
+
+#[test]
+fn protected_audio_is_decoded_by_the_server() {
+    let _guard = set_up();
+    remember_key(0xa1, b"session");
+    remember_key(0xa2, b"another session");
+    let specification = SampleSpecification::new(48_000, ChannelMap::default_for_channel_count(1).unwrap());
+    let destroyed_before = AUDIO_DECODERS_DESTROYED.load(Ordering::SeqCst);
+    let mut decoder = RemoteAudioDecoder::try_create(CodecID::AAC, &specification, &[0x12, 0x10]).unwrap();
+    assert!(decoder.decodes_encrypted_frames());
+
+    let mut block = AudioBlock::default();
+    let category_of_next_block = |decoder: &mut dyn AudioDecoder| {
+        let mut block = AudioBlock::default();
+        decoder.write_next_block(&mut block).unwrap_err().category()
+    };
+    assert_eq!(
+        category_of_next_block(decoder.as_mut()),
+        DecoderErrorCategory::NeedsMoreInput
+    );
+    decoder
+        .receive_coded_data(&encrypted_audio_frame(0xa1, &[0.25, 0.5]))
+        .unwrap();
+    decoder.write_next_block(&mut block).unwrap();
+    assert_eq!(block.channel_data(0), [0.25, 0.5]);
+    assert_eq!(block.media_time_start(), Duration::from_milliseconds(40));
+
+    // A key that the session does not have, and one that no session has.
+    let error = decoder
+        .receive_coded_data(&encrypted_audio_frame(0xa2, &[0.25]))
+        .unwrap_err();
+    assert_eq!(error.category(), DecoderErrorCategory::Invalid);
+    assert!(
+        decoder
+            .receive_coded_data(&encrypted_audio_frame(0xa3, &[0.25]))
+            .is_err()
+    );
+
+    decoder.signal_end_of_stream();
+    decoder.write_next_block(&mut block).unwrap();
+    assert_eq!(block.channel_data(0), [0.75]);
+    assert_eq!(
+        category_of_next_block(decoder.as_mut()),
+        DecoderErrorCategory::EndOfStream
+    );
+    decoder.flush();
+    assert_eq!(
+        category_of_next_block(decoder.as_mut()),
+        DecoderErrorCategory::NeedsMoreInput
+    );
+
+    drop(decoder);
+    let time_limit = TimeLimit::start_with_limit(Duration::from_seconds(5));
+    while AUDIO_DECODERS_DESTROYED.load(Ordering::SeqCst) == destroyed_before {
+        assert!(
+            !time_limit.has_passed(),
+            "The server was not told that the decoder is gone"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn audio_that_the_server_cannot_decode_is_refused() {
+    let _guard = set_up();
+    let specification = SampleSpecification::new(48_000, ChannelMap::default_for_channel_count(2).unwrap());
+    let error = RemoteAudioDecoder::try_create(CodecID::Opus, &specification, &[])
+        .err()
+        .unwrap();
+    assert_eq!(error.category(), DecoderErrorCategory::NotImplemented);
+}

@@ -31,6 +31,14 @@ pub struct ParseMediaSegmentResult {
     pub coded_frames: Vec<DemuxedCodedFrame>,
 }
 
+// What the key systems need to ask for the keys of a stream, https://w3c.github.io/encrypted-media/#initialization-data
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InitializationData {
+    // https://www.w3.org/TR/eme-initdata-registry/
+    pub r#type: &'static str,
+    pub data: Vec<u8>,
+}
+
 // Parsing an element only once all of it is buffered keeps each append from parsing it again from the start.
 pub fn wait_until_buffered_to(cursor: &dyn MediaStreamCursor, end_position: usize) -> DecoderErrorOr<()> {
     if cursor.size().is_some_and(|size| size < end_position as u64) {
@@ -60,4 +68,9 @@ pub trait ByteStreamParser: Send {
     fn video_tracks(&self) -> &[Track];
     fn audio_tracks(&self) -> &[Track];
     fn text_tracks(&self) -> &[Track];
+
+    // Hands out the initialization data found since the last call.
+    fn take_initialization_data(&mut self) -> Vec<InitializationData> {
+        Vec::new()
+    }
 }

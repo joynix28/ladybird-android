@@ -355,6 +355,15 @@ class Tests:
         device.screenshot("video")
         self.read_report("media", 180)
 
+    def test_protected_media(self) -> None:
+        """What is encrypted plays with the keys that a server gives to a key system of the phone."""
+        device = self.device
+        device.open(f"http://localhost:{PORT}/protected.html")
+        device.tap(device.wait_for("Play what is protected", 30))
+        time.sleep(6)
+        device.screenshot("protected-video")
+        self.read_report("protected", 180)
+
     def test_capture(self) -> None:
         """The camera and the microphone work, and so do calls."""
         device = self.device
@@ -430,6 +439,17 @@ class Tests:
         print("        " + " ".join(line.rsplit("/", 1)[-1] for line in sizes.splitlines()), flush=True)
         device.open(f"http://localhost:{PORT}/advertising.html")
         self.read_report("blocker", 60)
+
+    def online_test_protected_sites(self) -> None:
+        """A film plays that a player of the web asks a server of Widevine for."""
+        device = self.device
+        device.open(f"http://localhost:{PORT}/widevine.html")
+        try:
+            self.read_report("widevine", 90)
+        finally:
+            device.open("https://kinescope.com/tools/drm-test")
+            time.sleep(25)
+            device.screenshot("drm-test")
 
     def online_test_sites(self) -> None:
         """Sites of the web are shown."""

@@ -5,20 +5,23 @@
  */
 
 use crate::decoders::registry::decoder_capabilities;
-use crate::media_source_extensions::byte_stream_parser::{ByteStreamParser, DemuxedCodedFrame, SegmentType};
+use crate::media_source_extensions::byte_stream_parser::{
+    ByteStreamParser, DemuxedCodedFrame, InitializationData, SegmentType,
+};
 use crate::media_source_extensions::source_buffer_demuxer::{
-    ChangeBatch, EarliestEvictableGroup, LatestEvictableFrame, SourceBufferDemuxer,
+    ChangeBatch, EarliestEvictableGroup, LatestEvictableFrame, SourceBufferDemuxer, WaitingForKeyCallback,
 };
 use crate::media_source_extensions::track_buffer::TrackBuffer;
 use ak::time::Duration;
 use libmedia_rust::decoder_error::{DecoderErrorCategory, DecoderErrorOr};
+use libmedia_rust::encryption::KeyID;
 use libmedia_rust::media_stream::MediaStreamCursor;
 use libmedia_rust::readonly_bytes_cursor::ReadonlyBytesCursor;
 use libmedia_rust::time_ranges::TrackBufferedRanges;
 use libmedia_rust::track::Track;
 use libmedia_rust::track_type::TrackType;
 use std::cmp::max;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use libmedia_rust::media_source_extensions::source_buffer_processor::{AppendMode, AppendState, PublishedState};
@@ -106,6 +109,7 @@ pub enum Command {
 }
 
 pub type DurationChangeCallback = Box<dyn FnMut(f64)>;
+pub type InitializationDataCallback = Box<dyn FnMut(InitializationData)>;
 pub type InitializationSegmentCallback = Box<dyn FnMut(InitializationSegmentData)>;
 pub type AppendErrorCallback = Box<dyn FnMut()>;
 pub type CodedFrameProcessingDoneCallback = Box<dyn FnMut(Duration)>;
@@ -138,7 +142,12 @@ pub struct SourceBufferProcessor {
     track_buffers: BTreeMap<u64, TrackBuffer>,
     demuxer: Option<Arc<SourceBufferDemuxer>>,
 
+    // The keys that a decoder can use by now. Frames that need others wait for them.
+    available_keys: Arc<HashSet<KeyID>>,
+    waiting_for_key_callback: Option<WaitingForKeyCallback>,
+
     duration_change_callback: Option<DurationChangeCallback>,
+    initialization_data_callback: Option<InitializationDataCallback>,
     first_initialization_segment_callback: Option<InitializationSegmentCallback>,
     append_error_callback: Option<AppendErrorCallback>,
     coded_frame_processing_done_callback: Option<CodedFrameProcessingDoneCallback>,
@@ -203,7 +212,10 @@ impl SourceBufferProcessor {
             cursor_position: 0,
             track_buffers: BTreeMap::new(),
             demuxer: None,
+            available_keys: Arc::default(),
+            waiting_for_key_callback: None,
             duration_change_callback: None,
+            initialization_data_callback: None,
             first_initialization_segment_callback: None,
             append_error_callback: None,
             coded_frame_processing_done_callback: None,
@@ -376,6 +388,35 @@ impl SourceBufferProcessor {
         self.duration_change_callback = callback;
     }
 
+    // https://w3c.github.io/encrypted-media/#initdata-encountered
+    pub fn set_initialization_data_callback(&mut self, callback: Option<InitializationDataCallback>) {
+        self.initialization_data_callback = callback;
+    }
+
+    pub fn set_waiting_for_key_callback(&mut self, callback: Option<WaitingForKeyCallback>) {
+        self.waiting_for_key_callback = callback;
+        if let Some(demuxer) = &self.demuxer {
+            demuxer.set_waiting_for_key_callback(self.waiting_for_key_callback.clone());
+        }
+    }
+
+    pub fn set_available_keys(&mut self, keys: Arc<HashSet<KeyID>>) {
+        self.available_keys = keys;
+        if let Some(demuxer) = &self.demuxer {
+            demuxer.set_available_keys(self.available_keys.clone());
+        }
+    }
+
+    fn report_initialization_data(&mut self) {
+        let Some(parser) = &mut self.parser else {
+            return;
+        };
+        let initialization_data = parser.take_initialization_data();
+        if let Some(callback) = &mut self.initialization_data_callback {
+            initialization_data.into_iter().for_each(callback);
+        }
+    }
+
     pub fn set_first_initialization_segment_callback(&mut self, callback: Option<InitializationSegmentCallback>) {
         self.first_initialization_segment_callback = callback;
     }
@@ -496,6 +537,7 @@ impl SourceBufferProcessor {
                 if self.initialization_segment_received() == InitializationSegmentOutcome::AppendError {
                     return SegmentParserLoopOutcome::AppendError;
                 }
+                self.report_initialization_data();
 
                 // 3. Remove the initialization segment bytes from the beginning of the [[input buffer]].
                 // AD-HOC: Removal costs a copy every time, so it is deferred until the loop exits.
@@ -527,6 +569,7 @@ impl SourceBufferProcessor {
                         // AD-HOC: Handle bytes that violate the byte stream format specification as specified above.
                         return SegmentParserLoopOutcome::AppendError;
                     };
+                    self.report_initialization_data();
 
                     // NB: The demuxer may have been created by an initialization segment earlier in this loop.
                     if change_batch.is_none() {
@@ -685,6 +728,8 @@ impl SourceBufferProcessor {
             all_tracks.extend_from_slice(parser.video_tracks());
             all_tracks.extend_from_slice(parser.text_tracks());
             let demuxer = SourceBufferDemuxer::new(&all_tracks);
+            demuxer.set_available_keys(self.available_keys.clone());
+            demuxer.set_waiting_for_key_callback(self.waiting_for_key_callback.clone());
             demuxer.set_container_id(parser.container_id());
             self.demuxer = Some(demuxer.clone());
 

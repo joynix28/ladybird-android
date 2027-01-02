@@ -11,7 +11,7 @@ use crate::ipc_types::media_server::messages::{
 };
 use crate::live_audio_source::{AudioPlayback, LiveAudioSource};
 use crate::live_demuxer::LiveDemuxer;
-use crate::media_source_extensions::byte_stream_parser::ByteStreamParser;
+use crate::media_source_extensions::byte_stream_parser::{ByteStreamParser, InitializationData};
 use crate::media_source_extensions::isobmff_byte_stream_parser::ISOBMFFByteStreamParser;
 use crate::media_source_extensions::source_buffer_processor::{
     Command, InitializationSegmentData, SourceBufferProcessor, commands,
@@ -30,6 +30,7 @@ use libmedia_rust::codec_id::CodecID;
 use libmedia_rust::decoder_error::{DecoderError, DecoderErrorCategory, DecoderErrorOr};
 use libmedia_rust::demuxer::Demuxer;
 use libmedia_rust::demuxer_scan_state::DemuxerScanState;
+use libmedia_rust::encryption::KeyID;
 use libmedia_rust::frame_flags::FrameFlags;
 use libmedia_rust::gfx::Size;
 use libmedia_rust::media_source_extensions::MAXIMUM_SOURCE_BUFFERS_PER_PLAYBACK_SESSION;
@@ -41,7 +42,7 @@ use libmedia_rust::track::Track;
 use libmedia_rust::track_type::TrackType;
 use libmedia_rust::video_sink_handle::VideoSinkHandle;
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
@@ -99,6 +100,8 @@ pub struct PlaybackSession {
     audio_playbacks: RefCell<HashMap<u64, Rc<AudioPlayback>>>,
     next_source_buffer_instance_id: Cell<u64>,
     source_buffers: RefCell<HashMap<u64, SourceBuffer>>,
+    // The keys of the media element that plays this, which the page gives it.
+    available_keys: RefCell<Arc<HashSet<KeyID>>>,
     media_stream_sources: RefCell<HashMap<u64, MediaStreamSource>>,
 
     reported_playback_state_is_settled: Cell<bool>,
@@ -159,6 +162,7 @@ impl PlaybackSession {
             reported_playback_state_is_settled: Cell::new(true),
             media_stream_sources: RefCell::new(HashMap::new()),
             source_buffers: RefCell::new(HashMap::new()),
+            available_keys: RefCell::new(Arc::default()),
             next_source_buffer_instance_id: Cell::new(1),
             live_sources: RefCell::new(HashMap::new()),
             audio_playbacks: RefCell::new(HashMap::new()),
@@ -740,6 +744,15 @@ impl PlaybackSession {
         );
     }
 
+    // https://w3c.github.io/encrypted-media/#resume-playback
+    pub fn set_available_keys(&self, keys: HashSet<KeyID>) {
+        let keys = Arc::new(keys);
+        *self.available_keys.borrow_mut() = keys.clone();
+        for source_buffer in self.source_buffers.borrow().values() {
+            source_buffer.processor.borrow_mut().set_available_keys(keys.clone());
+        }
+    }
+
     pub fn create_source_buffer(&self, source_buffer_id: u64) -> Result<(), Misbehavior> {
         if self.source_buffers.borrow().contains_key(&source_buffer_id) {
             return Err(Misbehavior("Duplicate source buffer ID"));
@@ -760,6 +773,25 @@ impl PlaybackSession {
                 });
             }
         })));
+        processor.set_initialization_data_callback(Some(Box::new({
+            let connection = self.connection.clone();
+            let session_id = self.id;
+            move |initialization_data: InitializationData| {
+                let _ = connection.post(messages::PlaybackSessionInitializationDataEncountered {
+                    session_id,
+                    initialization_data_type: initialization_data.r#type.into(),
+                    initialization_data: initialization_data.data,
+                });
+            }
+        })));
+        processor.set_waiting_for_key_callback(Some(Arc::new({
+            let connection = self.connection.clone();
+            let session_id = self.id;
+            move || {
+                let _ = connection.post(messages::PlaybackSessionWaitingForKey { session_id });
+            }
+        })));
+        processor.set_available_keys(self.available_keys.borrow().clone());
         processor.set_first_initialization_segment_callback(Some(Box::new({
             let session = self.weak_self.clone();
             move |segment| {

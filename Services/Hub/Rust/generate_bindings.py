@@ -201,6 +201,7 @@ extern "C" u64 {function}(Service const*, {view_param}ReadonlyBytes, ReadonlySpa
     view_arg = "Some(view_id)" if view else "None"
     push_state = view and message.name not in {
         "view_request_pin",
+        "view_request_media_keys",
         "view_request_passkey_choice",
         "view_request_display_capture_choice",
         "view_request_file_picker",

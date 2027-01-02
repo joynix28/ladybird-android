@@ -30,6 +30,7 @@ mod live_audio_source;
 pub mod live_demuxer;
 mod live_picture_source;
 pub mod live_playback_delay;
+mod media_keys;
 pub mod media_source_extensions;
 pub mod media_support;
 mod picture_feed;
@@ -39,6 +40,7 @@ pub mod playback_states;
 pub mod processors;
 pub mod producers;
 mod query_workers;
+mod remote_audio_decoder;
 pub mod remote_video_decoder;
 pub mod sinks;
 #[cfg(test)]

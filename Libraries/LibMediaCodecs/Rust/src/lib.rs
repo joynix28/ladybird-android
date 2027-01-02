@@ -22,6 +22,11 @@ pub mod ffi;
 pub mod ffmpeg;
 #[cfg(all(feature = "platform-decoders", windows))]
 pub mod gpu_device_failure;
+#[cfg(all(feature = "platform-decoders", any(target_os = "android", test)))]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub mod media_codec;
+#[cfg(feature = "platform-decoders")]
+pub mod platform_audio_decoder;
 #[cfg(all(feature = "platform-decoders", any(windows, target_os = "linux")))]
 pub mod platform_features;
 pub mod ready_outputs;

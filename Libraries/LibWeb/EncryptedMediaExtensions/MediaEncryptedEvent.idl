@@ -1,0 +1,13 @@
+// https://w3c.github.io/encrypted-media/#mediaencryptedevent
+[Exposed=Window, ImplementedIn=Rust]
+interface MediaEncryptedEvent : Event {
+    constructor(DOMString type, optional MediaEncryptedEventInit eventInitDict = {});
+    readonly attribute DOMString initDataType;
+    readonly attribute ArrayBuffer? initData;
+};
+
+// https://w3c.github.io/encrypted-media/#mediaencryptedeventinit
+dictionary MediaEncryptedEventInit : EventInit {
+    DOMString initDataType = "";
+    ArrayBuffer? initData = null;
+};

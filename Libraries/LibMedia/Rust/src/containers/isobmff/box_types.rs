@@ -104,6 +104,19 @@ pub const TEXT_HANDLER: FourCC = FourCC::from_characters(b"text");
 pub const SUBTITLE_HANDLER: FourCC = FourCC::from_characters(b"subt");
 pub const METADATA_HANDLER: FourCC = FourCC::from_characters(b"meta");
 
+pub const PROTECTED_VIDEO_SAMPLE_ENTRY: FourCC = FourCC::from_characters(b"encv");
+pub const PROTECTED_AUDIO_SAMPLE_ENTRY: FourCC = FourCC::from_characters(b"enca");
+pub const PROTECTION_SCHEME_INFORMATION_BOX: FourCC = FourCC::from_characters(b"sinf");
+pub const ORIGINAL_FORMAT_BOX: FourCC = FourCC::from_characters(b"frma");
+pub const SCHEME_TYPE_BOX: FourCC = FourCC::from_characters(b"schm");
+pub const SCHEME_INFORMATION_BOX: FourCC = FourCC::from_characters(b"schi");
+pub const TRACK_ENCRYPTION_BOX: FourCC = FourCC::from_characters(b"tenc");
+pub const SAMPLE_ENCRYPTION_BOX: FourCC = FourCC::from_characters(b"senc");
+pub const SAMPLE_GROUP_DESCRIPTION_BOX: FourCC = FourCC::from_characters(b"sgpd");
+pub const SAMPLE_TO_GROUP_BOX: FourCC = FourCC::from_characters(b"sbgp");
+pub const ENCRYPTION_INFORMATION_GROUP: FourCC = FourCC::from_characters(b"seig");
+pub const PROTECTION_SYSTEM_SPECIFIC_HEADER_BOX: FourCC = FourCC::from_characters(b"pssh");
+
 pub const AV1_SAMPLE_ENTRY: FourCC = FourCC::from_characters(b"av01");
 pub const AV1_CONFIGURATION_BOX: FourCC = FourCC::from_characters(b"av1C");
 pub const AVC_SAMPLE_ENTRY: FourCC = FourCC::from_characters(b"avc1");

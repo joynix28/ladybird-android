@@ -27,6 +27,7 @@ use libwebcommon_rust::mime_sniff::mime_type::MimeType;
 
 #[cfg(web_idl_bindings)]
 use crate::bindings::conversions::ToJs;
+use crate::bindings::global_object::window_from_global_object;
 use crate::bindings::interface::{Ref, Wrappable, allocate, with_temporary_execution_context_and_callbacks};
 use crate::bindings::promise::{TaskSource, queue_a_global_task};
 use crate::bindings::world::BrandedCallContext;
@@ -34,7 +35,10 @@ use crate::bindings::world::StoredPromise;
 use crate::bindings::world::with_call_context;
 use crate::bindings::{Exception, WebIdlResult};
 use crate::clipboard::clipboard::string_to_code_points;
-use crate::encrypted_media_extensions::media_key_system_access::{MediaKeySystemAccess, MediaKeysRequirement};
+use crate::encrypted_media_extensions::media_key_system_access::{
+    AccessAnswer, AccessRequest, MediaKeySystemAccess, MediaKeySystemConfiguration, MediaKeySystemMediaCapability,
+    MediaKeysRequirement,
+};
 use crate::media_source_extensions::media_source::{codecs_parameter_of, mime_type_is_supported_in_a_byte_stream};
 
 type DecoderCapabilitiesPromise = Promise<Option<DecoderCapabilities>, ak::error::Error>;
@@ -189,12 +193,10 @@ fn request_media_decoding_capabilities(
     audio_content_type: Option<&Utf16String>,
     decoding_type: MediaDecodingType,
 ) -> Rc<DecoderCapabilitiesPromise> {
-    // FIXME: 3. If configuration.keySystemConfiguration exists:
-    //            1. Set keySystemAccess to the result of running the Check Encrypted Decoding Support algorithm with
-    //               configuration.
-    //            2. If keySystemAccess is null, set supported to false, smooth to false, powerEfficient to false, and
-    //               return info.
-    //            3. Otherwise, set supported to true and continue with step 6.
+    // 3. If configuration.keySystemConfiguration exists:
+    //     1. Set keySystemAccess to the result of running the Check Encrypted Decoding Support algorithm with
+    //        configuration.
+    // NB: decoding_capabilities_answered() does so once these steps found that the media can be decoded.
     // Otherwise, run the following steps:
 
     // NB: An absent content type places no constraint, which the all-true capabilities stand for below.
@@ -367,7 +369,7 @@ struct PendingDecodingInfo {
 
 /// What the task that resolves a promise of decodingInfo() captures.
 #[derive(Clone, Trace)]
-struct ResolveDecodingInfo {
+pub(crate) struct ResolveDecodingInfo {
     promise: StoredPromise,
     #[gc(untraced)]
     configuration: Rc<MediaDecodingConfiguration>,
@@ -551,6 +553,7 @@ fn is_valid_media_decoding_configuration(configuration: &MediaDecodingConfigurat
 fn create_a_media_capabilities_decoding_info(
     configuration: &MediaDecodingConfiguration,
     capabilities: Option<DecoderCapabilities>,
+    key_system_access: Option<Ref<MediaKeySystemAccess>>,
 ) -> MediaCapabilitiesDecodingInfo {
     // 1. Let info be a new MediaCapabilitiesDecodingInfo instance. Unless stated otherwise, reading and
     //    writing apply to info for the next steps.
@@ -576,7 +579,7 @@ fn create_a_media_capabilities_decoding_info(
             power_efficient: capabilities.is_some_and(|capabilities| capabilities.power_efficient),
         },
         configuration,
-        key_system_access: None,
+        key_system_access,
     }
     // 8. Return info.
 }
@@ -668,18 +671,86 @@ impl MediaCapabilities {
                 capabilities,
             },
             |vm, captures| {
+                // NB: The application says whether there is the key system, which the media has to be decodable without.
+                let Some(configuration) = captures
+                    .capabilities
+                    .and(captures.configuration.key_system_configuration.as_ref())
+                else {
+                    resolve_decoding_info(vm, &captures, None);
+                    return;
+                };
                 let realm = captures.promise.realm();
-                with_temporary_execution_context_and_callbacks(realm, || {
-                    let info =
-                        create_a_media_capabilities_decoding_info(&captures.configuration, captures.capabilities);
-                    match with_call_context(vm, realm, |cx| info.into_js(cx)) {
-                        Ok(value) => captures.promise.resolve(vm, value),
-                        Err(throw) => captures.promise.reject(vm, throw.value()),
-                    }
-                });
+                let Some(window) = window_from_global_object(realm.global_object()) else {
+                    resolve_decoding_info(vm, &captures, None);
+                    return;
+                };
+                AccessRequest::start(
+                    vm,
+                    realm,
+                    configuration.key_system.clone(),
+                    vec![key_system_configuration_to_check(
+                        &captures.configuration,
+                        configuration,
+                    )],
+                    window.associated_document().origin(),
+                    AccessAnswer::DecodingInfo(captures.clone()),
+                );
             },
         );
     }
+}
+
+// https://w3c.github.io/media-capabilities/#check-encrypted-decoding-support
+fn key_system_configuration_to_check(
+    configuration: &MediaDecodingConfiguration,
+    key_system_configuration: &MediaCapabilitiesKeySystemConfiguration,
+) -> MediaKeySystemConfiguration {
+    let capability = |content_type: &Utf16String, track: Option<&KeySystemTrackConfiguration>| {
+        vec![MediaKeySystemMediaCapability {
+            content_type: content_type.clone(),
+            encryption_scheme: track.and_then(|track| track.encryption_scheme.clone()),
+            robustness: track.map_or_else(|| Utf16String::from_ascii(b""), |track| track.robustness.clone()),
+        }]
+    };
+    let MediaConfiguration { audio, video } = &configuration.parent;
+    let init_data_type = &key_system_configuration.init_data_type;
+    MediaKeySystemConfiguration {
+        init_data_types: if init_data_type.is_empty() {
+            Vec::new()
+        } else {
+            vec![init_data_type.clone()]
+        },
+        audio_capabilities: audio.as_ref().map_or_else(Vec::new, |audio| {
+            capability(&audio.content_type, key_system_configuration.audio.as_ref())
+        }),
+        video_capabilities: video.as_ref().map_or_else(Vec::new, |video| {
+            capability(&video.content_type, key_system_configuration.video.as_ref())
+        }),
+        distinctive_identifier: key_system_configuration.distinctive_identifier,
+        persistent_state: key_system_configuration.persistent_state,
+        session_types: key_system_configuration.session_types.clone(),
+        ..MediaKeySystemConfiguration::default()
+    }
+}
+
+/// Resolves the promise of decodingInfo(), for encrypted media with the access to its key system.
+pub(crate) fn resolve_decoding_info(
+    vm: &Vm,
+    captures: &ResolveDecodingInfo,
+    key_system_access: Option<Ref<MediaKeySystemAccess>>,
+) {
+    let realm = captures.promise.realm();
+    // 2. If keySystemAccess is null, set supported to false, smooth to false, powerEfficient to false, and return info.
+    let capabilities = captures
+        .capabilities
+        .filter(|_| key_system_access.is_some() || captures.configuration.key_system_configuration.is_none());
+    with_temporary_execution_context_and_callbacks(realm, || {
+        let info = create_a_media_capabilities_decoding_info(&captures.configuration, capabilities, key_system_access);
+        match with_call_context(vm, realm, |cx| info.into_js(cx)) {
+            Ok(value) => captures.promise.resolve(vm, value),
+            Err(throw) => captures.promise.reject(vm, throw.value()),
+        }
+    });
 }
 
 pub(crate) fn create(vm: &Vm) -> Ref<MediaCapabilities> {

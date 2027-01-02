@@ -1,0 +1,12 @@
+// https://w3c.github.io/encrypted-media/#mediakeys-interface
+[Exposed=Window, SecureContext, ImplementedIn=Rust]
+interface MediaKeys {
+    MediaKeySession createSession(optional MediaKeySessionType sessionType = "temporary");
+    [CreatesPromise] Promise<MediaKeyStatus> getStatusForPolicy(optional MediaKeysPolicy policy = {});
+    [CreatesPromise] Promise<boolean> setServerCertificate(BufferSource serverCertificate);
+};
+
+// https://w3c.github.io/encrypted-media/#dom-mediakeyspolicy
+dictionary MediaKeysPolicy {
+    DOMString minHdcpVersion;
+};

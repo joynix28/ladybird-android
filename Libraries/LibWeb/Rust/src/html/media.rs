@@ -254,6 +254,8 @@ pub(crate) struct MediaElementState {
     /// The steps that a failure of the resource fetch algorithm returns to, until one has.
     pub(super) failure_steps: Cell<Option<FailureSteps>>,
     pub(crate) selected_video_track: InterfaceObjectMember,
+    /// https://w3c.github.io/encrypted-media/#dom-htmlmediaelement-mediakeys
+    pub(crate) media_keys: InterfaceObjectMember,
     pub(super) media_stream_playback: RefCell<Option<Rc<dyn MediaStreamPlayback>>>,
     pub(super) controls: RefCell<Option<Rc<MediaControls>>>,
     /// Whether the element has the event listeners of its controls, which it keeps.
@@ -330,6 +332,7 @@ unsafe impl Trace for MediaElementStateField {
                 }
             }
             state.selected_video_track.trace(visitor);
+            state.media_keys.trace(visitor);
         }
     }
 }

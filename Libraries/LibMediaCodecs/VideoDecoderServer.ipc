@@ -11,6 +11,25 @@ struct Media::HostedDecoderInfo {
     bool restricts_to_base_layer;
 }
 
+// How a coded frame is encrypted, and which session of a key system of the platform has its key.
+struct Media::CodedFrameEncryption {
+    Media::EncryptionScheme scheme;
+    Media::EncryptionPattern pattern;
+    ByteBuffer key_id;
+    ByteBuffer initialization_vector;
+    Vector<Media::EncryptionSubsample> subsamples;
+    ByteBuffer key_system;
+    ByteBuffer session_id;
+}
+
+struct Media::DecodedAudio {
+    AK::Duration timestamp;
+    u32 sample_rate;
+    u32 channel_count;
+    // Interleaved 32-bit floats.
+    ByteBuffer samples;
+}
+
 variant Media::DecoderCreationResult { Created Media::HostedDecoderInfo, Failed Media::DecoderError }
 
 endpoint VideoDecoderServer
@@ -24,9 +43,17 @@ endpoint VideoDecoderServer
     replace_coded_data_ring(u64 decoder_id, Core::AnonymousBuffer ring) =|
     // The reply comes once the decoder is done with the coded data, in the order of the frames. A decode that the frame
     // starts is reported in progress first.
-    submit_coded_frame(u64 decoder_id, u32 generation, u64 ring_offset, u64 size, AK::Duration presentation_timestamp, AK::Duration decode_timestamp, AK::Duration duration, Media::FrameFlags flags, Optional<float> maximum_scene_luminance, Media::VideoBitstreamMetadata bitstream_metadata, Optional<ByteBuffer> new_codec_configuration, Media::DecodeIntent intent, Optional<AK::Duration> output_target) => async ()
+    submit_coded_frame(u64 decoder_id, u32 generation, u64 ring_offset, u64 size, AK::Duration presentation_timestamp, AK::Duration decode_timestamp, AK::Duration duration, Media::FrameFlags flags, Optional<float> maximum_scene_luminance, Media::VideoBitstreamMetadata bitstream_metadata, Optional<ByteBuffer> new_codec_configuration, Optional<Media::CodedFrameEncryption> encryption, Media::DecodeIntent intent, Optional<AK::Duration> output_target) => async ()
     signal_end_of_stream(u64 decoder_id) => async ()
     flush(u64 decoder_id, u32 generation) =|
 
     release_frame(u64 frame_id) =|
+
+    // Encrypted audio is decoded where its keys are. Audio that is not encrypted never comes here.
+    create_audio_decoder(u64 decoder_id, Media::CodecID codec_id, u32 sample_rate, u32 channel_count, ByteBuffer codec_initialization_data) => async (Optional<Media::DecoderError> error)
+    destroy_audio_decoder(u64 decoder_id) =|
+    // The reply has what the decoder output by then, which can be from earlier frames.
+    decode_audio_frame(u64 decoder_id, ByteBuffer data, AK::Duration presentation_timestamp, Optional<ByteBuffer> new_codec_configuration, Optional<Media::CodedFrameEncryption> encryption) => async (Optional<Media::DecoderError> error, Vector<Media::DecodedAudio> output)
+    drain_audio_decoder(u64 decoder_id) => async (Vector<Media::DecodedAudio> output)
+    flush_audio_decoder(u64 decoder_id) =|
 }

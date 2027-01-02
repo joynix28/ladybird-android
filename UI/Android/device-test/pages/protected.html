@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protected media</title>
+<link rel="stylesheet" href="style.css">
+<h1>Protected media</h1>
+<p><button id="start">Play what is protected</button></p>
+<video id="video" playsinline></video>
+<div id="results"></div>
+<script src="report.js"></script>
+<script>
+    const video = document.getElementById("video");
+    const videoType = 'video/mp4; codecs="avc1.64000c"';
+    const audioType = 'audio/mp4; codecs="mp4a.40.2"';
+
+    // The keys of the files in the directory "media", as protect-media.py was given them.
+    const keyId = "obLD1OX2BxgpOktcbX6PkA";
+    const key = "ABEiM0RVZneImaq7zN3u_w";
+    const license = { keys: [{ kty: "oct", kid: keyId, k: key }], type: "temporary" };
+
+    const encode = (value) => new TextEncoder().encode(JSON.stringify(value));
+    const decode = (buffer) => JSON.parse(new TextDecoder().decode(buffer));
+
+    function askForAccess(keySystem, initDataTypes = ["cenc"]) {
+        return navigator.requestMediaKeySystemAccess(keySystem, [{
+            initDataTypes,
+            videoCapabilities: [{ contentType: videoType }],
+            audioCapabilities: [{ contentType: audioType }],
+        }]);
+    }
+
+    async function failsWith(name, action) {
+        try {
+            await action();
+        } catch (error) {
+            if (error.name === name)
+                return;
+            throw new Error(`${error.name} in place of ${name}`);
+        }
+        throw new Error(`nothing in place of ${name}`);
+    }
+
+    // Has the element play the files with Media Source Extensions, and returns what the first of them says of its keys.
+    async function loadProtectedFiles() {
+        const source = new MediaSource();
+        const encrypted = waitFor(video, "encrypted");
+        video.src = URL.createObjectURL(source);
+        await waitFor(source, "sourceopen");
+        for (const [type, file] of [[videoType, "protected-video.mp4"], [audioType, "protected-audio.mp4"]]) {
+            const buffer = source.addSourceBuffer(type);
+            buffer.appendBuffer(await (await fetch(`media/${file}`)).arrayBuffer());
+            await waitFor(buffer, "updateend");
+        }
+        source.endOfStream();
+        return encrypted;
+    }
+
+    // Plays two seconds, and makes sure that the pictures change.
+    async function playTwoSeconds() {
+        const failed = waitFor(video, "error").then(() => { throw new Error(video.error?.message || `error ${video.error?.code}`); });
+        const pictures = new Set();
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 32;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        const started = performance.now();
+        await Promise.race([video.play(), failed]);
+        while (video.currentTime < 2) {
+            await Promise.race([wait(100), failed]);
+            context.drawImage(video, 0, 0, 32, 32);
+            pictures.add(context.getImageData(0, 0, 32, 32).data.join());
+            if (performance.now() - started > 20000)
+                throw new Error(`stopped at ${video.currentTime.toFixed(2)} s`);
+        }
+        video.pause();
+        if (pictures.size < 5)
+            throw new Error(`only ${pictures.size} different pictures`);
+        return `${video.videoWidth}×${video.videoHeight}, ${pictures.size} pictures`;
+    }
+
+    document.getElementById("start").addEventListener("click", () => runChecks({
+        "Access to Clear Key": async () => {
+            const access = await askForAccess("org.w3.clearkey", ["keyids", "cenc"]);
+            const configuration = access.getConfiguration();
+            return `${access.keySystem}, ${configuration.initDataTypes}, ${configuration.videoCapabilities.length} video`;
+        },
+        "Systems that there are not": async () => {
+            await failsWith("NotSupportedError", () => askForAccess("com.example.none"));
+            await failsWith("NotSupportedError", () => askForAccess("org.w3.clearkey", ["webm"]));
+            await failsWith("TypeError", () => navigator.requestMediaKeySystemAccess("", []));
+        },
+        "Waiting for a key, and playing with it": async () => {
+            const keys = await (await askForAccess("org.w3.clearkey")).createMediaKeys();
+            await video.setMediaKeys(keys);
+            const { initDataType, initData } = await loadProtectedFiles();
+            const waiting = waitFor(video, "waitingforkey");
+            video.play().catch(() => {});
+            await waiting;
+
+            const session = keys.createSession();
+            const message = waitFor(session, "message");
+            await session.generateRequest(initDataType, initData);
+            const request = await message;
+            const { kids } = decode(request.message);
+            if (request.messageType !== "license-request" || kids?.[0] !== keyId)
+                throw new Error(`${request.messageType} for ${kids}`);
+            const changed = waitFor(session, "keystatuseschange");
+            await session.update(encode(license));
+            await changed;
+            const statuses = [...session.keyStatuses].map(([, status]) => status).join();
+            if (statuses !== "usable")
+                throw new Error(`the key is ${statuses || "missing"}`);
+            const played = await playTwoSeconds();
+            video.removeAttribute("src");
+            video.load();
+            await video.setMediaKeys(null);
+            await session.close();
+            return `${played}, ${await session.closed}`;
+        },
+        "Keys that are there before the video": async () => {
+            const keys = await (await askForAccess("org.w3.clearkey", ["keyids"])).createMediaKeys();
+            const session = keys.createSession();
+            session.addEventListener("message", () => session.update(encode(license)));
+            const changed = waitFor(session, "keystatuseschange");
+            await session.generateRequest("keyids", encode({ kids: [keyId] }));
+            await changed;
+            await video.setMediaKeys(keys);
+            await loadProtectedFiles();
+            return playTwoSeconds();
+        },
+        "Seeking in what is protected": async () => {
+            video.currentTime = 4.5;
+            await waitFor(video, "seeked");
+            await video.play();
+            await waitFor(video, "ended");
+            return `ended at ${video.currentTime.toFixed(1)} s`;
+        },
+        "A license that is none": async () => {
+            const keys = await (await askForAccess("org.w3.clearkey", ["keyids"])).createMediaKeys();
+            const session = keys.createSession();
+            await failsWith("InvalidStateError", () => session.update(encode(license)));
+            await failsWith("TypeError", () => session.generateRequest("keyids", new Uint8Array()));
+            const other = keys.createSession();
+            await other.generateRequest("keyids", encode({ kids: [keyId] }));
+            await failsWith("TypeError", () => other.update(new TextEncoder().encode("this is no license")));
+        },
+        "Widevine": async () => {
+            const access = await askForAccess("com.widevine.alpha");
+            await access.createMediaKeys();
+            const { robustness } = access.getConfiguration().videoCapabilities[0];
+            return `available, robustness "${robustness}"`;
+        },
+    }));
+</script>
+</html>

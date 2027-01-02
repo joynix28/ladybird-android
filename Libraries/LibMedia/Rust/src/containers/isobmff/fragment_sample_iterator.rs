@@ -5,6 +5,7 @@
  */
 
 use crate::containers::isobmff::boxes::{MovieFragment, SAMPLE_IS_NON_SYNC_SAMPLE};
+use crate::encryption::FrameEncryption;
 use ak::time::Duration;
 use std::sync::Arc;
 
@@ -67,6 +68,11 @@ impl FragmentSampleIterator {
             data_position: self.data_position,
             data_size: run.size_of_sample(self.sample_index) as usize,
         }
+    }
+
+    // How the sample that peek() returns is encrypted, if it is.
+    pub fn encryption(&self) -> Option<&Arc<FrameEncryption>> {
+        self.fragment.track_runs[self.run_index].encryption_of_sample(self.sample_index)
     }
 
     pub fn advance(&mut self) {

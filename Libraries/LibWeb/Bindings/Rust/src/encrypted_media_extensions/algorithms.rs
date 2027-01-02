@@ -10,13 +10,13 @@ use liburl_rust::origin::Origin;
 use libwebcommon_rust::mime_sniff::mime_type::MimeType;
 
 use super::encrypted_media_extensions::{CapabilitiesType, ConsentConfiguration, ConsentStatus, MediaKeyRestrictions};
-use super::key_system::{ClearKeySystem, KeySystem};
+use super::key_system::KeySystem;
 use super::media_key_system_access::{
     MediaKeySessionType, MediaKeySystemConfiguration, MediaKeySystemMediaCapability, MediaKeysRequirement,
 };
 
+// NB: Whether media of the container can be decrypted is for definitely_supports_playback() to say.
 pub(crate) fn supports_container(_container: &str) -> bool {
-    // FIXME: Check FFmpeg?
     true
 }
 
@@ -177,9 +177,8 @@ pub(crate) fn get_consent_status(
     _restrictions: &mut MediaKeyRestrictions,
     _origin: &Origin,
 ) -> ConsentStatus {
-    // FIXME: Implement this
-    ak::warnln!("get_consent_status: Not implemented, returning Allowed by default");
-
+    // NB: The application knows whether the user lets sites play protected content, and answers no question of a site
+    //     that may not.
     ConsentStatus::Allowed
 }
 
@@ -306,7 +305,12 @@ pub(crate) fn get_supported_configuration_and_consent(
             return None;
         }
 
-        // 3. FIXME: If the implementation does not support session type in combination with accumulated configuration and restrictions for other reasons, return NotSupported.
+        // 3. If the implementation does not support session type in combination with accumulated configuration and
+        //    restrictions for other reasons, return NotSupported.
+        // NB: The key systems keep no licenses once a session is closed.
+        if is_persistent_session_type(session_type) {
+            return None;
+        }
 
         // 4. If accumulated configuration's persistentState value is "optional" and the result of running the Is persistent session type? algorithm
         //    on session type is true, change accumulated configuration's persistentState value to "required".
@@ -470,24 +474,4 @@ pub(crate) fn get_supported_configuration(
 
     // 4. Return supported configuration.
     supported_configuration
-}
-
-// https://w3c.github.io/encrypted-media/#dfn-common-key-systems
-pub(crate) fn is_supported_key_system(key_system: &Utf16String) -> bool {
-    const SUPPORTED_KEY_SYSTEMS: [&str; 1] = [
-        // https://w3c.github.io/encrypted-media/#clear-key
-        "org.w3.clearkey",
-    ];
-
-    SUPPORTED_KEY_SYSTEMS
-        .iter()
-        .any(|supported_key_system| *key_system == *supported_key_system)
-}
-
-pub(crate) fn key_system_from_string(key_system: &Utf16String) -> Box<dyn KeySystem> {
-    if *key_system == "org.w3.clearkey" {
-        return Box::new(ClearKeySystem);
-    }
-
-    unreachable!("the key system is supported")
 }

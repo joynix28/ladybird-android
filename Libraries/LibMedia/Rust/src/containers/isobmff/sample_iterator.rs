@@ -275,6 +275,13 @@ impl SampleIterator {
                     sample_description_count: entry.sample_entries.len(),
                     sample_defaults: entry.fragment_defaults,
                     next_decode_time: ak::math::clamp_to::<i64, _>(entry.duration.unwrap_or(0)),
+                    encryption_of_sample_descriptions: Arc::new(
+                        entry
+                            .sample_entries
+                            .iter()
+                            .map(|sample_entry| sample_entry.encryption.clone())
+                            .collect(),
+                    ),
                 },
             );
         }

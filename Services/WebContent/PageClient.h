@@ -374,6 +374,7 @@ private:
     virtual void page_did_enter_autofill_field(Web::HTML::CrossProcessId document_id, Utf16String name) override;
     virtual void page_will_submit_autofill_fields(Web::HTML::CrossProcessId document_id, Vector<Utf16String> names, Vector<Utf16String> values) override;
     virtual bool page_did_request_is_user_verifying_platform_authenticator_available() override;
+    virtual void page_did_request_media_keys(Web::HTML::CrossProcessId document_id, String const& request, GC::Ref<GC::Function<void(String const&)>> on_answer) override;
     virtual void page_did_finish_test(Utf16String const& text) override;
     virtual void page_did_receive_reference_test_metadata(JsonValue) override;
     virtual void page_did_change_theme_color(Gfx::Color color) override;

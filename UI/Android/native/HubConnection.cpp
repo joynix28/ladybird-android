@@ -807,6 +807,17 @@ void HubConnection::view_request_pin(u64 view_id, WebView::PinPromptReason reaso
     });
 }
 
+// The application writes the answer itself, which goes to the page as it is.
+void HubConnection::view_request_media_keys(u64 view_id, URL::Origin origin, String request, IPC::Reply<String> reply)
+{
+    JsonObject details;
+    details.set("origin"sv, origin.serialize());
+    details.set("request"sv, move(request));
+    ask("mediaKeys"sv, view_id, move(details), move(reply), [](auto const& reply, JsonObject const& answer) {
+        reply(answer.get_string("answer"sv).copy().value_or({}));
+    });
+}
+
 // FIXME: Capture the screen through MediaProjection, which asks the user itself.
 void HubConnection::view_request_display_capture_choice(u64, ScreenCapture::SelectionOptions, URL::Origin, IPC::Reply<Optional<WebView::DisplayCaptureChoice>> reply)
 {

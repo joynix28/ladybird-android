@@ -1,0 +1,21 @@
+// https://w3c.github.io/encrypted-media/#mediakeymessageevent
+[Exposed=Window, SecureContext, ImplementedIn=Rust]
+interface MediaKeyMessageEvent : Event {
+    constructor(DOMString type, MediaKeyMessageEventInit eventInitDict);
+    readonly attribute MediaKeyMessageType messageType;
+    readonly attribute ArrayBuffer message;
+};
+
+// https://w3c.github.io/encrypted-media/#dom-mediakeymessagetype
+enum MediaKeyMessageType {
+    "license-request",
+    "license-renewal",
+    "license-release",
+    "individualization-request"
+};
+
+// https://w3c.github.io/encrypted-media/#mediakeymessageeventinit
+dictionary MediaKeyMessageEventInit : EventInit {
+    required MediaKeyMessageType messageType;
+    required ArrayBuffer message;
+};

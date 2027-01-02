@@ -11,10 +11,12 @@ use crate::tests::{hexadecimal, read_test_file};
 use ak::time::Duration;
 use libmedia_rust::codec_id::CodecID;
 use libmedia_rust::decoder_error::{DecoderError, DecoderErrorCategory};
+use libmedia_rust::encryption::{EncryptionScheme, FrameEncryption};
 use libmedia_rust::media_source_extensions::byte_stream_formats::isobmff_byte_stream_supports_codec;
 use libmedia_rust::media_source_extensions::source_buffer_processor::AppendState;
 use libmedia_rust::media_stream::MediaStreamCursor;
 use libmedia_rust::readonly_bytes_cursor::ReadonlyBytesCursor;
+use std::sync::Arc;
 
 #[derive(Debug, PartialEq)]
 struct ParsedFrame {
@@ -25,6 +27,7 @@ struct ParsedFrame {
     is_keyframe: bool,
     data: Vec<u8>,
     new_codec_configuration: Option<Vec<u8>>,
+    encryption: Option<Arc<FrameEncryption>>,
 }
 
 #[derive(Default)]
@@ -33,6 +36,7 @@ struct AppendResults {
     completed_media_segment_count: usize,
     frames: Vec<ParsedFrame>,
     unconsumed_byte_count: usize,
+    initialization_data: Vec<Vec<u8>>,
     error: Option<DecoderError>,
 }
 
@@ -98,6 +102,7 @@ fn append_in_chunks(data: &[u8], chunk_size: usize) -> AppendResults {
                     is_keyframe: frame.coded_frame.is_keyframe(),
                     data: frame.coded_frame.data().to_vec(),
                     new_codec_configuration: frame.coded_frame.new_codec_configuration().map(<[u8]>::to_vec),
+                    encryption: frame.coded_frame.encryption().cloned(),
                 });
             }
             if !result.completed_segment {
@@ -110,6 +115,11 @@ fn append_in_chunks(data: &[u8], chunk_size: usize) -> AppendResults {
         input_buffer.drain(..consumed_byte_count);
     }
     results.unconsumed_byte_count = input_buffer.len();
+    results.initialization_data = parser
+        .take_initialization_data()
+        .into_iter()
+        .map(|initialization_data| initialization_data.data)
+        .collect();
     results
 }
 
@@ -153,6 +163,45 @@ fn fragmented_file_is_parsed_the_same_whichever_way_its_appends_are_split() {
         assert_eq!(split.completed_media_segment_count, 2);
         assert_eq!(split.unconsumed_byte_count, 0);
         assert_eq!(split.frames, whole.frames);
+    }
+}
+
+#[test]
+fn protected_files_say_how_their_frames_are_encrypted() {
+    let key_id = [
+        0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x07, 0x18, 0x29, 0x3a, 0x4b, 0x5c, 0x6d, 0x7e, 0x8f, 0x90,
+    ];
+    for (name, is_video) in [("protected-video.mp4", true), ("protected-audio.mp4", false)] {
+        let directory = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../UI/Android/device-test/pages/media"
+        );
+        let data = std::fs::read(format!("{directory}/{name}")).unwrap();
+        for chunk_size in [data.len(), 1000] {
+            let results = append_in_chunks(&data, chunk_size);
+            assert!(results.error.is_none(), "{:?}", results.error);
+            assert!(results.frames.len() > 100);
+            for (index, frame) in results.frames.iter().enumerate() {
+                let encryption = frame.encryption.as_ref().unwrap();
+                assert_eq!(encryption.scheme, EncryptionScheme::Counter);
+                assert_eq!(encryption.key_id, key_id);
+                assert!(encryption.key.is_none());
+                let mut initialization_vector = [0; 16];
+                initialization_vector[..8].copy_from_slice(&(index as u64 + 1).to_be_bytes());
+                assert_eq!(encryption.initialization_vector, initialization_vector);
+                let size_of_parts: u32 = encryption
+                    .subsamples
+                    .iter()
+                    .map(|part| part.clear_size + part.encrypted_size)
+                    .sum();
+                assert_eq!(encryption.subsamples.is_empty(), !is_video);
+                assert!(!is_video || size_of_parts as usize == frame.data.len());
+            }
+            let boxes = &results.initialization_data;
+            assert_eq!(boxes.len(), 1);
+            assert_eq!(boxes[0][4..8], *b"pssh");
+            assert_eq!(boxes[0][32..48], key_id);
+        }
     }
 }
 

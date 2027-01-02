@@ -319,6 +319,7 @@ fn a_stream_with_alpha_coded_beside_its_pictures_is_given_a_pair_of_one_decoder(
     let codec = ParsedCodec::new(CodecID::VP9);
     let with_alpha = VideoStreamTraits {
         has_alpha_coded_beside_pictures: true,
+        is_encrypted: false,
     };
     let first = create_video_decoder(&codec, &[], VideoDecoderSelection::default(), &with_alpha).unwrap();
     assert_eq!(first.decoder.name(), "Test decoder with alpha");
@@ -388,4 +389,22 @@ fn a_new_audio_configuration_can_select_a_preferred_decoder_of_the_same_codec() 
         .receive_coded_frame(&track, &frame(2), |_, _| unreachable!())
         .unwrap();
     assert!(!sequence.is_draining());
+}
+
+#[test]
+fn an_encrypted_stream_is_only_given_a_decoder_of_another_process() {
+    let _guard = lock_installed_decoders_for_test();
+    install_video_decoders(vec![
+        VideoDecoderSet::Registrations(&FIRST_WRAPPED_SET),
+        VideoDecoderSet::Registrations(&SECOND_WRAPPED_SET),
+    ]);
+
+    let codec = ParsedCodec::new(CodecID::VP9);
+    let encrypted = VideoStreamTraits {
+        is_encrypted: true,
+        ..VideoStreamTraits::default()
+    };
+    let selection = VideoDecoderSelection::default();
+    assert!(create_video_decoder(&codec, &[], selection, &VideoStreamTraits::default()).is_ok());
+    assert!(create_video_decoder(&codec, &[], selection, &encrypted).is_err());
 }

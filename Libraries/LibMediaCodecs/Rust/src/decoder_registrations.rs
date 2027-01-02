@@ -13,6 +13,8 @@ use crate::ffmpeg::ffmpeg_video_decoder::FFmpegVideoDecoder;
 use crate::ffmpeg::ffmpeg_vulkan_video_decoder::FFmpegVulkanVideoDecoder;
 #[cfg(target_os = "linux")]
 use crate::ffmpeg::system_ffmpeg_decoders;
+#[cfg(target_os = "android")]
+use crate::media_codec::media_codec_video_decoder::MediaCodecVideoDecoder;
 #[cfg(target_os = "macos")]
 use crate::video_toolbox::video_toolbox_video_decoder::VideoToolboxVideoDecoder;
 #[cfg(windows)]
@@ -87,6 +89,11 @@ pub fn hardware_video_decoders() -> &'static [VideoDecoderRegistration] {
         VideoDecoderRegistration::Functions {
             capabilities: VideoToolboxVideoDecoder::capabilities,
             create: VideoToolboxVideoDecoder::try_create,
+        },
+        #[cfg(target_os = "android")]
+        VideoDecoderRegistration::Functions {
+            capabilities: MediaCodecVideoDecoder::capabilities,
+            create: MediaCodecVideoDecoder::try_create,
         },
         #[cfg(windows)]
         VideoDecoderRegistration::Functions {

@@ -50,6 +50,8 @@ impl VideoDecoderRegistration {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct VideoStreamTraits {
     pub has_alpha_coded_beside_pictures: bool,
+    // Only a decoder of the platform has the keys of encrypted frames.
+    pub is_encrypted: bool,
 }
 
 pub struct CreatedVideoDecoder {

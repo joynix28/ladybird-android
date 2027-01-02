@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Widevine</title>
+<link rel="stylesheet" href="style.css">
+<h1>Widevine</h1>
+<video id="video" playsinline muted></video>
+<div id="results"></div>
+<script src="report.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/shaka-player@5.4.0/dist/shaka-player.compiled.js"></script>
+<script>
+    // A film and a server that the authors of Shaka Player keep for tests like this one.
+    const film = "https://storage.googleapis.com/shaka-demo-assets/angel-one-widevine/dash.mpd";
+    const server = "https://cwip-shaka-proxy.appspot.com/no_auth";
+
+    const video = document.getElementById("video");
+    runChecks({
+        "A film with Widevine": async () => {
+            shaka.polyfill.installAll();
+            if (!shaka.Player.isBrowserSupported())
+                throw new Error("the player does not support this browser");
+            const player = new shaka.Player();
+            await player.attach(video);
+            player.configure({ drm: { servers: { "com.widevine.alpha": server } } });
+            const failed = new Promise((_, reject) => player.addEventListener("error", ({ detail }) =>
+                reject(new Error(`error ${detail.code}: ${JSON.stringify(detail.data).slice(0, 200)}`))));
+            await Promise.race([player.load(film).catch((error) => { throw new Error(`error ${error.code}: ${String(error.data).slice(0, 200)}`); }), failed]);
+            await Promise.race([video.play(), failed]);
+            const started = performance.now();
+            while (video.currentTime < 3) {
+                await Promise.race([wait(200), failed]);
+                if (performance.now() - started > 40000)
+                    throw new Error(`stopped at ${video.currentTime.toFixed(2)} s`);
+            }
+            const info = player.drmInfo();
+            return `${video.videoWidth}×${video.videoHeight}, ${info?.keySystem}, robustness "${info?.videoRobustness}"`;
+        },
+    }, 75);
+</script>
+</html>

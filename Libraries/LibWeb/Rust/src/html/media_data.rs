@@ -234,6 +234,9 @@ pub struct MediaElementOps {
     pub media_source_set_ready_state_to_open_and_fire_sourceopen_event:
         ScriptHook<fn(media_source: InterfaceObjectRef)>,
     pub media_source_detach_from_media_element: fn(media_source: InterfaceObjectRef),
+    /// Has the playback manager that plays an attached MediaSource tell the page of encrypted media, and play it with the
+    /// media keys of the element.
+    pub playback_manager_for_media_source_created: fn(element: &NodeCell),
     /// Plays the MediaStream through the playback manager of the element.
     pub create_media_stream_playback: fn(element: &NodeCell, stream: InterfaceObjectRef) -> Rc<dyn MediaStreamPlayback>,
     /// Runs the steps for where the media resource of the element is found to have the audio or video track.
@@ -1224,6 +1227,7 @@ fn set_up_playback_manager_for_local(main_thread: &mut MayRunScript<'_>, element
 
     listen_for_playback_manager_errors(main_thread, element);
     listen_to_playback_manager(main_thread, element, PlaybackManagerSource::MediaSource);
+    (ops().playback_manager_for_media_source_created)(element.cell());
 }
 
 /// https://html.spec.whatwg.org/multipage/media.html#media-data-processing-steps-list

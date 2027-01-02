@@ -6,6 +6,14 @@
 #include <LibMediaCodecs/DecoderError.h>
 #include <LibMediaCodecs/VideoFrameMetadata.h>
 
+// A key that a key system of the platform has, which its decoders can use.
+struct Media::PlatformMediaKey {
+    ByteBuffer key_id;
+    // The UUID of the key system, and the session of it that has the key.
+    ByteBuffer key_system;
+    ByteBuffer session_id;
+}
+
 endpoint MediaServer
 {
     request_file_media_support(String type, String subtype, Optional<String> codecs_parameter) => async (Media::MediaSupportInfo info)
@@ -35,6 +43,8 @@ endpoint MediaServer
     set_playback_session_reports_debug_info(u64 session_id, bool reports) =|
     set_audio_group(u64 session_id, Audio::PlaybackGroupId audio_group) =|
     set_duration(u64 session_id, AK::Duration duration) =|
+    // The keys that the element's media keys have by now, in place of those before. Encrypted media waits for its key.
+    set_playback_session_media_keys(u64 session_id, Vector<Media::PlatformMediaKey> keys) =|
     set_live_seekable_range(u64 session_id, Optional<Media::TimeRanges::Range> range) =|
     set_audio_track_enabled(u64 session_id, u64 seek_request_id, u64 track_identifier, bool enabled, bool resume_ended_playback) =|
     reserve_video_sink(u64 session_id, u64 seek_request_id, u64 track_identifier, Media::VideoSinkHandle handle, bool resume_ended_playback) =|

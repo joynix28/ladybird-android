@@ -14,12 +14,14 @@ use libmedia_rust::demuxer::{
     has_flag,
 };
 use libmedia_rust::demuxer_scan_state::{BufferedRangesPolicy, DemuxerScanState};
+use libmedia_rust::encryption::KeyID;
 use libmedia_rust::media_stream::{ReadBlocked, ReadBlockedChangeHandler};
 use libmedia_rust::seek_mode::SeekMode;
 use libmedia_rust::time_ranges::{Range, TimeRanges, TrackBufferedRanges};
 use libmedia_rust::track::Track;
 use libmedia_rust::track_type::TrackType;
 use std::cmp::{max, min};
+use std::collections::HashSet;
 use std::mem;
 use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -186,6 +188,10 @@ struct State {
     // The ranges in which every audio and video track has data, which bound what reads may deliver.
     buffered_ranges: TimeRanges,
 
+    // The keys that a decoder can use by now. An encrypted frame is as good as not there before its key is.
+    available_keys: Arc<HashSet<KeyID>>,
+    waiting_for_key_callback: Option<WaitingForKeyCallback>,
+
     in_change_batch: bool,
     has_unpublished_changes: bool,
 
@@ -224,9 +230,11 @@ fn buffered_byte_count(frame: &CodedFrame) -> usize {
 
 const _: () = assert!(mem::size_of::<CodedFrame>() <= SourceBufferDemuxer::BUFFERED_BYTES_PER_FRAME);
 
+pub type WaitingForKeyCallback = Arc<dyn Fn() + Send + Sync>;
+
 impl SourceBufferDemuxer {
     // Every buffered frame is charged its own storage in addition to its data.
-    pub const BUFFERED_BYTES_PER_FRAME: usize = 136;
+    pub const BUFFERED_BYTES_PER_FRAME: usize = 144;
 
     pub const fn buffered_ranges_policy() -> BufferedRangesPolicy {
         BufferedRangesPolicy::AllTracks
@@ -254,6 +262,8 @@ impl SourceBufferDemuxer {
                 container_id: None,
                 reached_end_of_stream: false,
                 buffered_ranges: TimeRanges::default(),
+                available_keys: Arc::default(),
+                waiting_for_key_callback: None,
                 in_change_batch: false,
                 has_unpublished_changes: false,
                 scan_state_change_handler_event_loop: None,
@@ -1234,7 +1244,42 @@ impl SourceBufferDemuxer {
         Self::codec_configuration_after_frame_prefix(run, frame_index.wrapping_add(1))
     }
 
+    fn has_key_for_frame_while_locked(state: &State, frame: &CodedFrame) -> bool {
+        frame
+            .encryption()
+            .is_none_or(|encryption| state.available_keys.contains(&encryption.key_id))
+    }
+
+    // Reads that wait for a key go on once it is there.
+    pub fn set_available_keys(&self, keys: Arc<HashSet<KeyID>>) {
+        let mut state = self.lock();
+        state.available_keys = keys;
+        self.unblock_reads_that_can_progress_while_locked(&mut state);
+        self.data_changed.notify_all();
+    }
+
+    // The callback is called on the thread that reads, each time that it has to wait for a key.
+    pub fn set_waiting_for_key_callback(&self, callback: Option<WaitingForKeyCallback>) {
+        self.lock().waiting_for_key_callback = callback;
+    }
+
+    fn tell_if_read_waits_for_key_while_locked(state: &State, track_index: usize) {
+        let data = &state.tracks[track_index];
+        let frame = data
+            .runs
+            .get(data.cursor.run)
+            .and_then(|run| run.frames.get(data.cursor.frame));
+        if frame.is_some_and(|frame| !Self::has_key_for_frame_while_locked(state, frame))
+            && let Some(callback) = &state.waiting_for_key_callback
+        {
+            callback();
+        }
+    }
+
     fn may_read_frame_while_locked(state: &State, data: &TrackData, frame: &CodedFrame) -> bool {
+        if !Self::has_key_for_frame_while_locked(state, frame) {
+            return false;
+        }
         if !Self::contributes_to_buffered_ranges(data) || data.read_anchor.is_none() {
             return true;
         }
@@ -1301,6 +1346,12 @@ impl SourceBufferDemuxer {
             if self.track_handles[track_index].aborted.load(Ordering::SeqCst) {
                 return ReadProgress::Aborted;
             }
+            // A key can still come after the end of the stream.
+            if has_frame_at_cursor
+                && !Self::has_key_for_frame_while_locked(state, &data.runs[cursor.run].frames[cursor.frame])
+            {
+                return ReadProgress::Blocked;
+            }
             // Once the stream has ended, a frame outside the buffered ranges will never become readable.
             if state.reached_end_of_stream && (has_frame_at_cursor || cursor.run.wrapping_add(1) >= data.runs.len()) {
                 return ReadProgress::EndOfStream;
@@ -1353,6 +1404,7 @@ impl SourceBufferDemuxer {
         state.tracks[index].cursor = cursor;
         while progress == ReadProgress::Blocked {
             Self::set_read_is_blocked_while_locked(&mut state.tracks[index], true);
+            Self::tell_if_read_waits_for_key_while_locked(&state, index);
             state = self.data_changed.wait(state).unwrap();
             let mut cursor = state.tracks[index].cursor;
             progress = self.advance_cursor_to_next_readable_frame_while_locked(&state, index, &mut cursor);
@@ -1407,6 +1459,7 @@ impl SourceBufferDemuxer {
                     new_codec_configuration = data.last_delivered_codec_configuration.clone();
                 }
                 let mut frame = stored_frame.with_data(Box::from(stored_frame.data()), new_codec_configuration);
+                frame.set_encryption(stored_frame.encryption().cloned());
                 if let Some(alpha_data) = stored_frame.alpha_data() {
                     frame.set_alpha_data(Box::from(alpha_data));
                 }

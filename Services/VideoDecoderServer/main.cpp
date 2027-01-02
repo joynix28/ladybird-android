@@ -24,7 +24,9 @@
 #include <LibPlatformFeatures/ProcessFeatures.h>
 #include <VideoDecoderServer/Sandbox.h>
 
-#if defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID)
+#if defined(AK_OS_ANDROID)
+#    include <BinderThreadPool.h>
+#elif defined(AK_OS_LINUX)
 #    include <LibMediaCodecs/FFmpeg/SystemFFmpeg.h>
 #elif defined(AK_OS_WINDOWS)
 extern "C" bool ladybird_media_load_mfplat();
@@ -139,6 +141,10 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
         if (auto result = Media::D3D12VideoDevice::create_for_process(gpu_device_identity.value()); result.is_error())
             warnln("Could not create a Direct3D 12 device for decoding video: {}", result.error());
     }
+#endif
+
+#ifdef AK_OS_ANDROID
+    start_binder_thread_pool();
 #endif
 
     Core::CrashHandler::refresh_loaded_images();

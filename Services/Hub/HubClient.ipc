@@ -601,6 +601,7 @@ endpoint HubClient
     view_update_phone_prompt(u64 view_id, WebView::PhonePromptState state) =|
     view_dismiss_passkey_prompt(u64 view_id) =|
     view_request_pin(u64 view_id, WebView::PinPromptReason reason, String rp_id) => async (Optional<String> pin)
+    view_request_media_keys(u64 view_id, URL::Origin origin, String request) => async (String answer)
     view_show_passkey_message(u64 view_id, WebView::PasskeyMessage message, String rp_id) =|
     view_request_date_picker(u64 view_id, Utf16String input_type, Utf16String value, Utf16String minimum, Utf16String maximum) => async (Optional<Utf16String> picked_value)
     view_request_dictionary_lookup(u64 view_id, WebView::DictionaryLookup lookup, Gfx::IntPoint position) =|

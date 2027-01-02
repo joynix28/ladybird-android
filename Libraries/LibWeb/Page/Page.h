@@ -970,6 +970,9 @@ public:
     // The user is about to submit who they are on the site, which the browser may keep for the user.
     virtual void page_will_submit_autofill_fields([[maybe_unused]] HTML::CrossProcessId document_id, [[maybe_unused]] Vector<Utf16String> names, [[maybe_unused]] Vector<Utf16String> values) { }
     virtual bool page_did_request_is_user_verifying_platform_authenticator_available() { return false; }
+    // The application holds the key systems for protected media. It gets the request as the page wrote it, and answers
+    // nothing if it has none.
+    virtual void page_did_request_media_keys([[maybe_unused]] HTML::CrossProcessId document_id, [[maybe_unused]] String const& request, GC::Ref<GC::Function<void(String const&)>> on_answer) { on_answer->function()({}); }
 
     virtual void page_did_finish_test([[maybe_unused]] Utf16String const& text) { }
     virtual void page_did_receive_reference_test_metadata(JsonValue) { }

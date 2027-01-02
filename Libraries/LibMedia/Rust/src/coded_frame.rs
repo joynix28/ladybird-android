@@ -6,6 +6,7 @@
  */
 
 use crate::codec_id::CodecID;
+use crate::encryption::FrameEncryption;
 use crate::frame_flags::{FrameFlags, has_flag};
 use crate::video_frame_pool::VideoFrameStorage;
 use ak::time::Duration;
@@ -32,6 +33,7 @@ pub struct CodedFrame {
     data: FrameData,
     new_codec_configuration: Option<Box<[u8]>>,
     alpha_data: Option<Box<[u8]>>,
+    encryption: Option<Arc<FrameEncryption>>,
 }
 
 impl CodedFrame {
@@ -55,10 +57,11 @@ impl CodedFrame {
             data: FrameData::Bytes(data),
             new_codec_configuration,
             alpha_data: None,
+            encryption: None,
         }
     }
 
-    // The copy has no alpha data.
+    // The copy has no alpha data, and no encryption, as that says where in the data the encrypted bytes are.
     pub fn with_data(&self, data: Box<[u8]>, new_codec_configuration: Option<Box<[u8]>>) -> CodedFrame {
         let mut frame = CodedFrame::new(
             self.codec_id,
@@ -144,6 +147,15 @@ impl CodedFrame {
 
     pub fn set_alpha_data(&mut self, alpha_data: Box<[u8]>) {
         self.alpha_data = (!alpha_data.is_empty()).then_some(alpha_data);
+    }
+
+    // How the data is encrypted, if it is. Only a decoder that has the key can make something of the data then.
+    pub fn encryption(&self) -> Option<&Arc<FrameEncryption>> {
+        self.encryption.as_ref()
+    }
+
+    pub fn set_encryption(&mut self, encryption: Option<Arc<FrameEncryption>>) {
+        self.encryption = encryption;
     }
 
     pub fn is_keyframe(&self) -> bool {

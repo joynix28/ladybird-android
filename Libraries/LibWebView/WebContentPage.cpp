@@ -3066,6 +3066,17 @@ void WebContentPage::will_submit_autofill_fields(Web::HTML::CrossProcessId docum
         view().on_submit_autofill_fields(document->origin(), names, values);
 }
 
+void WebContentPage::did_request_media_keys(Web::HTML::CrossProcessId document_id, String request, IPC::Reply<String> reply)
+{
+    // NB: The key systems keep what they hold for a site apart by its origin, which a renderer has no say in.
+    auto document = hosted_document_with_id(document_id);
+    if (!document || document->origin().is_opaque() || !view().on_request_media_keys) {
+        reply({});
+        return;
+    }
+    view().on_request_media_keys(document->origin(), request, [reply = move(reply)](String const& answer) { reply(answer); });
+}
+
 void WebContentPage::did_request_show_notification(u64 notification_id, Web::HTML::CrossProcessId document_id, Web::NotificationsAPI::NotificationData data, Optional<Gfx::ShareableBitmap> icon, IPC::Reply<bool> reply)
 {
     // The UI process shows a notification only for a document it knows the user let notify, read from its own store

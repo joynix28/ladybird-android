@@ -137,7 +137,11 @@ pub(crate) fn did_enter_field(main_thread: &mut MainThread<'_>, control: NodeRef
         return;
     }
     if let Some(name) = name_of_field(main_thread, control, &fields_around(control)) {
-        hooks::did_enter_autofill_field(main_thread, control.document(), &Utf16String::from_ascii(name.as_bytes()));
+        hooks::did_enter_autofill_field(
+            main_thread,
+            control.document(),
+            &Utf16String::from_ascii(name.as_bytes()),
+        );
     }
 }
 
@@ -206,12 +210,24 @@ fn fill_in(main_thread: &mut MayRunScript<'_>, input: NodeRef, value: &Utf16Stri
         forget_steps_for(main_thread, input);
     }
     let end = Some(u32::try_from(value.length_in_code_units()).unwrap_or(u32::MAX));
-    set_the_selection_range(main_thread, input, end, end, SELECTION_DIRECTION_NONE, SelectionSource::Ui);
+    set_the_selection_range(
+        main_thread,
+        input,
+        end,
+        end,
+        SELECTION_DIRECTION_NONE,
+        SelectionSource::Ui,
+    );
     text_control_core(&input).set(TEXT_CONTROL_VALUE_WAS_LAST_CHANGED_BY_USER_EDIT, true);
     set_has_uncommitted_changes(input, true);
     set_user_validity(main_thread, input, true);
     will_fire_user_edit_input_event(main_thread, input, value_changed);
-    fire_input_event(main_thread, input, ak::fly_string_raw!("insertReplacementText"), Some(value));
+    fire_input_event(
+        main_thread,
+        input,
+        ak::fly_string_raw!("insertReplacementText"),
+        Some(value),
+    );
     reveal_cursor_after_edit(main_thread, input);
     commit_pending_changes(main_thread, input);
 }
@@ -270,7 +286,10 @@ pub unsafe extern "C" fn rust_html_fill_in_fields(
                     continue;
                 };
                 // NB: Scripts that hear of a field can have changed the ones after it.
-                if takes_text(field) && is_mutable(main_thread, field, facts(type_state(field))) && is_focusable(main_thread, field) {
+                if takes_text(field)
+                    && is_mutable(main_thread, field, facts(type_state(field)))
+                    && is_focusable(main_thread, field)
+                {
                     fill_in(main_thread, field, value);
                     did_fill = true;
                 }

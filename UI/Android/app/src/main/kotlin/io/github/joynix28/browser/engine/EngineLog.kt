@@ -3,7 +3,7 @@ package io.github.joynix28.browser.engine
 import android.content.Context
 import android.os.Build
 import io.github.joynix28.browser.BuildConfig
-import io.github.joynix28.browser.media.ProtectedMedia
+import io.github.joynix28.browser.drm.KeySystem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -25,7 +25,7 @@ object EngineLog {
         add("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}), ${Build.SUPPORTED_ABIS.first()}")
         val display = context.resources.displayMetrics
         add("${display.widthPixels} × ${display.heightPixels}, ${display.densityDpi} dpi")
-        add("DRM: " + ProtectedMedia.keySystems().joinToString { it.title }.ifEmpty { "-" })
+        add("DRM: " + KeySystem.available().joinToString { it.title }.ifEmpty { "-" })
         if (status is Engine.Status.Running) {
             add("GPU: " + if (status.paintsWithGpu) "Vulkan" else "-")
             add(status.userAgent)

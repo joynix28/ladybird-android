@@ -18,26 +18,22 @@ use libfetch_rust::infrastructure::http::request::{CredentialsMode, InitiatorTyp
 use libhttp_rust::header::Header;
 use libhttp_rust::header_list::HeaderList;
 use libjs_rust::api::{
-    Gc, MarkedVec, NativeFunctionSourceSyntax, Realm, RecordedCell, RecordedOnceCell, StackFrameSyntax, Trace, Vm,
-    utf16_formatted,
+    MarkedVec, NativeFunctionSourceSyntax, RecordedCell, RecordedOnceCell, StackFrameSyntax, Trace, Vm, utf16_formatted,
 };
-use liburl_rust::origin::Origin;
 use libwebcommon_rust::fetch::cors::is_cors_safelisted_request_header;
 
 use crate::bindings::callback::CallbackFunction;
 use crate::bindings::conversions::{FrozenArray, UsvString};
 use crate::bindings::environment_settings_object::{CppEnvironmentSettingsObject, relevant_settings_object};
 use crate::bindings::global_object::{CppWindow, window_from_global_object};
-use crate::bindings::interface::{Ref, Wrappable, allocate, with_temporary_execution_context_and_callbacks};
-use crate::bindings::promise::deferred_invoke;
+use crate::bindings::interface::{Ref, Wrappable, allocate};
 use crate::bindings::world::{self, BrandedCallContext, StoredPromise};
 use crate::bindings::{Exception, WebIdlResult};
 use crate::clipboard::clipboard::Clipboard;
 use crate::credential_management::credentials_container::CredentialsContainer;
-use crate::encrypted_media_extensions::algorithms::{
-    get_supported_configuration, is_supported_key_system, key_system_from_string,
+use crate::encrypted_media_extensions::media_key_system_access::{
+    AccessAnswer, AccessRequest, MediaKeySystemConfiguration,
 };
-use crate::encrypted_media_extensions::media_key_system_access::{MediaKeySystemAccess, MediaKeySystemConfiguration};
 use crate::fetch::body_init::{BodyInit, extract_body};
 use crate::fetch::fetching::{BodyIntent, FetchAlgorithms, UseParallelQueue, fetch};
 use crate::fetch::headers::isomorphic_encode;
@@ -106,18 +102,6 @@ pub(crate) struct Navigator {
 }
 
 impl Wrappable for Navigator {}
-
-/// What the parallel steps of requestMediaKeySystemAccess() capture.
-#[derive(Clone, Trace)]
-struct RequestMediaKeySystemAccessCaptures {
-    realm: Gc<Realm>,
-    promise: StoredPromise,
-    key_system: Utf16String,
-    #[gc(untraced)]
-    supported_configurations: Vec<MediaKeySystemConfiguration>,
-    #[gc(untraced)]
-    origin: Origin,
-}
 
 impl Navigator {
     pub(crate) fn of_window(vm: &Vm, window: &CppWindow) -> Ref<Self> {
@@ -194,70 +178,15 @@ impl Navigator {
         let origin = document.origin();
 
         // 7. Run the following steps in parallel:
-        let captures = RequestMediaKeySystemAccessCaptures {
-            realm: promise.realm(),
-            promise,
+        // NB: The application holds the key systems, so it says first whether there is this one.
+        AccessRequest::start(
+            vm,
+            promise.realm(),
             key_system,
             supported_configurations,
             origin,
-        };
-        deferred_invoke(vm, captures, |vm, captures| {
-            let RequestMediaKeySystemAccessCaptures {
-                realm,
-                promise,
-                key_system,
-                supported_configurations,
-                origin,
-            } = captures;
-            with_temporary_execution_context_and_callbacks(realm, || {
-                // 1. If keySystem is not one of the Key Systems supported by the user agent, reject promise with a NotSupportedError. String comparison is case-sensitive.
-                if !is_supported_key_system(&key_system) {
-                    promise.reject_with_exception(vm, Exception::dom("NotSupportedError", "Unsupported key system"));
-                    return;
-                }
-
-                // 2. Let implementation be the implementation of keySystem.
-                let implementation = key_system_from_string(&key_system);
-
-                // 3. For each value in supportedConfigurations:
-                for candidate_configuration in &supported_configurations {
-                    // 1. Let candidate configuration be the value.
-
-                    // 2. Let supported configuration be the result of executing the Get Supported Configuration algorithm on implementation, candidate configuration, and origin.
-                    let supported_configuration =
-                        get_supported_configuration(implementation.as_ref(), candidate_configuration, &origin);
-
-                    // 3. If supported configuration is not NotSupported, run the following steps:
-                    if let Some(supported_configuration) = supported_configuration {
-                        // 1. Let access be a new MediaKeySystemAccess object, and initialize it as follows:
-                        // 1. Set the keySystem attribute to keySystem.
-                        // 2. Let the configuration value be supported configuration.
-                        // 3. Let the cdm implementation value be implementation.
-                        let access = MediaKeySystemAccess::create(
-                            vm,
-                            key_system,
-                            supported_configuration
-                                .configuration
-                                .expect("a supported configuration has a configuration"),
-                            implementation,
-                        );
-
-                        // 2. Resolve promise with access and abort the parallel steps of this algorithm.
-                        promise.resolve(vm, access);
-                        return;
-                    }
-                }
-
-                // 4. Reject promise with a NotSupportedError.
-                promise.reject_with_exception(
-                    vm,
-                    Exception::dom(
-                        "NotSupportedError",
-                        "No supported configurations found for the requested key system",
-                    ),
-                );
-            });
-        });
+            AccessAnswer::Promise(promise),
+        );
 
         Ok(())
     }

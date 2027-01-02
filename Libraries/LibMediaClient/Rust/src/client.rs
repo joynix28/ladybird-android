@@ -844,6 +844,29 @@ impl media_client::Handler for MessagesFromServer {
         Ok(())
     }
 
+    fn playback_session_initialization_data_encountered(
+        &mut self,
+        message: media_client::messages::PlaybackSessionInitializationDataEncountered,
+    ) -> Result<(), Misbehavior> {
+        if let Some(playback_manager) = self.client.find_playback_manager(message.session_id) {
+            playback_manager.initialization_data_encountered(
+                &String::from_utf8_lossy(message.initialization_data_type.as_bytes()),
+                &message.initialization_data,
+            );
+        }
+        Ok(())
+    }
+
+    fn playback_session_waiting_for_key(
+        &mut self,
+        message: media_client::messages::PlaybackSessionWaitingForKey,
+    ) -> Result<(), Misbehavior> {
+        if let Some(playback_manager) = self.client.find_playback_manager(message.session_id) {
+            playback_manager.waiting_for_key();
+        }
+        Ok(())
+    }
+
     fn playback_session_video_resized(
         &mut self,
         message: media_client::messages::PlaybackSessionVideoResized,

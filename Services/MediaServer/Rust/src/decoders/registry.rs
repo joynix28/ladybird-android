@@ -89,6 +89,12 @@ pub fn create_video_decoder_starting_at(
     let codec_query = CodecQuery::new(codec);
     assert!(set_index >= 0);
     while set_index < sets.len() as i32 {
+        // The decoders of this process have no keys.
+        if traits.is_encrypted && !matches!(sets[set_index as usize], VideoDecoderSet::Delegated(_)) {
+            set_index = set_index.wrapping_add(1);
+            first_decoder_index = 0;
+            continue;
+        }
         let decoder_or_error = match &sets[set_index as usize] {
             VideoDecoderSet::Registrations(registrations) => create_video_decoder_in_set(
                 registrations,

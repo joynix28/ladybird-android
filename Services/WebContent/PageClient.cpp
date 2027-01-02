@@ -1574,6 +1574,13 @@ void PageClient::page_will_submit_autofill_fields(Web::HTML::CrossProcessId docu
     client().async_will_submit_autofill_fields(m_id, document_id, move(names), move(values));
 }
 
+void PageClient::page_did_request_media_keys(Web::HTML::CrossProcessId document_id, String const& request, GC::Ref<GC::Function<void(String const&)>> on_answer)
+{
+    client().async_did_request_media_keys(m_id, document_id, request, m_requests.track([on_answer = GC::Root { on_answer }](IPC::ReplyOr<String> reply) {
+        on_answer->function()(reply.value_or({}));
+    }));
+}
+
 bool PageClient::page_did_request_is_user_verifying_platform_authenticator_available()
 {
     return client().did_request_is_user_verifying_platform_authenticator_available(m_id);

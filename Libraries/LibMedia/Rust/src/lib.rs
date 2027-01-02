@@ -27,6 +27,7 @@ pub mod demuxer;
 pub mod demuxer_registry;
 pub mod demuxer_scan_state;
 pub mod demuxer_scan_thread;
+pub mod encryption;
 pub mod frame_flags;
 pub mod gfx;
 pub mod incrementally_populated_stream;

@@ -18,6 +18,10 @@ use crate::containers::isobmff::boxes::*;
 use crate::containers::isobmff::streamer::Streamer;
 use crate::decoder_error::{DecoderError, DecoderErrorCategory, DecoderErrorOr};
 use crate::decoder_try_alloc;
+use crate::encryption::{
+    EncryptionPattern, EncryptionScheme, FrameEncryption, KeyID, Subsample, TrackEncryption,
+    initialization_vector_from_bytes,
+};
 use crate::limits::MAX_CODEC_CONFIGURATION_SIZE;
 use ak::dbgln;
 use std::collections::HashMap;
@@ -47,10 +51,13 @@ const DECODER_SPECIFIC_INFO_TAG: u8 = 0x05;
 
 const DATA_REFERENCE_IS_SELF_CONTAINED: u32 = 0x1;
 
+const SAMPLE_ENCRYPTION_HAS_SUBSAMPLES: u32 = 0x2;
+
+// A header holds the keys, or what to ask for them with, which takes far less than this.
+const MAXIMUM_PROTECTION_HEADERS_SIZE: usize = 1024 * 1024;
+
 const COMPOSITION_OFFSET_BOX: FourCC = FourCC::from_characters(b"ctts");
 const COMPACT_SAMPLE_SIZE_BOX: FourCC = FourCC::from_characters(b"stz2");
-const SAMPLE_GROUP_DESCRIPTION_BOX: FourCC = FourCC::from_characters(b"sgpd");
-const SAMPLE_TO_GROUP_BOX: FourCC = FourCC::from_characters(b"sbgp");
 const SYNC_SAMPLE_BOX: FourCC = FourCC::from_characters(b"stss");
 
 // A box may only extend to the end of the file if it is in a top-level container (ISO/IEC 14496-12 § 4.2), which
@@ -222,6 +229,24 @@ fn read_sample_table_entries<T>(
         table.push(read_entry(streamer)?);
     }
     Ok(())
+}
+
+// Each sample of a run brings its initialization vector, and which of its bytes are encrypted.
+struct SampleEncryptionInformation {
+    initialization_vector: Option<[u8; 16]>,
+    subsamples: Vec<Subsample>,
+}
+
+// Where the samples of a track fragment take their encryption from, which the boxes of the fragment can come in any
+// order with.
+#[derive(Default)]
+struct TrackFragmentEncryption {
+    // The content of the Sample Encryption box.
+    sample_information: Option<Box<[u8]>>,
+    flags: u32,
+    // The groups of samples with a key of their own, and which group the samples are in.
+    groups: Vec<TrackEncryption>,
+    sample_to_group: Vec<SampleToGroupEntry>,
 }
 
 pub struct Reader;
@@ -479,6 +504,8 @@ impl Reader {
                     }
                     Ok(ControlFlow::Continue(()))
                 })?;
+            } else if child.r#type == PROTECTION_SYSTEM_SPECIFIC_HEADER_BOX {
+                Self::read_protection_header(streamer, child, &mut movie.protection_headers)?;
             }
             Ok(ControlFlow::Continue(()))
         })?;
@@ -1059,6 +1086,23 @@ impl Reader {
             }
         }
 
+        // NB: The format and the codec of a protected stream are in one of the child boxes, which the others can come
+        //     before.
+        if matches!(
+            header.r#type,
+            PROTECTED_VIDEO_SAMPLE_ENTRY | PROTECTED_AUDIO_SAMPLE_ENTRY
+        ) {
+            let position_of_child_boxes = streamer.position();
+            Self::parse_child_boxes(streamer, header, IsTopLevel::No, |streamer, child| {
+                // NB: A stream can offer the same samples under several schemes, of which the first that is known is used.
+                if child.r#type == PROTECTION_SCHEME_INFORMATION_BOX && entry.encryption.is_none() {
+                    Self::parse_protection_scheme_information_box(streamer, child, &mut entry)?;
+                }
+                Ok(ControlFlow::Continue(()))
+            })?;
+            streamer.seek_to_position(position_of_child_boxes)?;
+        }
+
         let mut color_from_colour_information_box: Option<CodingIndependentCodePoints> = None;
         Self::parse_child_boxes(streamer, header, IsTopLevel::No, |streamer, child| {
             let content_size = child.content_size.unwrap();
@@ -1265,6 +1309,275 @@ impl Reader {
 
     // Resolves every sample described by the fragment's Track Run Boxes into a position within the stream and a
     // timestamp, using the contexts sourced from the Movie Box that the fragment belongs to.
+    // ISO/IEC 14496-12 § 8.12.1
+    fn parse_protection_scheme_information_box(
+        streamer: &mut Streamer<'_>,
+        header: &BoxHeader,
+        entry: &mut SampleEntry,
+    ) -> DecoderErrorOr<()> {
+        let mut original_format: Option<FourCC> = None;
+        let mut scheme: Option<EncryptionScheme> = None;
+        let mut encryption: Option<TrackEncryption> = None;
+        Self::parse_child_boxes(streamer, header, IsTopLevel::No, |streamer, child| {
+            if child.r#type == ORIGINAL_FORMAT_BOX {
+                original_format = Some(streamer.read_four_cc()?);
+            } else if child.r#type == SCHEME_TYPE_BOX {
+                Self::read_full_box_header(streamer)?;
+                scheme = EncryptionScheme::from_scheme_type(streamer.read_four_cc()?.value().to_be_bytes());
+            } else if child.r#type == SCHEME_INFORMATION_BOX {
+                Self::parse_child_boxes(streamer, child, IsTopLevel::No, |streamer, child| {
+                    if child.r#type == TRACK_ENCRYPTION_BOX {
+                        let full_box = Self::read_full_box_header(streamer)?;
+                        // reserved
+                        streamer.skip(1)?;
+                        encryption = Some(Self::read_encryption_defaults(streamer, full_box.version > 0)?);
+                    }
+                    Ok(ControlFlow::Continue(()))
+                })?;
+            }
+            Ok(ControlFlow::Continue(()))
+        })?;
+
+        let Some(original_format) = original_format else {
+            return Err(DecoderError::corrupted(
+                "Protected sample entry does not say what its format is",
+            ));
+        };
+        entry.format = original_format;
+        entry.codec_id = codec_id_from_sample_entry_format(original_format);
+        if let (Some(scheme), Some(mut encryption)) = (scheme, encryption) {
+            encryption.scheme = scheme;
+            entry.encryption = Some(encryption);
+        }
+        Ok(())
+    }
+
+    // The fields that ISO/IEC 23001-7 § 8.2 has for a track, and § 6 for a group of samples.
+    fn read_encryption_defaults(streamer: &mut Streamer<'_>, has_pattern: bool) -> DecoderErrorOr<TrackEncryption> {
+        let pattern = streamer.read_u8()?;
+        let is_protected = streamer.read_u8()? != 0;
+        let frame_initialization_vector_size = streamer.read_u8()?;
+        if !matches!(frame_initialization_vector_size, 0 | 8 | 16) {
+            return Err(DecoderError::corrupted(
+                "Initialization vectors have an unsupported size",
+            ));
+        }
+        let default_key_id = Self::read_key_id(streamer)?;
+        let mut constant_initialization_vector = None;
+        if is_protected && frame_initialization_vector_size == 0 {
+            let size = streamer.read_u8()?;
+            constant_initialization_vector = initialization_vector_from_bytes(&streamer.read_bytes(usize::from(size))?);
+            if constant_initialization_vector.is_none() {
+                return Err(DecoderError::corrupted(
+                    "Constant initialization vector has an unsupported size",
+                ));
+            }
+        }
+        Ok(TrackEncryption {
+            scheme: EncryptionScheme::Counter,
+            pattern: if has_pattern {
+                EncryptionPattern {
+                    encrypted_block_count: pattern >> 4,
+                    clear_block_count: pattern & 0xf,
+                }
+            } else {
+                EncryptionPattern::default()
+            },
+            is_protected,
+            default_key_id,
+            frame_initialization_vector_size,
+            constant_initialization_vector,
+        })
+    }
+
+    fn read_key_id(streamer: &mut Streamer<'_>) -> DecoderErrorOr<KeyID> {
+        let bytes = streamer.read_bytes(size_of::<KeyID>())?;
+        bytes[..]
+            .try_into()
+            .map_err(|_| DecoderError::corrupted("Key ID is too short"))
+    }
+
+    // Keeps the whole box, whose content only the key systems know.
+    fn read_protection_header(
+        streamer: &mut Streamer<'_>,
+        header: &BoxHeader,
+        protection_headers: &mut Vec<u8>,
+    ) -> DecoderErrorOr<()> {
+        let size = header.end_position().unwrap().wrapping_sub(header.position);
+        if size > MAXIMUM_PROTECTION_HEADERS_SIZE.saturating_sub(protection_headers.len()) {
+            return Err(DecoderError::corrupted(
+                "Protection System Specific Header box is too large",
+            ));
+        }
+        streamer.seek_to_position(header.position)?;
+        protection_headers.extend_from_slice(&streamer.read_bytes(size)?);
+        Ok(())
+    }
+
+    // ISO/IEC 14496-12 § 8.9.3, for the groups of ISO/IEC 23001-7 § 6.
+    fn parse_encryption_group_descriptions(
+        streamer: &mut Streamer<'_>,
+        header: &BoxHeader,
+        groups: &mut Vec<TrackEncryption>,
+    ) -> DecoderErrorOr<()> {
+        let full_box = Self::read_full_box_header(streamer)?;
+        if streamer.read_four_cc()? != ENCRYPTION_INFORMATION_GROUP {
+            return Ok(());
+        }
+        let default_size = if full_box.version == 1 { streamer.read_u32()? } else { 0 };
+        if full_box.version >= 2 {
+            // default_group_description_index
+            streamer.skip(4)?;
+        }
+        let entry_count = streamer.read_u32()?;
+        for _ in 0..entry_count {
+            if header.end_position().is_none_or(|end| streamer.position() >= end) {
+                return Err(DecoderError::corrupted(
+                    "Sample Group Description box is too small for its entries",
+                ));
+            }
+            let size = if full_box.version == 1 && default_size == 0 {
+                streamer.read_u32()?
+            } else {
+                default_size
+            };
+            let start = streamer.position();
+            // reserved
+            streamer.skip(1)?;
+            let description = Self::read_encryption_defaults(streamer, true)?;
+            decoder_try_alloc!(groups.try_reserve(1));
+            groups.push(description);
+            if size != 0 {
+                streamer.seek_to_position(start.wrapping_add(size as usize))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn parse_encryption_sample_to_group_box(
+        streamer: &mut Streamer<'_>,
+        header: &BoxHeader,
+    ) -> DecoderErrorOr<Option<Vec<SampleToGroupEntry>>> {
+        let full_box = Self::read_full_box_header(streamer)?;
+        if streamer.read_four_cc()? != ENCRYPTION_INFORMATION_GROUP {
+            return Ok(None);
+        }
+        if full_box.version >= 1 {
+            // grouping_type_parameter
+            streamer.skip(4)?;
+        }
+        let entry_count = streamer.read_u32()? as usize;
+        let remaining_size = header.end_position().unwrap().saturating_sub(streamer.position());
+        if entry_count > remaining_size / 8 {
+            return Err(DecoderError::corrupted(
+                "Sample To Group box is too small for its entries",
+            ));
+        }
+        let mut entries = Vec::new();
+        decoder_try_alloc!(entries.try_reserve_exact(entry_count));
+        for _ in 0..entry_count {
+            entries.push(SampleToGroupEntry {
+                sample_count: streamer.read_u32()?,
+                group_description_index: streamer.read_u32()?,
+            });
+        }
+        Ok(Some(entries))
+    }
+
+    // Gives the samples of a track fragment, which are in the runs from the given one on, their encryption.
+    fn apply_encryption_to_track_fragment(
+        runs: &mut [TrackRun],
+        track_encryption: &TrackEncryption,
+        fragment_encryption: &TrackFragmentEncryption,
+    ) -> DecoderErrorOr<()> {
+        let sample_count: u64 = runs.iter().map(|run| u64::from(run.sample_count)).sum();
+
+        let mut information = fragment_encryption.sample_information.as_deref();
+        let mut take = |size: usize| -> DecoderErrorOr<Option<&[u8]>> {
+            let Some(bytes) = information else {
+                return Ok(None);
+            };
+            if bytes.len() < size {
+                return Err(DecoderError::corrupted(
+                    "Sample Encryption box is too small for its samples",
+                ));
+            }
+            let (taken, rest) = bytes.split_at(size);
+            information = Some(rest);
+            Ok(Some(taken))
+        };
+        if let Some(count) = take(size_of::<u32>())?
+            && u64::from(u32::from_be_bytes(count.try_into().unwrap())) != sample_count
+        {
+            return Err(DecoderError::corrupted(
+                "Sample Encryption box does not have as many samples as the track fragment",
+            ));
+        }
+        let has_subsamples = (fragment_encryption.flags & SAMPLE_ENCRYPTION_HAS_SUBSAMPLES) != 0;
+
+        let mut groups = fragment_encryption.sample_to_group.iter();
+        let mut group = groups.next();
+        let mut samples_left_in_group = group.map_or(0, |group| group.sample_count);
+
+        for run in runs {
+            decoder_try_alloc!(run.sample_encryption.try_reserve_exact(run.sample_count as usize));
+            for _ in 0..run.sample_count {
+                while group.is_some() && samples_left_in_group == 0 {
+                    group = groups.next();
+                    samples_left_in_group = group.map_or(0, |group| group.sample_count);
+                }
+                samples_left_in_group = samples_left_in_group.saturating_sub(1);
+                // NB: Indices above this are into the descriptions of the fragment, and the ones below into those of the
+                //     track, which are not supported.
+                const FIRST_INDEX_IN_FRAGMENT: u32 = 0x10001;
+                let encryption_of_group = group
+                    .and_then(|group| group.group_description_index.checked_sub(FIRST_INDEX_IN_FRAGMENT))
+                    .and_then(|index| fragment_encryption.groups.get(index as usize));
+                let encryption = encryption_of_group.unwrap_or(track_encryption);
+
+                let information = SampleEncryptionInformation {
+                    initialization_vector: take(usize::from(encryption.frame_initialization_vector_size))?
+                        .and_then(initialization_vector_from_bytes),
+                    subsamples: if has_subsamples && let Some(count) = take(size_of::<u16>())? {
+                        let count = usize::from(u16::from_be_bytes(count.try_into().unwrap()));
+                        const SUBSAMPLE_SIZE: usize = size_of::<u16>() + size_of::<u32>();
+                        let entries = take(count * SUBSAMPLE_SIZE)?.unwrap_or_default();
+                        entries
+                            .as_chunks::<SUBSAMPLE_SIZE>()
+                            .0
+                            .iter()
+                            .map(|entry| Subsample {
+                                clear_size: u32::from(u16::from_be_bytes([entry[0], entry[1]])),
+                                encrypted_size: u32::from_be_bytes([entry[2], entry[3], entry[4], entry[5]]),
+                            })
+                            .collect()
+                    } else {
+                        Vec::new()
+                    },
+                };
+                if !encryption.is_protected {
+                    run.sample_encryption.push(None);
+                    continue;
+                }
+                let Some(initialization_vector) = information
+                    .initialization_vector
+                    .or(encryption.constant_initialization_vector)
+                else {
+                    return Err(DecoderError::corrupted("Encrypted sample has no initialization vector"));
+                };
+                run.sample_encryption.push(Some(Arc::new(FrameEncryption {
+                    scheme: track_encryption.scheme,
+                    pattern: encryption.pattern,
+                    key_id: encryption.default_key_id,
+                    initialization_vector,
+                    subsamples: information.subsamples,
+                    key: None,
+                })));
+            }
+        }
+        Ok(())
+    }
+
     pub fn parse_movie_fragment_box(
         streamer: &mut Streamer<'_>,
         header: &BoxHeader,
@@ -1300,6 +1613,8 @@ impl Reader {
                     ));
                 }
                 Self::parse_track_fragment_box(streamer, child, &mut addressing, contexts, &mut fragment)?;
+            } else if child.r#type == PROTECTION_SYSTEM_SPECIFIC_HEADER_BOX {
+                Self::read_protection_header(streamer, child, &mut fragment.protection_headers)?;
             }
             Ok(ControlFlow::Continue(()))
         })?;
@@ -1352,6 +1667,8 @@ impl Reader {
         let mut found_track_fragment_header = false;
         let mut found_decode_time = false;
         let mut is_first_track_run = true;
+        let mut encryption = TrackFragmentEncryption::default();
+        let first_track_run_index = fragment.track_runs.len();
 
         Self::parse_child_boxes(streamer, header, IsTopLevel::No, |streamer, child| {
             if child.r#type == TRACK_FRAGMENT_HEADER_BOX {
@@ -1375,7 +1692,7 @@ impl Reader {
                         format_args!("Track fragment refers to unknown track ID {track_id}"),
                     ));
                 };
-                context = *maybe_context;
+                context = maybe_context.clone();
                 defaults = context.sample_defaults;
                 next_sample_decode_time = context.next_decode_time;
                 // A track may have multiple traf boxes in one moof. Without tfdt, continue its preceding run.
@@ -1604,6 +1921,17 @@ impl Reader {
                     next_sample_decode_time.saturating_add(ak::math::clamp_to::<i64, _>(total_duration));
                 decoder_try_alloc!(fragment.track_runs.try_reserve(1));
                 fragment.track_runs.push(run);
+            } else if child.r#type == SAMPLE_ENCRYPTION_BOX {
+                let full_box = Self::read_full_box_header(streamer)?;
+                encryption.flags = full_box.flags;
+                encryption.sample_information =
+                    Some(streamer.read_bytes(child.end_position().unwrap().saturating_sub(streamer.position()))?);
+            } else if child.r#type == SAMPLE_GROUP_DESCRIPTION_BOX {
+                Self::parse_encryption_group_descriptions(streamer, child, &mut encryption.groups)?;
+            } else if child.r#type == SAMPLE_TO_GROUP_BOX
+                && let Some(entries) = Self::parse_encryption_sample_to_group_box(streamer, child)?
+            {
+                encryption.sample_to_group = entries;
             }
             Ok(ControlFlow::Continue(()))
         })?;
@@ -1612,6 +1940,18 @@ impl Reader {
             return Err(DecoderError::corrupted(
                 "Track Fragment box contains no Track Fragment Header box",
             ));
+        }
+
+        let track_encryption = context
+            .encryption_of_sample_descriptions
+            .get(defaults.sample_description_index.wrapping_sub(1) as usize)
+            .and_then(Option::as_ref);
+        if let Some(track_encryption) = track_encryption {
+            Self::apply_encryption_to_track_fragment(
+                &mut fragment.track_runs[first_track_run_index..],
+                track_encryption,
+                &encryption,
+            )?;
         }
 
         addressing.previous_track_fragment_data_end = next_track_run_position;

@@ -289,6 +289,12 @@ void HubConnection::view_dismiss_passkey_prompt(u64 view_id)
         view->on_dismiss_passkey_prompt();
 }
 
+// This application has no key systems.
+void HubConnection::view_request_media_keys(u64, URL::Origin, String, IPC::Reply<String> reply)
+{
+    reply({});
+}
+
 void HubConnection::view_request_pin(u64 view_id, WebView::PinPromptReason reason, String rp_id, IPC::Reply<Optional<String>> reply)
 {
     if (auto* view = RemoteView::find(view_id); view && view->on_request_pin)

@@ -40,6 +40,8 @@ use crate::bindings::world::{self, BrandedCallContext, StoredPromise, ToWorldVal
 use crate::bindings::{Exception, WebIdlResult};
 use crate::dom::document::document_of;
 use crate::dom::event::Event;
+use crate::encrypted_media_extensions::html_media_element::listen_for_encrypted_media;
+pub(crate) use crate::encrypted_media_extensions::html_media_element::{media_keys, set_media_keys};
 use crate::fetch::body::{ProcessBodyIncrementally, incrementally_read};
 use crate::fetch::fetching::{
     BodyIntent, FetchAlgorithms, ProcessResponse, ProcessResponseSteps, UseParallelQueue, fetch,
@@ -137,6 +139,7 @@ pub(crate) const HOOKS: MediaElementOps = MediaElementOps {
         media_source_set_ready_state_to_open_and_fire_sourceopen_event,
     ),
     media_source_detach_from_media_element,
+    playback_manager_for_media_source_created: listen_for_encrypted_media,
     create_media_stream_playback,
     audio_track_added: |element, track| on_audio_track_added(Vm::of_this_thread(), &DomNode::from(element), track),
     video_track_added: |element, track| on_video_track_added(Vm::of_this_thread(), &DomNode::from(element), track),
@@ -522,7 +525,7 @@ pub(crate) fn update_representation(media_element: &CppCell) {
     dom_bindings::update_video_representation(this.on_main_thread(), this.cell());
 }
 
-fn playback_manager(this: &DomNode) -> Option<Rc<RemotePlaybackManager>> {
+pub(crate) fn playback_manager(this: &DomNode) -> Option<Rc<RemotePlaybackManager>> {
     media_element_playback_manager(this.on_main_thread(), this.cell())
 }
 

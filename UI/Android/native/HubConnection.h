@@ -180,6 +180,7 @@ private:
     virtual void view_request_security_key_prompt(u64 view_id, WebView::SecurityKeyPromptKind kind, String rp_id, ByteBuffer qr_code, IPC::Reply<> reply) override;
     virtual void view_update_phone_prompt(u64 view_id, WebView::PhonePromptState state) override;
     virtual void view_dismiss_passkey_prompt(u64 view_id) override;
+    virtual void view_request_media_keys(u64 view_id, URL::Origin origin, String request, IPC::Reply<String> reply) override;
     virtual void view_request_pin(u64 view_id, WebView::PinPromptReason reason, String rp_id, IPC::Reply<Optional<String>> reply) override;
     virtual void view_show_passkey_message(u64 view_id, WebView::PasskeyMessage message, String rp_id) override;
     virtual void view_request_date_picker(u64 view_id, Utf16String input_type, Utf16String value, Utf16String minimum, Utf16String maximum, IPC::Reply<Optional<Utf16String>> reply) override;

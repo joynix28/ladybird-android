@@ -15,7 +15,9 @@ mod rust_demangle;
 #[path = "../../../../Libraries/RustPanic.rs"]
 mod rust_panic;
 
-pub mod control_connection;
+pub mod audio_decoder_session;
+mod control_connection;
+mod encryption;
 mod entry;
 pub mod ipc_types;
 pub mod video_decoder_server_connection;

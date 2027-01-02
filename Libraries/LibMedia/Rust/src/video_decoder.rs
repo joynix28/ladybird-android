@@ -75,6 +75,11 @@ pub trait VideoDecoder: Send {
 
     fn flush(&mut self);
 
+    // Whether frames that say how they are encrypted can be decoded, given the keys that they name.
+    fn decodes_encrypted_frames(&self) -> bool {
+        false
+    }
+
     // Describes the implementation that decodes, for people diagnosing playback.
     fn name(&self) -> String;
 }

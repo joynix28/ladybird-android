@@ -202,6 +202,14 @@ sealed interface Question {
         override val viewId = null
     }
 
+    /** What a page asks of a key system of the device, as [io.github.joynix28.browser.drm.MediaKeysHost] reads it. */
+    data class MediaKeys(
+        override val id: Long,
+        override val viewId: Long?,
+        val origin: String,
+        val request: JsonObject,
+    ) : Question
+
     data class ReadClipboard(override val id: Long) : Question {
         override val viewId = null
     }
@@ -716,6 +724,7 @@ private fun parseQuestion(json: JsonObject): Question? {
         "files" -> Question.PickFiles(id, viewId, json.texts("types"), json.boolean("allowsMultiple"))
         "captureAuthorization" ->
             Question.CaptureAuthorization(id, Permission.fromEngineName(json.text("device")) ?: return null)
+        "mediaKeys" -> Question.MediaKeys(id, viewId, origin, json.text("request")?.let(::jsonObjectOf) ?: return null)
         "clipboard" -> Question.ReadClipboard(id)
         "downloadPath" -> Question.DownloadPath(id, json.text("file").orEmpty())
         "position" -> Question.Position(id)

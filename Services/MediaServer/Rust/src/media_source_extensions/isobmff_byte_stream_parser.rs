@@ -5,7 +5,8 @@
  */
 
 use crate::media_source_extensions::byte_stream_parser::{
-    ByteStreamParser, DemuxedCodedFrame, ParseMediaSegmentResult, SegmentType, wait_until_buffered_to,
+    ByteStreamParser, DemuxedCodedFrame, InitializationData, ParseMediaSegmentResult, SegmentType,
+    wait_until_buffered_to,
 };
 use ak::time::Duration;
 use libmedia_rust::coded_frame::CodedFrame;
@@ -155,6 +156,7 @@ fn read_sample(
         ));
     }
 
+    let encryption = segment.samples.encryption().cloned();
     skip_to(streamer, segment, sample.data_position)?;
     // AD-HOC: Skip samples that contain no data, as they are invalid for any codec we support.
     if sample.data_size == 0 {
@@ -179,21 +181,23 @@ fn read_sample(
     }
     *active_description = current_sample_description;
 
+    let mut coded_frame = CodedFrame::new(
+        sample_entry.codec_id,
+        sample.presentation_timestamp,
+        sample.decode_timestamp,
+        sample.duration,
+        if sample.is_sync_sample {
+            FrameFlags::Keyframe
+        } else {
+            FrameFlags::None
+        },
+        data,
+        new_codec_configuration,
+    );
+    coded_frame.set_encryption(encryption);
     result.coded_frames.push(DemuxedCodedFrame {
         track_number: u64::from(sample.track_id),
-        coded_frame: CodedFrame::new(
-            sample_entry.codec_id,
-            sample.presentation_timestamp,
-            sample.decode_timestamp,
-            sample.duration,
-            if sample.is_sync_sample {
-                FrameFlags::Keyframe
-            } else {
-                FrameFlags::None
-            },
-            data,
-            new_codec_configuration,
-        ),
+        coded_frame,
     });
     Ok(())
 }
@@ -211,6 +215,8 @@ pub struct ISOBMFFByteStreamParser {
     video_tracks: Vec<Track>,
     audio_tracks: Vec<Track>,
     text_tracks: Vec<Track>,
+
+    initialization_data: Vec<InitializationData>,
 }
 
 impl ISOBMFFByteStreamParser {
@@ -218,8 +224,19 @@ impl ISOBMFFByteStreamParser {
         Self::default()
     }
 
+    // https://www.w3.org/TR/eme-initdata-cenc/
+    fn note_protection_headers(&mut self, protection_headers: Vec<u8>) {
+        if protection_headers.is_empty() {
+            return;
+        }
+        self.initialization_data.push(InitializationData {
+            r#type: "cenc",
+            data: protection_headers,
+        });
+    }
+
     // https://w3c.github.io/mse-byte-stream-format-isobmff/#iso-media-segments
-    fn parse_movie_fragment(&self, streamer: &mut Streamer<'_>) -> DecoderErrorOr<MediaSegment> {
+    fn parse_movie_fragment(&mut self, streamer: &mut Streamer<'_>) -> DecoderErrorOr<MediaSegment> {
         let mut header = read_top_level_box_header(streamer)?;
 
         // An ISO BMFF media segment is defined in this specification as one optional Segment Type Box (styp)...
@@ -254,6 +271,7 @@ impl ISOBMFFByteStreamParser {
 
         let mut movie_fragment = Reader::parse_movie_fragment_box(streamer, &header, &self.track_fragment_contexts)?;
         let movie_fragment_end = header.end_position().unwrap();
+        self.note_protection_headers(std::mem::take(&mut movie_fragment.protection_headers));
 
         //   - The Movie Fragment Box does not contain at least one Track Fragment Box (traf).
         if movie_fragment.track_fragment_count == 0 {
@@ -474,6 +492,7 @@ impl ByteStreamParser for ISOBMFFByteStreamParser {
             }
         };
 
+        self.note_protection_headers(movie.protection_headers.clone());
         self.duration = movie.duration_as_time();
         self.track_entries = movie.tracks;
 
@@ -498,6 +517,13 @@ impl ByteStreamParser for ISOBMFFByteStreamParser {
                     composition_to_presentation_offset: track_entry.composition_to_presentation_offset,
                     sample_description_count: track_entry.sample_entries.len(),
                     sample_defaults: track_entry.fragment_defaults,
+                    encryption_of_sample_descriptions: Arc::new(
+                        track_entry
+                            .sample_entries
+                            .iter()
+                            .map(|sample_entry| sample_entry.encryption.clone())
+                            .collect(),
+                    ),
                     ..TrackFragmentContext::default()
                 },
             );
@@ -620,6 +646,10 @@ impl ByteStreamParser for ISOBMFFByteStreamParser {
 
     fn text_tracks(&self) -> &[Track] {
         &self.text_tracks
+    }
+
+    fn take_initialization_data(&mut self) -> Vec<InitializationData> {
+        std::mem::take(&mut self.initialization_data)
     }
 }
 
