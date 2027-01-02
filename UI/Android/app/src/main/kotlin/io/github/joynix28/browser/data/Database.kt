@@ -201,6 +201,37 @@ interface IconDao {
     suspend fun removeAll()
 }
 
+/** Who the user is on a site. */
+@Entity(tableName = "logins", indices = [Index(value = ["origin", "userName"], unique = true)])
+data class Login(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** The scheme, the host and the port of the site, such as "https://example.com". */
+    val origin: String,
+    val userName: String,
+    /** The password, as [io.github.joynix28.browser.logins.LoginCipher] encrypts it. */
+    val sealedPassword: String,
+    val createdAt: Long,
+    val lastUsed: Long = createdAt,
+)
+
+@Dao
+interface LoginDao {
+    @Query("SELECT * FROM logins ORDER BY lastUsed DESC")
+    fun all(): Flow<List<Login>>
+
+    @Query("SELECT * FROM logins WHERE origin = :origin AND userName = :userName")
+    suspend fun find(origin: String, userName: String): Login?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(login: Login): Long
+
+    @Query("UPDATE logins SET lastUsed = :time WHERE id = :id")
+    suspend fun setLastUsed(id: Long, time: Long)
+
+    @Query("DELETE FROM logins WHERE id = :id")
+    suspend fun remove(id: Long)
+}
+
 @Dao
 interface DownloadDao {
     @Query("SELECT * FROM downloads ORDER BY finishedAt DESC")
@@ -220,8 +251,10 @@ interface DownloadDao {
 }
 
 @Database(
-    entities = [HistoryEntry::class, Bookmark::class, BookmarkFolder::class, SiteIcon::class, FinishedDownload::class],
-    version = 2,
+    entities = [
+        HistoryEntry::class, Bookmark::class, BookmarkFolder::class, SiteIcon::class, FinishedDownload::class, Login::class,
+    ],
+    version = 3,
     exportSchema = false,
 )
 abstract class BrowserDatabase : RoomDatabase() {
@@ -233,9 +266,11 @@ abstract class BrowserDatabase : RoomDatabase() {
 
     abstract fun downloads(): DownloadDao
 
+    abstract fun logins(): LoginDao
+
     companion object {
         fun open(context: Context): BrowserDatabase =
-            Room.databaseBuilder(context, BrowserDatabase::class.java, "browser.db").addMigrations(FoldersForBookmarks).build()
+            Room.databaseBuilder(context, BrowserDatabase::class.java, "browser.db").addMigrations(FoldersForBookmarks, Logins).build()
     }
 
     /** From the first betas, in which all bookmarks were in one list. */
@@ -247,6 +282,16 @@ abstract class BrowserDatabase : RoomDatabase() {
                 "CREATE TABLE IF NOT EXISTS `folders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
                     "`parent` INTEGER, `createdAt` INTEGER NOT NULL)",
             )
+        }
+    }
+
+    internal object Logins : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `logins` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `origin` TEXT NOT NULL, " +
+                    "`userName` TEXT NOT NULL, `sealedPassword` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `lastUsed` INTEGER NOT NULL)",
+            )
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_logins_origin_userName` ON `logins` (`origin`, `userName`)")
         }
     }
 }

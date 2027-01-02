@@ -113,11 +113,11 @@ class EngineSettingsTest {
 
     @Test
     fun `every other DNS is encrypted`() {
-        for (provider in DnsProvider.entries - DnsProvider.System) {
+        for (provider in DnsProvider.entries - DnsProvider.System - DnsProvider.Own) {
             val settings = BrowserSettings(dnsProvider = provider).toEngineSettings(listOf("fr", "en"))
             assertEquals("custom", settings.textAt("dnsSettings", "mode"))
             assertEquals("https", settings.textAt("dnsSettings", "type"))
-            assertEquals(provider.host, settings.textAt("dnsSettings", "server"))
+            assertEquals(provider.server?.host, settings.textAt("dnsSettings", "server"))
             assertTrue(settings.textAt("dnsSettings", "path").startsWith("/"))
         }
     }

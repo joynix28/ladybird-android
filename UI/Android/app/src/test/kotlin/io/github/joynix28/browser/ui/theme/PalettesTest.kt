@@ -5,7 +5,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.joynix28.browser.settings.Accent
-import io.github.joynix28.browser.settings.Palette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,30 +34,31 @@ class PalettesTest {
     /** https://www.w3.org/TR/WCAG22/#contrast-minimum */
     @Test
     fun `text can be read in every color`() {
-        for (accent in accents) for (palette in Palette.entries) for (isDark in listOf(false, true)) {
-            val colors = colorSchemeOf(accent, palette, isDark)
-            for (scheme in listOfNotNull(colors, colors.onBlack().takeIf { isDark })) {
-                scheme.textColors().forEach { (role, pair) ->
-                    val ratio = contrast(pair.first, pair.second)
-                    assertTrue("$role of ${accent.toUInt().toString(16)}, $palette, dark $isDark: $ratio", ratio >= 4.5f)
-                }
-            }
+        for (accent in accents) {
+            val schemes = mapOf(
+                "light" to colorSchemeOf(accent, isDark = false),
+                "dark" to colorSchemeOf(accent, isDark = true),
+                "black" to colorSchemeOf(accent, isDark = true, isBlack = true),
+            )
+            schemes.forEach { (theme, scheme) -> checkTexts("${accent.toUInt().toString(16)}, $theme", scheme) }
         }
+        checkTexts("private", PrivateColors)
+    }
+
+    private fun checkTexts(name: String, scheme: ColorScheme) = scheme.textColors().forEach { (role, pair) ->
+        val ratio = contrast(pair.first, pair.second)
+        assertTrue("$role of $name: $ratio", ratio >= 4.5f)
     }
 
     @Test
     fun `black is black`() {
-        val colors = colorSchemeOf(0xFF5B5BD6.toInt(), Palette.Balanced, isDark = true).onBlack()
+        val colors = colorSchemeOf(0xFF5B5BD6.toInt(), isDark = true, isBlack = true)
         assertEquals(Color.Black, colors.surface)
         assertEquals(Color.Black, colors.background)
     }
 
     @Test
-    fun `black and white has no color`() {
-        val colors = colorSchemeOf(0xFFE5484D.toInt(), Palette.Monochrome, isDark = false)
-        listOf(colors.primary, colors.tertiary, colors.surfaceContainer).forEach {
-            assertEquals(it.red, it.green, 0.01f)
-            assertEquals(it.green, it.blue, 0.01f)
-        }
+    fun `pages of the browser are white whatever the accent is`() = accents.forEach { accent ->
+        assertEquals(Color.White, colorSchemeOf(accent, isDark = false).surface)
     }
 }

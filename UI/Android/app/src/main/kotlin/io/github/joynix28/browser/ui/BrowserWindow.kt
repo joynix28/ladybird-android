@@ -1,12 +1,12 @@
 package io.github.joynix28.browser.ui
 
+import android.content.Context
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,9 +18,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -29,8 +29,6 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.engine.ContextMenu
-import io.github.joynix28.browser.engine.EngineEvent
-import io.github.joynix28.browser.engine.PageInput
 import io.github.joynix28.browser.engine.PermissionOutcome
 import io.github.joynix28.browser.engine.Question
 import io.github.joynix28.browser.pages.PageAddress
@@ -40,6 +38,7 @@ import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.ui.theme.BrowserTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.add
 
 /** Everything in the window of the browser. */
 @Composable
@@ -62,39 +61,7 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
     }
 
     val actions = remember(backStack) {
-        object : PageActions(backStack) {
-            override fun showTabs() {
-                showsPrivateTabs = browser.tabs.state.value.selected?.isPrivate == true
-                browser.tabs.takeSnapshotOfSelectedTab()
-                open(Screen.Tabs)
-            }
-
-            override fun editAddress() {
-                val tab = browser.tabs.state.value.selected
-                open(Screen.Address(if (tab == null || tab.isNewTab) "" else tab.url))
-            }
-
-            override fun choose(button: ToolbarButton) {
-                val tab = browser.tabs.state.value.selected
-                val commands = browser.engine.commands
-                when (button) {
-                    ToolbarButton.Back -> tab?.viewId?.let(commands::goBack)
-                    ToolbarButton.Forward -> tab?.viewId?.let(commands::goForward)
-                    ToolbarButton.Home -> if (tab != null) browser.tabs.load(tab.id, PageAddress.NEW_TAB)
-                    ToolbarButton.NewTab -> browser.tabs.open(url = null, isPrivate = tab?.isPrivate == true)
-                    ToolbarButton.NewPrivateTab -> browser.tabs.open(url = null, isPrivate = true)
-                    ToolbarButton.Tabs -> showTabs()
-                    ToolbarButton.Bookmark -> {}
-                    ToolbarButton.Bookmarks -> open(Screen.Bookmarks)
-                    ToolbarButton.History -> open(Screen.History)
-                    ToolbarButton.Downloads -> open(Screen.Downloads)
-                    ToolbarButton.Share -> if (tab != null) share(context, tab.url, tab.title)
-                    ToolbarButton.Find -> isFinding = tab?.viewId != null
-                    ToolbarButton.Reader -> if (tab?.viewId != null) open(Screen.Reader)
-                    ToolbarButton.Menu -> showMenu()
-                }
-            }
-        }
+        WindowActions(browser, context, backStack) { showsPrivateTabs = browser.tabs.state.value.selected?.isPrivate == true }
     }
 
     fun openPage(url: String) {
@@ -107,17 +74,32 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
         if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     }
 
+    val settingsActions = remember(backStack) {
+        object : SettingsActions {
+            override fun open(screen: Screen) {
+                backStack.add(screen)
+            }
+
+            override fun openUrl(url: String) = openPage(url)
+
+            override fun change(change: (BrowserSettings) -> BrowserSettings) = browser.changeSettings(change)
+
+            override fun goBack() {
+                if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+            }
+        }
+    }
+
     BrowserTheme(settings, isPrivate = selected?.isPrivate == true) {
-        val slide = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-        val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+        val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
         Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
             // NB: The page stays below the other screens, as the surface that it is drawn into takes time to make.
             PageWithSheets(browser, settings, selected, actions, isOnTop = backStack.lastOrNull() == Screen.Page)
             NavDisplay(
                 backStack = backStack,
                 onBack = ::goBack,
-                transitionSpec = { slideInVertically(slide) { it / 8 } + fadeIn(fade) togetherWith fadeOut(fade) },
-                popTransitionSpec = { fadeIn(fade) togetherWith slideOutVertically(slide) { it / 8 } + fadeOut(fade) },
+                transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
+                popTransitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
                 entryProvider = entryProvider {
                     entry<Screen.Page> {}
                     entry<Screen.Address> { screen ->
@@ -139,28 +121,15 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                             browser = browser,
                             showsPrivate = showsPrivateTabs,
                             onShowPrivate = { showsPrivateTabs = it },
-                            onCustomize = { backStack.add(Screen.Studio(StudioPart.Tabs)) },
+                            onCustomize = { backStack.add(Screen.Settings(SettingsPage.Tabs)) },
                             onClose = backStack::popToPage,
                         )
                     }
                     entry<Screen.Bookmarks> { BookmarksScreen(browser, ::openPage, ::goBack) }
                     entry<Screen.History> { HistoryScreen(browser, ::openPage, ::goBack) }
-                    entry<Screen.Downloads> { DownloadsScreen(browser, backStack::popToPage, ::goBack) }
-                    entry<Screen.Settings> {
-                        SettingsScreen(
-                            browser = browser,
-                            settings = settings,
-                            onCustomize = { backStack.add(Screen.Studio()) },
-                            onOpenProtection = { backStack.add(Screen.Protection) },
-                            onChooseSearchEngine = { backStack.add(Screen.SearchEngines) },
-                            onOpenUpdates = { backStack.add(Screen.Updates) },
-                            onShowWelcome = { backStack.add(Screen.Welcome) },
-                            onBack = ::goBack,
-                        )
-                    }
-                    entry<Screen.SearchEngines> {
-                        SearchEngineScreen(settings, browser.searchEngineIcons, browser::changeSettings, ::goBack)
-                    }
+                    entry<Screen.Downloads> { DownloadsScreen(browser, settings, backStack::popToPage, ::goBack) }
+                    entry<Screen.Passwords> { PasswordsScreen(browser, settings, ::goBack) }
+                    entry<Screen.Settings> { screen -> SettingsScreen(browser, settings, screen.page, settingsActions) }
                     entry<Screen.Updates> { UpdateScreen(browser.updater, settings, browser::changeSettings, ::openPage, ::goBack) }
                     entry<Screen.Certificate> { screen -> CertificateScreen(screen.host, screen.port, ::goBack) }
                     entry<Screen.Protection> {
@@ -204,7 +173,6 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                             onBack = ::goBack,
                         )
                     }
-                    entry<Screen.Studio> { screen -> StudioScreen(browser, settings, screen.part, ::goBack) }
                     entry<Screen.Reader> {
                         if (selected != null) ReaderScreen(browser, selected, ::openPage, ::goBack)
                     }
@@ -224,20 +192,99 @@ private fun NavBackStack<NavKey>.popToPage() {
     while (size > 1) removeAt(lastIndex)
 }
 
-private abstract class PageActions(private val backStack: NavBackStack<NavKey>) : BrowserActions {
+/** What the toolbar and the menu do. */
+private class WindowActions(
+    private val browser: Browser,
+    private val context: Context,
+    private val backStack: NavBackStack<NavKey>,
+    private val onShowTabs: () -> Unit,
+) : BrowserActions {
     var sheet by mutableStateOf<Sheet?>(null)
     var isFinding by mutableStateOf(false)
 
-    override fun showMenu() {
-        sheet = Sheet.Menu
+    private val tab: Tab? get() = browser.tabs.state.value.selected
+    private val commands get() = browser.engine.commands
+
+    override fun open(screen: Screen) {
+        backStack.add(screen)
+    }
+
+    override fun find() {
+        isFinding = tab?.viewId != null
+    }
+
+    override fun goHome() {
+        val tab = tab ?: return
+        val home = browser.settings.value?.look?.home?.address.orEmpty()
+        browser.tabs.load(tab.id, home.ifEmpty { PageAddress.NEW_TAB })
+    }
+
+    override fun showMenuOf(tab: Tab, menu: ContextMenu) {
+        sheet = Sheet.Context(tab.id, menu)
+    }
+
+    override fun search(text: String) {
+        val tab = tab
+        val settings = browser.settings.value ?: return
+        val isPrivate = tab?.isPrivate == true
+        browser.tabs.open(settings.searchUrl(text, isPrivate), isPrivate, openedFrom = tab?.id)
+    }
+
+    override fun editAddress() {
+        val tab = tab
+        open(Screen.Address(if (tab == null || tab.isNewTab) "" else tab.url))
     }
 
     override fun showSite() {
         sheet = Sheet.Site
     }
 
-    override fun open(screen: Screen) {
-        backStack.add(screen)
+    override fun reload() {
+        tab?.viewId?.let(commands::reload)
+    }
+
+    override fun stop() {
+        tab?.viewId?.let(commands::stop)
+    }
+
+    override fun goBack() {
+        tab?.viewId?.let(commands::goBack)
+    }
+
+    override fun goForward() {
+        tab?.viewId?.let(commands::goForward)
+    }
+
+    override fun showTabs() {
+        onShowTabs()
+        browser.tabs.takeSnapshotOfSelectedTab()
+        open(Screen.Tabs)
+    }
+
+    override fun showMenu() {
+        sheet = Sheet.Menu
+    }
+
+    override fun goToNeighbor(offset: Int) {
+        val state = browser.tabs.state.value
+        val siblings = if (tab?.isPrivate == true) state.private else state.regular
+        siblings.getOrNull(siblings.indexOfFirst { it.id == state.selectedId } + offset)?.let { browser.tabs.select(it.id) }
+    }
+
+    override fun press(button: ToolbarButton) {
+        val tab = tab
+        when (button) {
+            ToolbarButton.NewTab -> browser.tabs.open(url = null, isPrivate = tab?.isPrivate == true)
+            ToolbarButton.Share -> if (tab != null) share(context, tab.url, tab.title)
+            ToolbarButton.Bookmark -> if (tab != null) browser.toggleBookmark(tab.url, tab.title)
+            ToolbarButton.Home -> goHome()
+            ToolbarButton.Back -> goBack()
+            ToolbarButton.Forward -> goForward()
+            ToolbarButton.Reload -> reload()
+            ToolbarButton.Find -> find()
+            ToolbarButton.Reader -> if (tab?.viewId != null) open(Screen.Reader)
+            ToolbarButton.Downloads -> open(Screen.Downloads)
+        }
     }
 }
 
@@ -250,7 +297,7 @@ private sealed interface Sheet {
 }
 
 @Composable
-private fun PageWithSheets(browser: Browser, settings: BrowserSettings, tab: Tab?, actions: PageActions, isOnTop: Boolean) {
+private fun PageWithSheets(browser: Browser, settings: BrowserSettings, tab: Tab?, actions: WindowActions, isOnTop: Boolean) {
     val questions by browser.questions.waiting.collectAsStateWithLifecycle()
     val requestPermission = rememberPermissionRequester()
 
@@ -258,33 +305,13 @@ private fun PageWithSheets(browser: Browser, settings: BrowserSettings, tab: Tab
         actions.isFinding = false
         actions.sheet = null
     }
-    LaunchedEffect(browser) {
-        // A long press on text selects the word there, for which the engine then makes another menu.
-        var hasSelectedText = false
-        browser.engine.events.collect { event ->
-            if (event !is EngineEvent.ContextMenuRequested) return@collect
-            val target = browser.tabs.state.value.findByView(event.viewId) ?: return@collect
-            if (!event.menu.isEmpty) {
-                hasSelectedText = false
-                actions.sheet = Sheet.Context(target.id, event.menu)
-            } else if (!hasSelectedText) {
-                hasSelectedText = true
-                val (x, y) = event.menu.x.toFloat() to event.menu.y.toFloat()
-                browser.engine.commands.selectText(event.viewId, PageInput.Touch.Down, x, y)
-                browser.engine.commands.selectText(event.viewId, PageInput.Touch.Up, x, y)
-                browser.engine.commands.openContextMenu(event.viewId, x, y)
-            } else {
-                hasSelectedText = false
-            }
-        }
-    }
 
     LocalNetworkRequest(browser, tab)
     BrowserScreen(browser, settings, actions.isFinding && isOnTop, isOnTop, onEndFind = { actions.isFinding = false }, actions)
     if (!isOnTop) return
 
     when (val sheet = actions.sheet) {
-        Sheet.Menu -> MenuSheet(browser, settings, actions, onFind = { actions.isFinding = true }, onDismiss = { actions.sheet = null })
+        Sheet.Menu -> MenuSheet(browser, tab, actions) { actions.sheet = null }
         Sheet.Site -> if (tab != null) SiteSheet(browser, settings, tab, actions) { actions.sheet = null }
         is Sheet.Context -> if (tab?.id == sheet.tabId) {
             ContextMenuSheet(browser, settings, tab, sheet.menu) { actions.sheet = null }

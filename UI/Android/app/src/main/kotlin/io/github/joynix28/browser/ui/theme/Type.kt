@@ -6,78 +6,57 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import io.github.joynix28.browser.R
-import io.github.joynix28.browser.settings.TypeFace
 
-private val weights = listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
-
-/**
- * Inter, whose letters are drawn in one way for small text and in another for large.
- *
- * @param opticalSize the size that the letters are drawn for, from 14 to 32.
- */
-private fun inter(opticalSize: Float) = FontFamily(
-    weights.map { weight ->
-        Font(
-            R.font.inter,
-            weight,
-            variationSettings = FontVariation.Settings(
-                FontVariation.weight(weight.weight),
-                FontVariation.Setting("opsz", opticalSize),
-            ),
-        )
+/** Atkinson Hyperlegible Next, which the Braille Institute drew so that no letter is taken for another. */
+val LegibleFont = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { weight ->
+        Font(R.font.atkinson, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
     },
 )
 
-private val interText = inter(14f)
-private val interDisplay = inter(32f)
+private fun style(size: Int, lineHeight: Int, weight: FontWeight = FontWeight.Normal) =
+    TextStyle(fontFamily = FontFamily.Default, fontWeight = weight, fontSize = size.sp, lineHeight = lineHeight.sp, letterSpacing = 0.sp)
 
-/** The styles of Material 3 in the font that the user chose. */
-fun typographyOf(face: TypeFace): Typography = when (face) {
-    TypeFace.System -> Typography()
-    TypeFace.Elegant -> Typography().withFonts(interText, interDisplay)
-}
+private val display = style(40, 46, FontWeight.SemiBold)
+private val headline = style(24, 30, FontWeight.SemiBold)
+private val pageTitle = style(21, 27, FontWeight.Medium)
+private val rowTitle = style(17, 23)
+private val sectionTitle = style(15, 20, FontWeight.SemiBold)
+private val detail = style(14, 19)
+private val small = style(13, 17)
+private val button = style(15, 20, FontWeight.SemiBold)
 
-private fun Typography.withFonts(text: FontFamily, display: FontFamily): Typography {
-    // Large letters need less room between them, and small ones a little more.
-    fun TextStyle.large(weight: FontWeight = FontWeight.SemiBold, spacing: TextUnit = (-0.022).em) =
-        copy(fontFamily = display, fontWeight = weight, letterSpacing = spacing)
-
-    fun TextStyle.small(weight: FontWeight, spacing: TextUnit = (-0.006).em) =
-        copy(fontFamily = text, fontWeight = weight, letterSpacing = spacing)
-
-    return copy(
-        displayLarge = displayLarge.large(),
-        displayMedium = displayMedium.large(),
-        displaySmall = displaySmall.large(),
-        headlineLarge = headlineLarge.large(),
-        headlineMedium = headlineMedium.large(),
-        headlineSmall = headlineSmall.large(spacing = (-0.018).em),
-        titleLarge = titleLarge.large(spacing = (-0.016).em),
-        titleMedium = titleMedium.small(FontWeight.SemiBold),
-        titleSmall = titleSmall.small(FontWeight.SemiBold),
-        bodyLarge = bodyLarge.small(FontWeight.Normal, (-0.011).em),
-        bodyMedium = bodyMedium.small(FontWeight.Normal),
-        bodySmall = bodySmall.small(FontWeight.Normal, 0.em),
-        labelLarge = labelLarge.small(FontWeight.SemiBold),
-        labelMedium = labelMedium.small(FontWeight.Medium, 0.em),
-        labelSmall = labelSmall.small(FontWeight.Medium, 0.005.em),
-        displayLargeEmphasized = displayLargeEmphasized.large(FontWeight.Bold),
-        displayMediumEmphasized = displayMediumEmphasized.large(FontWeight.Bold),
-        displaySmallEmphasized = displaySmallEmphasized.large(FontWeight.Bold),
-        headlineLargeEmphasized = headlineLargeEmphasized.large(FontWeight.Bold),
-        headlineMediumEmphasized = headlineMediumEmphasized.large(FontWeight.Bold),
-        headlineSmallEmphasized = headlineSmallEmphasized.large(FontWeight.Bold),
-        titleLargeEmphasized = titleLargeEmphasized.large(FontWeight.Bold, (-0.016).em),
-        titleMediumEmphasized = titleMediumEmphasized.small(FontWeight.Bold),
-        titleSmallEmphasized = titleSmallEmphasized.small(FontWeight.Bold),
-        bodyLargeEmphasized = bodyLargeEmphasized.small(FontWeight.Medium, (-0.011).em),
-        bodyMediumEmphasized = bodyMediumEmphasized.small(FontWeight.Medium),
-        bodySmallEmphasized = bodySmallEmphasized.small(FontWeight.Medium, 0.em),
-        labelLargeEmphasized = labelLargeEmphasized.small(FontWeight.Bold),
-        labelMediumEmphasized = labelMediumEmphasized.small(FontWeight.SemiBold, 0.em),
-        labelSmallEmphasized = labelSmallEmphasized.small(FontWeight.Bold, 0.em),
-    )
-}
+val BrowserTypography = Typography(
+    displayLarge = display,
+    displayMedium = display,
+    displaySmall = style(34, 40, FontWeight.SemiBold),
+    headlineLarge = style(28, 34, FontWeight.SemiBold),
+    headlineMedium = headline,
+    headlineSmall = headline,
+    titleLarge = pageTitle,
+    titleMedium = style(17, 23, FontWeight.Medium),
+    titleSmall = sectionTitle,
+    bodyLarge = rowTitle,
+    bodyMedium = detail,
+    bodySmall = small,
+    labelLarge = button,
+    labelMedium = style(13, 17, FontWeight.Medium),
+    labelSmall = style(12, 16, FontWeight.Medium),
+    displayLargeEmphasized = display,
+    displayMediumEmphasized = display,
+    displaySmallEmphasized = style(34, 40, FontWeight.Bold),
+    headlineLargeEmphasized = style(28, 34, FontWeight.Bold),
+    headlineMediumEmphasized = headline,
+    headlineSmallEmphasized = headline,
+    titleLargeEmphasized = style(21, 27, FontWeight.SemiBold),
+    titleMediumEmphasized = style(17, 23, FontWeight.SemiBold),
+    titleSmallEmphasized = sectionTitle,
+    bodyLargeEmphasized = style(17, 23, FontWeight.Medium),
+    bodyMediumEmphasized = style(14, 19, FontWeight.Medium),
+    bodySmallEmphasized = style(13, 17, FontWeight.Medium),
+    labelLargeEmphasized = button,
+    labelMediumEmphasized = style(13, 17, FontWeight.SemiBold),
+    labelSmallEmphasized = style(12, 16, FontWeight.Bold),
+)

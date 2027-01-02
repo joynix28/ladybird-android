@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Beetles and their wings</title>
+        <style>
+            body {
+                font: 18px/1.6 sans-serif;
+                margin: 16px;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>Beetles and their wings</h1>
+            <p id="first">Every word here can be taken</p>
+            <p>
+                A beetle has two pairs of wings. The first pair is hard, and lies over the second one like a shell for as long as the
+                beetle walks. The second pair is thin, and much larger than the shell that it is folded under. To fly, the beetle opens
+                the shell, unfolds what is below it, and beats the thin wings up to two hundred times in a second.
+            </p>
+            <p>
+                The folds are always at the same places. Engineers have copied them for solar panels that have to fit into a rocket, and
+                for umbrellas that open at once. Nobody has managed yet to build a wing that folds as fast as that of a ladybird, which
+                takes a tenth of a second to open it and two seconds to put it away again.
+            </p>
+            <p id="copied">Nothing was copied yet</p>
+            <p><a href="selection.txt" download="beetles.txt">Download a file</a></p>
+        </main>
+        <script>
+            document.addEventListener("copy", () => {
+                document.getElementById("copied").textContent = "The page saw something copied";
+            });
+        </script>
+    </body>
+</html>

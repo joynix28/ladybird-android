@@ -196,18 +196,126 @@ class Tests:
     def test_screens(self) -> None:
         """The screens of the browser itself open."""
         device = self.device
-        for name in ("Protection", "Studio", "Settings", "Bookmarks", "History", "Downloads"):
+        for name in ("bookmarks", "history", "downloads", "passwords", "tools"):
             device.tap(device.wait_for("toolbar_menu", 15, by="tag"))
-            device.tap(device.wait_for(name, 15, by="label"))
+            device.tap(device.wait_for(f"menu_{name}", 15, by="tag"))
             time.sleep(2)
-            device.screenshot(name.lower())
+            device.screenshot(name)
             device.key("KEYCODE_BACK")
             device.wait_for("address", 15, by="tag")
-        device.tap(device.wait_for("toolbar_site", 10, by="tag"))
+        device.tap(device.wait_for("site", 10, by="tag"))
         time.sleep(2)
         device.screenshot("site")
         device.key("KEYCODE_BACK")
         device.wait_for("address", 15, by="tag")
+
+    def test_settings(self) -> None:
+        """Every part of the settings opens."""
+        device = self.device
+        device.tap(device.wait_for("toolbar_menu", 15, by="tag"))
+        device.tap(device.wait_for("menu_settings", 15, by="tag"))
+        for name in ("search", "tabs", "home", "customize", "accessibility", "languages", "protection", "sites", "dns", "downloads", "links", "log"):
+            device.tap(self.scroll_to(f"settings_{name}"))
+            device.wait_for("back", 15, by="tag")
+            time.sleep(1.5)
+            device.screenshot(f"settings-{name}")
+            device.key("KEYCODE_BACK")
+            time.sleep(1)
+        device.screenshot("settings")
+        device.key("KEYCODE_BACK")
+        device.wait_for("address", 15, by="tag")
+
+    def scroll_to(self, tag: str) -> Node:
+        """A row of a list, which is scrolled until the row is there."""
+        device = self.device
+        width, height = device.size()
+        for _ in range(6):
+            node = device.find(tag, "tag")
+            if node is not None and node.center[1] < height * 9 // 10:
+                return node
+            device.swipe((width // 2, height * 7 // 10), (width // 2, height * 4 // 10), 300)
+            time.sleep(0.7)
+        raise AssertionError(f"{tag} is not in the list")
+
+    def test_selection(self) -> None:
+        """A long press takes a word, and its ends can be moved to take more."""
+        device = self.device
+        device.open(f"http://localhost:{PORT}/selection.html")
+        x, y = device.wait_for("Every word here can be taken", 30).center
+        device.swipe((x, y), (x + 1, y), 900)
+        end = device.wait_for("selection_end", 15, by="tag")
+        time.sleep(1)
+        device.screenshot("selection")
+        width, height = device.size()
+        ex, ey = end.center
+        device.swipe((ex, ey), (width * 8 // 10, ey + height // 12), 900)
+        time.sleep(1.5)
+        device.screenshot("selection-larger")
+        device.tap(device.wait_for("Copy", 10, by="label"))
+        device.wait_for("The page saw something copied", 15)
+
+    def test_download(self) -> None:
+        """A download says how far it is, and has a button to open the file."""
+        device = self.device
+        device.open(f"http://localhost:{PORT}/selection.html")
+        device.tap(device.wait_for("Download a file", 30))
+        device.wait_for("download_notice", 20, by="tag")
+        device.wait_for("download_open", 30, by="tag")
+        device.screenshot("download")
+
+    def test_find_and_read(self) -> None:
+        """Words are found in a page, and its text can be read without what is around it."""
+        device = self.device
+        device.open(f"http://localhost:{PORT}/selection.html")
+        device.wait_for("Every word here can be taken", 30)
+        device.tap(device.wait_for("toolbar_menu", 15, by="tag"))
+        device.tap(device.wait_for("menu_find", 15, by="tag"))
+        device.wait_for("find_input", 15, by="tag")
+        time.sleep(1)
+        device.type("beetle")
+        time.sleep(2)
+        device.screenshot("find")
+        device.key("KEYCODE_BACK")
+        device.key("KEYCODE_BACK")
+        time.sleep(1)
+        device.tap(device.wait_for("toolbar_menu", 15, by="tag"))
+        device.tap(device.wait_for("menu_reader", 15, by="tag"))
+        device.wait_for("article", 20, by="tag")
+        device.screenshot("reader")
+        device.key("KEYCODE_BACK")
+
+    def test_french_in_the_dark(self) -> None:
+        """The screens hold French, whose words are longer, and dark colors."""
+        device = self.device
+        shell("cmd", "locale", "set-app-locales", APPLICATION, "--user", "0", "--locales", "fr-FR", check=False)
+        shell("cmd", "uimode", "night", "yes", check=False)
+        try:
+            time.sleep(3)
+            shell("am", "start", "-W", "-n", ACTIVITY)
+            device.tap(device.wait_for("toolbar_new_tab", 20, by="tag"))
+            device.wait_for("home", 15, by="tag")
+            time.sleep(1)
+            device.screenshot("french-home")
+            device.tap(device.wait_for("toolbar_menu", 15, by="tag"))
+            device.wait_for("bookmark", 15, by="tag")
+            time.sleep(1)
+            device.screenshot("french-menu")
+            device.tap(device.wait_for("menu_settings", 15, by="tag"))
+            device.wait_for("back", 15, by="tag")
+            device.screenshot("french-settings")
+            for name in ("customize", "protection", "dns"):
+                device.tap(self.scroll_to(f"settings_{name}"))
+                device.wait_for("back", 15, by="tag")
+                time.sleep(1.5)
+                device.screenshot(f"french-{name}")
+                device.key("KEYCODE_BACK")
+                time.sleep(1)
+            device.key("KEYCODE_BACK")
+            device.wait_for("address", 15, by="tag")
+        finally:
+            shell("cmd", "uimode", "night", "no", check=False)
+            shell("cmd", "locale", "set-app-locales", APPLICATION, "--user", "0", "--locales", "en-US", check=False)
+            time.sleep(3)
 
     def test_dialogs(self) -> None:
         """A page shows messages, asks questions and has lists to choose from."""
@@ -385,6 +493,8 @@ def main() -> int:
     if not options.keep:
         adb("uninstall", APPLICATION, check=False)
     adb("install", "-r", "-g", str(options.application), timeout=600)
+    # The system writes a lot, and the lines of the engine are among the first that a small buffer loses.
+    adb("logcat", "-G", "64M", check=False)
     adb("logcat", "-c", check=False)
     shell("settings", "put", "secure", "show_ime_with_hard_keyboard", "1", check=False)
     serve_pages()

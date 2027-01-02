@@ -4,8 +4,6 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,13 +12,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,7 +41,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -59,7 +54,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.data.Bookmark
-import io.github.joynix28.browser.data.BookmarkFile
 import io.github.joynix28.browser.data.BookmarkFolder
 import io.github.joynix28.browser.pages.HomeScreen
 import io.github.joynix28.browser.pages.PageAddress
@@ -253,33 +247,35 @@ private fun Library(
     onOpen: (Bookmark) -> Unit,
     onShowMore: (Bookmark) -> Unit,
     padding: PaddingValues,
-) = LazyVerticalGrid(
-    GridCells.Adaptive(160.dp),
+) = LazyColumn(
     Modifier.fillMaxSize().testTag("bookmarks"),
-    contentPadding = PaddingValues(
-        start = 16.dp,
-        end = 16.dp,
-        top = padding.calculateTopPadding(),
-        bottom = padding.calculateBottomPadding() + 24.dp,
-    ),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
 ) {
-    item(key = "search", span = { GridItemSpan(maxLineSpan) }) {
-        SearchField(query, onQuery, stringResource(R.string.bookmarks_search))
+    item(key = "search") {
+        SearchField(query, onQuery, stringResource(R.string.bookmarks_search), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
     items(shown.folders, key = { "folder ${it.id}" }) { folder ->
-        FolderCard(
-            folder,
-            all.filter { it.folder == folder.id },
-            icons,
-            onOpen = { onOpenFolder(folder) },
-            onEdit = { onEditFolder(folder) },
+        val count = all.count { it.folder == folder.id }
+        ChoiceRow(
+            folder.name,
             Modifier.animateItem(),
-        )
+            R.drawable.ic_folder,
+            pluralStringResource(R.plurals.bookmarks_count, count, count),
+            trailing = {
+                IconButton({ onEditFolder(folder) }) { BrowserIcon(R.drawable.ic_more, stringResource(R.string.bookmarks_edit_folder, folder.name)) }
+            },
+        ) { onOpenFolder(folder) }
     }
-    items(shown.pages, key = { "page ${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { bookmark ->
-        BookmarkCard(bookmark, icons, onOpen = { onOpen(bookmark) }, onShowMore = { onShowMore(bookmark) }, Modifier.animateItem())
+    items(shown.pages, key = { "page ${it.id}" }) { bookmark ->
+        PageRow(
+            bookmark.title,
+            bookmark.url,
+            icons,
+            Modifier.animateItem(),
+            trailing = {
+                IconButton({ onShowMore(bookmark) }) { BrowserIcon(R.drawable.ic_more, stringResource(R.string.bookmark_more, bookmark.title)) }
+            },
+        ) { onOpen(bookmark) }
     }
 }
 
@@ -297,95 +293,14 @@ fun SearchField(query: String, onQuery: (String) -> Unit, label: String, modifie
         { IconButton(onClick = { onQuery("") }) { BrowserIcon(R.drawable.ic_close, stringResource(R.string.action_clear)) } }
     },
     singleLine = true,
-    shape = MaterialTheme.shapes.extraLarge,
+    shape = MaterialTheme.shapes.medium,
     colors = TextFieldDefaults.colors(
-        focusedContainerColor = cardColor,
-        unfocusedContainerColor = cardColor,
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         focusedIndicatorColor = Color.Transparent,
         unfocusedIndicatorColor = Color.Transparent,
     ),
 )
-
-@Composable
-private fun FolderCard(
-    folder: BookmarkFolder,
-    pages: List<Bookmark>,
-    icons: Map<String, ByteArray>,
-    onOpen: () -> Unit,
-    onEdit: () -> Unit,
-    modifier: Modifier,
-) {
-    val shape = MaterialTheme.shapes.extraLarge
-    Column(
-        modifier.clip(shape).background(cardColor).lightEdge(shape).clickable(onClick = onOpen).padding(start = 16.dp, top = 16.dp, bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(Modifier.padding(end = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (pages.isEmpty()) {
-                BrowserIcon(R.drawable.ic_folder, null, Modifier.size(32.dp), MaterialTheme.colorScheme.primary)
-            }
-            pages.take(MAXIMUM_ICONS_OF_FOLDER).forEach { page ->
-                val host = PageAddress(page.url).host
-                SiteTile(icons[host], host, 32.dp)
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    folder.name,
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    pluralStringResource(R.plurals.bookmarks_count, pages.size, pages.size),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onEdit) { BrowserIcon(R.drawable.ic_more, stringResource(R.string.bookmarks_edit_folder, folder.name)) }
-        }
-    }
-}
-
-private const val MAXIMUM_ICONS_OF_FOLDER = 3
-
-@Composable
-private fun BookmarkCard(
-    bookmark: Bookmark,
-    icons: Map<String, ByteArray>,
-    onOpen: () -> Unit,
-    onShowMore: () -> Unit,
-    modifier: Modifier,
-) {
-    val address = remember(bookmark.url) { PageAddress(bookmark.url) }
-    val shape = MaterialTheme.shapes.extraLarge
-    Row(
-        modifier.fillMaxWidth().clip(shape).background(cardColor).lightEdge(shape).clickable(onClick = onOpen)
-            .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SiteTile(icons[address.host], address.host, 44.dp)
-        Column(Modifier.weight(1f)) {
-            Text(
-                bookmark.title.ifBlank { address.site },
-                style = MaterialTheme.typography.titleSmallEmphasized,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                address.site,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.StartEllipsis,
-            )
-        }
-        if (bookmark.isPinned) BrowserIcon(R.drawable.ic_pin, null, Modifier.size(18.dp), MaterialTheme.colorScheme.primary)
-        IconButton(onClick = onShowMore) { BrowserIcon(R.drawable.ic_more, stringResource(R.string.bookmark_more, bookmark.title)) }
-    }
-}
 
 /** What can be done with a page that the user kept. */
 @Composable

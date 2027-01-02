@@ -2,6 +2,8 @@ package io.github.joynix28.browser.settings
 
 import io.github.joynix28.browser.BuildConfig
 import io.github.joynix28.browser.engine.Permission
+import io.github.joynix28.browser.reader.ReaderLook
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -10,14 +12,25 @@ import kotlinx.serialization.json.putJsonObject
 
 enum class Theme { System, Light, Dark }
 
-/** Who looks up the addresses of sites. All but the system do so over an encrypted connection. */
-enum class DnsProvider(val title: String?, val host: String?, val path: String = "/dns-query") {
-    System(null, null),
-    Quad9("Quad9", "dns.quad9.net"),
-    Dns0("DNS0.EU", "dns0.eu", "/"),
-    Cloudflare("Cloudflare", "cloudflare-dns.com"),
-    Mullvad("Mullvad", "dns.mullvad.net"),
+/** Whether a link may open another application, such as one of a video site. */
+enum class LinkOpening { Always, Ask, Never }
+
+/** What may play on a page before the user asks for it. */
+enum class Autoplay(val engineName: String) {
+    Allow("allow-audio-and-video"),
+    BlockSound("block-audio"),
+    Block("block-audio-and-video"),
 }
+
+/** How long a tab that nobody looks at stays open. */
+enum class TabLifetime(val days: Int?) { Forever(null), Day(1), Week(7), Month(30) }
+
+/** What becomes of the file when the user takes a download off the list. */
+enum class DownloadRemoval { Ask, DeleteFile, KeepFile }
+
+/** A search engine that the user added. */
+@Serializable
+data class OwnSearchEngine(val title: String, val url: String)
 
 /** The choices of the user. */
 data class BrowserSettings(
@@ -26,21 +39,42 @@ data class BrowserSettings(
     val searchEngine: SearchEngine = SearchEngine.DuckDuckGo,
     /** The address of a search engine of the user's own, with `%s` where the query goes. */
     val ownSearchUrl: String = "",
+    /** The search engines that the user added. */
+    val ownSearchEngines: List<OwnSearchEngine> = emptyList(),
+    /** What private tabs search with, if not with the same. */
+    val privateSearchEngine: SearchEngine? = null,
     val showsSearchSuggestions: Boolean = false,
     val protection: Protection = Protection(),
     /** What sites do not even get to ask for. */
     val refusedPermissions: Set<Permission> = emptySet(),
-    val opensApplications: Boolean = true,
+    val linkOpening: LinkOpening = LinkOpening.Ask,
     val clearsSiteDataOnExit: Boolean = false,
     val sendsPrivacySignal: Boolean = true,
     val prefersHttps: Boolean = true,
     val dnsProvider: DnsProvider = DnsProvider.System,
+    /** The address of a resolver of the user's own, for [DnsProvider.Own]. */
+    val ownDnsUrl: String = "",
+    /** Whether films and series that are protected against copies may play. */
+    val playsProtectedContent: Boolean = true,
     val blocksPopUps: Boolean = true,
-    val blocksAutoplay: Boolean = true,
+    val autoplay: Autoplay = Autoplay.BlockSound,
     val zoomPercent: Int = 100,
     val darkensPages: Boolean = false,
     val requestsDesktopSites: Boolean = false,
     val restoresTabs: Boolean = true,
+    val tabLifetime: TabLifetime = TabLifetime.Forever,
+    /** The folder that downloads go to, or nothing for that of the device. */
+    val downloadFolder: String = "",
+    val downloadRemoval: DownloadRemoval = DownloadRemoval.Ask,
+    /** Whether another application takes care of downloads. */
+    val downloadsElsewhere: Boolean = false,
+    /** The languages that the user reads pages in, the preferred one first, or nothing for those of the device. */
+    val pageLanguages: List<String> = emptyList(),
+    val reader: ReaderLook = ReaderLook(),
+    val savesPasswords: Boolean = true,
+    val fillsPasswords: Boolean = true,
+    /** The origins of which the user does not want the browser to keep the password. */
+    val sitesWithoutPasswords: Set<String> = emptySet(),
     val clearsHistoryOnExit: Boolean = false,
     val hidesPrivateTabsInRecents: Boolean = true,
     /** Whether the browser looks for later versions of itself once a day. */
@@ -49,8 +83,13 @@ data class BrowserSettings(
     val getsBetas: Boolean = BuildConfig.VERSION_NAME.contains("dev"),
     val hasSeenWelcome: Boolean = false,
 ) {
+    /** Who looks up the addresses of sites, other than the device itself. */
+    val dnsServer: DnsServer?
+        get() = if (dnsProvider == DnsProvider.Own) DnsServer.parse(ownDnsUrl) else dnsProvider.server
+
     /** The address of what there is on the web for a query. */
-    fun searchUrl(query: String): String = searchEngine.searchUrl(query)
+    fun searchUrl(query: String, isPrivate: Boolean = false): String = privateSearchEngine?.takeIf { isPrivate }?.searchUrl(query)
+        ?: searchEngine.searchUrl(query)
         ?: if (SearchEngine.isSearchUrl(ownSearchUrl)) {
             SearchEngine.fill(ownSearchUrl, query)
         } else {
@@ -78,19 +117,20 @@ data class BrowserSettings(
         }
         put("globalPrivacyControl", sendsPrivacySignal)
         putJsonObject("dnsSettings") {
-            if (dnsProvider.host == null) {
+            val dnsServer = dnsServer
+            if (dnsServer == null) {
                 put("mode", "system")
                 listOf("server", "port", "type", "path").forEach { put(it, JsonNull) }
             } else {
                 put("mode", "custom")
                 put("type", "https")
-                put("server", dnsProvider.host)
-                put("port", 443)
-                put("path", dnsProvider.path)
+                put("server", dnsServer.host)
+                put("port", dnsServer.port)
+                put("path", dnsServer.path)
                 put("dnssec", false)
             }
         }
-        putJsonObject("autoplay") { put("policy", if (blocksAutoplay) "block-audio" else "allow-audio-and-video") }
+        putJsonObject("autoplay") { put("policy", autoplay.engineName) }
         putJsonObject("content") {
             put("defaultZoomLevelFactor", zoomPercent / 100.0)
             put("enableForceDark", darkensPages)

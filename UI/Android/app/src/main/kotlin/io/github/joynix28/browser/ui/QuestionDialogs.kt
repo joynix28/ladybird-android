@@ -114,10 +114,28 @@ fun QuestionDialog(browser: Browser, question: Question) {
         }
         is Question.Select -> SelectSheet(question) { item -> answered { commands.answer(question, item) } }
         is Question.PickDate -> PickDateDialog(question) { value -> answered { commands.answer(question, value) } }
+        is Question.PasskeyChoice -> PasskeyDialog(question) { index -> answered { commands.answer(question, index) } }
         // SystemRequests() and PermissionSheet() are for some of these, and the rest is answered without the user.
         else -> {}
     }
 }
+
+/** Which account to sign in with, or whether to go on with the passkeys of this device. */
+@Composable
+private fun PasskeyDialog(question: Question.PasskeyChoice, onAnswer: (Int?) -> Unit) = AlertDialog(
+    onDismissRequest = { onAnswer(null) },
+    title = { Text(stringResource(R.string.passkeys_for, question.site)) },
+    text = {
+        Column {
+            if (question.options.isEmpty()) Text(stringResource(R.string.passkeys_again))
+            question.options.forEachIndexed { index, name -> ChoiceRow(name, icon = R.drawable.ic_fingerprint) { onAnswer(index) } }
+        }
+    },
+    confirmButton = {
+        if (question.options.isEmpty()) TextButton({ onAnswer(0) }) { Text(stringResource(R.string.action_retry)) }
+    },
+    dismissButton = { TextButton({ onAnswer(null) }) { Text(stringResource(R.string.action_cancel)) } },
+)
 
 private fun siteOf(origin: String): String = PageAddress(origin).host ?: origin
 

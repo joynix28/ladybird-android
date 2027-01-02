@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,8 +22,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import io.github.joynix28.browser.Browser
+import io.github.joynix28.browser.R
 import io.github.joynix28.browser.engine.Permission
 import io.github.joynix28.browser.engine.PickedFile
 import io.github.joynix28.browser.engine.Question
@@ -36,7 +39,21 @@ fun SystemRequests(browser: Browser, question: Question?) {
     when (question) {
         is Question.PickFiles -> FilePicker(browser, question)
         is Question.CaptureAuthorization -> CaptureRequest(browser, question)
+        is Question.PasskeySecret -> PasskeyRequest(browser, question)
         else -> {}
+    }
+}
+
+/** Has the system verify the user before a site gets to sign the user in with a passkey. */
+@Composable
+private fun PasskeyRequest(browser: Browser, question: Question.PasskeySecret) {
+    val activity = LocalActivity.current
+    val title = stringResource(R.string.passkeys)
+    val subtitle = stringResource(R.string.passkeys_for, question.site)
+    LaunchedEffect(question.id) {
+        val secret = activity?.let { browser.passkeySecret.get(it, title, subtitle, question.isNew) }
+        browser.engine.commands.answer(question, secret)
+        browser.questions.remove(question.id)
     }
 }
 

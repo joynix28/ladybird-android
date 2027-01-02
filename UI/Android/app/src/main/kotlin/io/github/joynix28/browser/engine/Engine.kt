@@ -39,7 +39,7 @@ class Engine(
     sealed interface Status {
         data object Starting : Status
 
-        data class Running(val userAgent: String, val isSandboxDisabled: Boolean) : Status
+        data class Running(val userAgent: String, val isSandboxDisabled: Boolean, val paintsWithGpu: Boolean) : Status
 
         /** The engine ran, and then ended by mistake, or because the system needed the memory. */
         data object Stopped : Status
@@ -137,7 +137,7 @@ class Engine(
 
     private fun follow(event: EngineEvent) {
         when (event) {
-            is EngineEvent.Started -> _status.value = Status.Running(event.userAgent, event.isSandboxDisabled)
+            is EngineEvent.Started -> _status.value = Status.Running(event.userAgent, event.isSandboxDisabled, event.paintsWithGpu)
             is EngineEvent.FailedToStart -> _status.value = Status.Failed(event.reason)
             EngineEvent.Stopped -> _status.value = Status.Stopped
             else -> {}
@@ -162,7 +162,10 @@ class Engine(
         val variables = mapOf(
             "HOME" to files.profile.path,
             "TMPDIR" to files.runtime.path,
+            "LADYBIRD_PASSKEYS_DIRECTORY" to files.passkeys.path,
             "LADYBIRD_RESOURCE_ROOT" to files.resources.path,
+            // The sandbox keeps the network program from the service that marks sockets. Unmarked ones use the same network.
+            "ANDROID_NO_USE_FWMARK_CLIENT" to "1",
             "SSL_CERT_FILE" to files.certificates.path,
             "XDG_CACHE_HOME" to files.cache.path,
             "XDG_CONFIG_HOME" to files.profile.resolve("config").path,

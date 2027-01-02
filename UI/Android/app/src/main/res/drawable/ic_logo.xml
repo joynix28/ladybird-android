@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A beetle with its wing cases closed: an elytron is the shell that keeps the wings safe. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M22.8,13.2C16,14 11,20 11,28.5C11,37 16,43.2 22.8,44Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M25.2,13.2C32,14 37,20 37,28.5C37,37 32,43.2 25.2,44Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M17,11.8A7,6.6 0,0 1,31 11.8C28.8,10.9 26.4,10.5 24,10.5C21.6,10.5 19.2,10.9 17,11.8Z" />
+    <path
+        android:pathData="M18.5,6.2C17,3.6 15,2.6 12.6,2.6"
+        android:strokeWidth="2.2"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M29.5,6.2C31,3.6 33,2.6 35.4,2.6"
+        android:strokeWidth="2.2"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+</vector>

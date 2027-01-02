@@ -25,11 +25,19 @@ import io.github.joynix28.browser.engine.EngineEvent
 import io.github.joynix28.browser.engine.EngineFiles
 import io.github.joynix28.browser.engine.Question
 import io.github.joynix28.browser.engine.jsonArrayOf
+import io.github.joynix28.browser.home.HomePicture
+import io.github.joynix28.browser.home.ShortcutStore
 import io.github.joynix28.browser.location.LocationSource
+import io.github.joynix28.browser.logins.LoginCipher
+import io.github.joynix28.browser.logins.LoginFile
+import io.github.joynix28.browser.logins.Logins
+import io.github.joynix28.browser.logins.PasskeySecret
+import io.github.joynix28.browser.logins.UserVerifier
 import io.github.joynix28.browser.media.MediaPlayback
 import io.github.joynix28.browser.media.PictureInPicture
 import io.github.joynix28.browser.notifications.Notifier
 import io.github.joynix28.browser.notifications.WebNotifications
+import io.github.joynix28.browser.pages.AppLinks
 import io.github.joynix28.browser.pages.BrowserClipboard
 import io.github.joynix28.browser.pages.ExternalApplications
 import io.github.joynix28.browser.pages.LocalFiles
@@ -37,6 +45,7 @@ import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.pages.Questions
 import io.github.joynix28.browser.pages.SearchEngineIcons
 import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.settings.LinkOpening
 import io.github.joynix28.browser.settings.Protection
 import io.github.joynix28.browser.settings.SettingsRepository
 import io.github.joynix28.browser.settings.Theme
@@ -66,7 +75,7 @@ import java.io.File
 import java.io.IOException
 
 /** All that the browser is made of, and how its parts hear of each other. There is one for the life of the process. */
-class Browser(private val context: Context, private val scope: CoroutineScope) {
+class Browser(private val context: Context, val scope: CoroutineScope) {
     private val files = EngineFiles(context)
     val engine = Engine(files, scope)
     val database = BrowserDatabase.open(context)
@@ -88,6 +97,8 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
         directory = files.downloads,
         notifications = DownloadNotifications(context, notifier),
         scope = scope,
+        settings = { settings.value ?: BrowserSettings() },
+        downloadElsewhere = { url -> AppLinks.download(context, url) },
     )
     val location = LocationSource(context, engine.commands)
     val clipboard = BrowserClipboard(context, engine.commands)
@@ -103,9 +114,24 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
         .map { icons -> icons.associate { it.host to it.png } }
         .stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_IN_MILLISECONDS), emptyMap())
 
+    /** What the user put on the page of a new tab. */
+    val shortcuts = ShortcutStore(File(context.filesDir, "shortcuts.json"), scope)
+    val homePicture = HomePicture(context, File(context.filesDir, "home.jpg"), scope)
+
+    val logins = Logins(
+        dao = database.logins(),
+        cipher = LoginCipher(),
+        commands = engine.commands,
+        scope = scope,
+        isPrivate = ::isPrivate,
+        offersToKeep = { origin -> settings.value?.let { it.savesPasswords && origin !in it.sitesWithoutPasswords } == true },
+    )
+    val passkeySecret = PasskeySecret(files.passkeys)
+    val appLinks = AppLinks(context)
+
     val updater = Updater(context, settingsRepository, scope)
     val searchEngineIcons = SearchEngineIcons(File(context.filesDir, "search-engines"))
-    private val widgets = WidgetUpdater(context)
+    private val widgets = WidgetUpdater(context, this)
 
     /** How much the blocker kept the pages that are open from loading, by their views. */
     private val blockedCounts = mutableMapOf<Long, Int>()
@@ -125,6 +151,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
                 mediaPlayback.handle(event)
                 pictureInPicture.handle(event)
                 webNotifications.handle(event)
+                logins.handle(event)
                 record(event)
             }
         }
@@ -136,9 +163,13 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
             tabs.restore(settings.restoresTabs)
             localFiles.removeUnused(tabs.state.value.tabs.map { it.url })
         }
+        scope.launch { closeOldTabs() }
+        shortcuts.start()
+        homePicture.start()
+        passkeySecret.setUsable(UserVerifier.canVerify(context))
         updater.start()
         scope.launch { applySettings() }
-        scope.launch { widgets.follow(database.bookmarks().all()) }
+        scope.launch { widgets.follow() }
         engine.start(
             environment = { environment(settingsRepository.settings.first()) },
             arguments = { engineOptions() ?: ENGINE_ARGUMENTS },
@@ -167,6 +198,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
             engine.status.filterIsInstance<Engine.Status.Running>(),
         ) { settings, status -> settings to status }.collect { (settings, status) ->
             engine.commands.updateSettings(settings.toEngineSettings(userLanguages))
+            engine.commands.updateEnvironment(environment(settings))
             tabs.opensDesktopSites = settings.requestsDesktopSites
             tabs.setUserAgent(status.userAgent)
             engine.commands.setBlocksPopUps(settings.blocksPopUps)
@@ -190,13 +222,25 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
 
     /** What the engine has to know of the device and of the user, as `Engine::update_ui_info()` reads it. */
     private fun environment(settings: BrowserSettings): JsonObject = buildJsonObject {
-        val locales = LocaleList.getAdjustedDefault()
         put("prefersDark", prefersDark(settings))
         put("prefersReducedMotion", prefersReducedMotion())
         put("prefersMoreContrast", prefersMoreContrast())
-        put("languages", jsonArrayOf((0 until locales.size()).map { locales[it].toLanguageTag() }))
+        put("languages", jsonArrayOf(settings.pageLanguages.ifEmpty(::deviceLanguages)))
         put("hasMicrophonePermission", hasPermission(Manifest.permission.RECORD_AUDIO))
         put("hasCameraPermission", hasPermission(Manifest.permission.CAMERA))
+    }
+
+    private fun deviceLanguages(): List<String> {
+        val locales = LocaleList.getAdjustedDefault()
+        return (0 until locales.size()).map { locales[it].toLanguageTag() }
+    }
+
+    /** Closes the tabs that nobody looked at for as long as the user said. */
+    private suspend fun closeOldTabs() {
+        val days = settingsRepository.settings.first().tabLifetime.days ?: return
+        val state = tabs.state.first { it.isRestored }
+        val oldest = System.currentTimeMillis() - days * DAY_IN_MILLISECONDS
+        state.regular.filter { it.id != state.selectedId && it.lastUsed < oldest }.forEach { tabs.close(it.id) }
     }
 
     private fun prefersReducedMotion(): Boolean =
@@ -223,7 +267,11 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
             is Question.ReadClipboard -> clipboard.answer(question)
             is Question.DownloadPath -> downloads.answer(question)
             is Question.Position -> location.answer(question)
-            is Question.ExternalHandler -> externalApplications.answer(question, settings.value?.opensApplications != false)
+            is Question.ExternalHandler -> externalApplications.answer(question, settings.value?.linkOpening != LinkOpening.Never)
+            is Question.OpenExternalApplication -> {
+                if (settings.value?.linkOpening != LinkOpening.Always) return false
+                engine.commands.answer(question, accepted = true)
+            }
             is Question.ExternalLaunch -> externalApplications.answer(question)
             is Question.ClearHistory -> scope.launch {
                 database.history().removeSince(question.since)
@@ -282,9 +330,9 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
         tab.viewId?.let { engine.commands.reload(it, bypassCache = true) }
     }
 
-    fun toggleBookmark(url: String, title: String, isBookmarked: Boolean) {
+    fun toggleBookmark(url: String, title: String) {
         scope.launch {
-            if (isBookmarked) {
+            if (database.bookmarks().contains(url).first()) {
                 database.bookmarks().remove(url)
             } else {
                 database.bookmarks().add(Bookmark(url = url, title = title, createdAt = System.currentTimeMillis()))
@@ -322,6 +370,32 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
         }
     }
 
+    /** Adds the passwords in a file of another browser. Returns how many there were that are new. */
+    suspend fun importLogins(file: Uri): Int {
+        val text = withContext(Dispatchers.IO) {
+            try {
+                context.contentResolver.openInputStream(file)?.use { it.readAtMost(MAXIMUM_BOOKMARK_FILE_SIZE).decodeToString() }
+            } catch (error: IOException) {
+                Log.w(TAG, "The passwords could not be read", error)
+                null
+            }
+        }
+        return logins.import(LoginFile.parse(text.orEmpty()))
+    }
+
+    /** Writes the passwords, which anyone can read from there, as other browsers take them. */
+    suspend fun exportLogins(file: Uri): Boolean {
+        val text = LoginFile.write(logins.export())
+        return withContext(Dispatchers.IO) {
+            try {
+                context.contentResolver.openOutputStream(file, "wt")?.use { it.write(text.encodeToByteArray()) } != null
+            } catch (error: IOException) {
+                Log.w(TAG, "The passwords could not be written", error)
+                false
+            }
+        }
+    }
+
     /** Forgets what the user chose, as far back as the user wants. */
     suspend fun clear(choices: Set<ClearableData>, period: Period) {
         val since = period.since(System.currentTimeMillis())
@@ -350,6 +424,9 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
         }
     }
 
+    /** The regular tabs, be they open or only kept from the last time, as for a widget while the browser does not run. */
+    suspend fun knownTabs(): List<Tab> = tabs.state.value.takeIf { it.isRestored }?.regular ?: tabs.loadSaved()
+
     /** Counts what the blocker kept from loading, from one state of a page to the next. */
     private fun countBlocked(viewId: Long, count: Int) {
         val previous = blockedCounts[viewId] ?: 0
@@ -362,6 +439,7 @@ class Browser(private val context: Context, private val scope: CoroutineScope) {
     private companion object {
         const val TAG = "Browser"
         const val STOP_TIMEOUT_IN_MILLISECONDS = 5_000L
+        const val DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000L
         const val MAXIMUM_BOOKMARK_FILE_SIZE = 64 * 1024 * 1024
 
         /** The engine hears of the settings a moment after they are kept. */

@@ -2,16 +2,19 @@ package io.github.joynix28.browser
 
 import android.app.PictureInPictureParams
 import android.app.SearchManager
+import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.content.Intent
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
+import android.speech.RecognizerIntent
 import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -26,7 +29,6 @@ import io.github.joynix28.browser.pages.AddressInput
 import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.ui.BrowserWindow
 import io.github.joynix28.browser.ui.Screen
-import io.github.joynix28.browser.ui.theme.isDark
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -106,7 +108,16 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent) {
         when (intent.action) {
             Intent.ACTION_VIEW -> intent.data?.let { data ->
-                if (data.scheme == ContentResolver.SCHEME_CONTENT) openDocument(data) else openFromElsewhere(data.toString())
+                val tab = browser.tabs.state.value.find(intent.getLongExtra(EXTRA_TAB, 0))
+                when {
+                    data.scheme == ContentResolver.SCHEME_CONTENT -> openDocument(data)
+                    data.scheme == "widget" -> requestedScreens.trySend(Screen.Downloads)
+                    tab != null && !tab.isPrivate && tab.url == data.toString() -> {
+                        browser.tabs.select(tab.id)
+                        requestedScreens.trySend(Screen.Page)
+                    }
+                    else -> openFromElsewhere(data.toString())
+                }
             }
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let(::openOrSearch)
             Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.let { openOrSearch(it.toString()) }
@@ -125,6 +136,14 @@ class MainActivity : ComponentActivity() {
             }
             ACTION_SHOW_BOOKMARKS -> requestedScreens.trySend(Screen.Bookmarks)
             ACTION_SHOW_DOWNLOADS -> requestedScreens.trySend(Screen.Downloads)
+            ACTION_SHOW_HISTORY -> requestedScreens.trySend(Screen.History)
+            ACTION_SHOW_PASSWORDS -> requestedScreens.trySend(Screen.Passwords)
+            ACTION_SHOW_PROTECTION -> requestedScreens.trySend(Screen.Protection)
+            ACTION_SHOW_TABS -> requestedScreens.trySend(Screen.Tabs)
+            ACTION_SHOW_PAGE -> requestedScreens.trySend(Screen.Page)
+            ACTION_SPEAK -> speak()
+            // NB: The system only lets an application read what was copied once its window has the focus.
+            ACTION_OPEN_COPIED -> window.decorView.postDelayed({ browser.clipboard.text()?.let(::openOrSearch) }, FOCUS_DELAY_IN_MILLISECONDS)
             ACTION_OPEN_NOTIFICATION ->
                 browser.engine.commands.notificationClicked(intent.getLongExtra(EXTRA_NOTIFICATION_ID, 0))
         }
@@ -134,6 +153,22 @@ class MainActivity : ComponentActivity() {
     private fun openDocument(document: Uri) {
         browser.openDocument(document)
         requestedScreens.trySend(Screen.Page)
+    }
+
+    private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(::openOrSearch)
+    }
+
+    /** Has the device write down what the user says, and finds that on the web. */
+    private fun speak() {
+        try {
+            speech.launch(
+                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH),
+            )
+        } catch (_: ActivityNotFoundException) {
+            requestedScreens.trySend(Screen.Address(""))
+        }
     }
 
     private fun openFromElsewhere(url: String) {
@@ -189,8 +224,17 @@ class MainActivity : ComponentActivity() {
         const val ACTION_SEARCH = "$PREFIX.SEARCH"
         const val ACTION_SHOW_BOOKMARKS = "$PREFIX.SHOW_BOOKMARKS"
         const val ACTION_SHOW_DOWNLOADS = "$PREFIX.SHOW_DOWNLOADS"
+        const val ACTION_SHOW_HISTORY = "$PREFIX.SHOW_HISTORY"
+        const val ACTION_SHOW_PASSWORDS = "$PREFIX.SHOW_PASSWORDS"
+        const val ACTION_SHOW_PROTECTION = "$PREFIX.SHOW_PROTECTION"
+        const val ACTION_SHOW_TABS = "$PREFIX.SHOW_TABS"
+        const val ACTION_SHOW_PAGE = "$PREFIX.SHOW_PAGE"
+        const val ACTION_SPEAK = "$PREFIX.SPEAK"
+        const val ACTION_OPEN_COPIED = "$PREFIX.OPEN_COPIED"
         const val ACTION_OPEN_NOTIFICATION = "$PREFIX.OPEN_NOTIFICATION"
         const val EXTRA_NOTIFICATION_ID = "notification_id"
         const val EXTRA_IS_PRIVATE = "is_private"
+        const val EXTRA_TAB = "tab"
+        private const val FOCUS_DELAY_IN_MILLISECONDS = 400L
     }
 }

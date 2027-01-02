@@ -17,6 +17,9 @@ class EngineFiles(private val context: Context) {
     val certificates = File(root, "certificates.pem")
     val profile = File(root, "profile")
     val downloads = File(root, "downloads")
+
+    /** What signs the user in without a password, which stays on this device. */
+    val passkeys = File(root, "passkeys")
     val cache = File(context.cacheDir, "engine")
     val runtime = File(context.cacheDir, "run")
 

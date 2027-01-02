@@ -66,9 +66,18 @@ data class InputMethodState(
     val anchor: Int = 0,
     val textBefore: String = "",
     val textAfter: String = "",
+    /** What is selected on the page, be it in a field or not. */
+    val selection: TextSelection? = null,
 ) {
     enum class Mode { None, Text, Telephone, Url, Email, Numeric, Decimal, Search }
 }
+
+/** The line at one end of a selection, from its top on, in pixels of the page area. */
+data class SelectionEnd(val x: Int, val y: Int, val height: Int) {
+    val bottom: Int get() = y + height
+}
+
+data class TextSelection(val start: SelectionEnd, val end: SelectionEnd)
 
 data class ContextMenu(
     val id: Long,
@@ -582,7 +591,16 @@ private fun parseInputMethodState(json: JsonObject) = InputMethodState(
     anchor = json.int("anchor") ?: 0,
     textBefore = json.text("textBefore").orEmpty(),
     textAfter = json.text("textAfter").orEmpty(),
+    selection = json.objectAt("selection")?.let { selection ->
+        val start = selection.objectAt("start")?.let(::parseSelectionEnd)
+        val end = selection.objectAt("end")?.let(::parseSelectionEnd)
+        if (start != null && end != null) TextSelection(start, end) else null
+    },
 )
+
+private fun parseSelectionEnd(json: JsonObject): SelectionEnd? {
+    return SelectionEnd(json.int("x") ?: return null, json.int("y") ?: return null, json.int("height") ?: return null)
+}
 
 private fun parseContextMenu(json: JsonObject) = ContextMenu(
     id = json.long("menu") ?: 0,

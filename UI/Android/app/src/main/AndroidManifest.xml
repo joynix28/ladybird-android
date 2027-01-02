@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -73,13 +74,6 @@
             android:windowSoftInputMode="adjustResize">
 
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.APP_BROWSER" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-
-            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -125,10 +119,76 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
 
+        </activity>
+
+        <!-- The icon that the user chose, of which one at a time is among the applications. -->
+        <activity-alias
+            android:name=".IconGreen"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.APP_BROWSER" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconLight"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_light"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.APP_BROWSER" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconDark"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_dark"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.APP_BROWSER" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOrange"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_orange"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.APP_BROWSER" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
 
         <!-- The video of a page, in a small window over the other applications. -->
         <activity
@@ -156,7 +216,151 @@
             android:exported="false" />
 
         <receiver
-            android:name=".widget.SearchWidgetReceiver"
+            android:name=".widget.NewTabWidget"
+            android:exported="true"
+            android:label="@string/widget_new_tab">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_new_tab" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.PrivateTabWidget"
+            android:exported="true"
+            android:label="@string/widget_private_tab">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_private_tab" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.SearchButtonWidget"
+            android:exported="true"
+            android:label="@string/widget_search_button">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_search_button" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.VoiceButtonWidget"
+            android:exported="true"
+            android:label="@string/widget_voice_button">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_voice_button" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.BookmarksButtonWidget"
+            android:exported="true"
+            android:label="@string/widget_bookmarks_button">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_bookmarks_button" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.HistoryButtonWidget"
+            android:exported="true"
+            android:label="@string/widget_history_button">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_history_button" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.DownloadsButtonWidget"
+            android:exported="true"
+            android:label="@string/widget_downloads_button">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_downloads_button" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.PasswordsButtonWidget"
+            android:exported="true"
+            android:label="@string/widget_passwords_button">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_passwords_button" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TabsButtonWidget"
+            android:exported="true"
+            android:label="@string/widget_tabs_button">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_tabs_button" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CopiedLinkWidget"
+            android:exported="true"
+            android:label="@string/widget_copied_link">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_copied_link" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LastPageButtonWidget"
+            android:exported="true"
+            android:label="@string/widget_last_page_button">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_last_page_button" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ProtectionButtonWidget"
+            android:exported="true"
+            android:label="@string/widget_protection_button">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_protection_button" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.SearchWidget"
             android:exported="true"
             android:label="@string/widget_search">
             <intent-filter>
@@ -168,7 +372,115 @@
         </receiver>
 
         <receiver
-            android:name=".widget.BookmarksWidgetReceiver"
+            android:name=".widget.SearchAndVoiceWidget"
+            android:exported="true"
+            android:label="@string/widget_search_and_voice">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_search_and_voice" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.SearchAndPrivateWidget"
+            android:exported="true"
+            android:label="@string/widget_search_and_private">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_search_and_private" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.FullSearchWidget"
+            android:exported="true"
+            android:label="@string/widget_full_search">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_full_search" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.PrivateSearchWidget"
+            android:exported="true"
+            android:label="@string/widget_private_search">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_private_search" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ClockSearchWidget"
+            android:exported="true"
+            android:label="@string/widget_clock_search">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_clock_search" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ActionsWidget"
+            android:exported="true"
+            android:label="@string/widget_actions">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_actions" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TabActionsWidget"
+            android:exported="true"
+            android:label="@string/widget_tab_actions">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_tab_actions" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LibraryWidget"
+            android:exported="true"
+            android:label="@string/widget_library">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_library" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ShortcutsWidget"
+            android:exported="true"
+            android:label="@string/widget_shortcuts">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_shortcuts" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.BookmarksWidget"
             android:exported="true"
             android:label="@string/widget_bookmarks">
             <intent-filter>
@@ -180,15 +492,99 @@
         </receiver>
 
         <receiver
-            android:name=".widget.ActionsWidgetReceiver"
+            android:name=".widget.BookmarkListWidget"
             android:exported="true"
-            android:label="@string/widget_actions">
+            android:label="@string/widget_bookmark_list">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_actions" />
+                android:resource="@xml/widget_bookmark_list" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.HistoryWidget"
+            android:exported="true"
+            android:label="@string/widget_history">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_history" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.FrequentPagesWidget"
+            android:exported="true"
+            android:label="@string/widget_frequent_pages">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_frequent_pages" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TabsWidget"
+            android:exported="true"
+            android:label="@string/widget_tabs">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_tabs" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.DownloadsWidget"
+            android:exported="true"
+            android:label="@string/widget_downloads">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_downloads" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LastPageWidget"
+            android:exported="true"
+            android:label="@string/widget_last_page">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_last_page" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.BlockedWidget"
+            android:exported="true"
+            android:label="@string/widget_blocked">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_blocked" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.RandomBookmarkWidget"
+            android:exported="true"
+            android:label="@string/widget_random_bookmark">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_random_bookmark" />
         </receiver>
 
         <provider

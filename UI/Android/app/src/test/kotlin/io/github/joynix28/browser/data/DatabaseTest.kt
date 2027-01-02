@@ -154,7 +154,7 @@ class DatabaseTest {
             old.version = 1
         }
         val opened = Room.databaseBuilder(context, BrowserDatabase::class.java, "old.db")
-            .addMigrations(BrowserDatabase.FoldersForBookmarks).allowMainThreadQueries().build()
+            .addMigrations(BrowserDatabase.FoldersForBookmarks, BrowserDatabase.Logins).allowMainThreadQueries().build()
         assertEquals(listOf(Bookmark(1, "https://a.example/", "A", 1, 1)), opened.bookmarks().all().first())
         opened.close()
     }

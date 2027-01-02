@@ -35,6 +35,12 @@ class PageGestures(
 
         fun onPullEnd(isCanceled: Boolean)
 
+        /** The finger moves the page, by a distance that is more than nothing if the page goes down. */
+        fun onScroll(deltaY: Float) {}
+
+        /** The finger let go of the page, which may go on by itself. */
+        fun onScrollEnd() {}
+
         /** Has [PageGestures.onLongPressTimeout] called once the finger has stayed for long enough. */
         fun startLongPressTimer()
 
@@ -252,6 +258,7 @@ class PageGestures(
         latestSteps.addLast(step)
         while (step.time - latestSteps.first().time > SPEED_WINDOW) latestSteps.removeFirst()
         input.scroll(viewId, startX, startY, step.deltaX / pixelRatio, step.deltaY / pixelRatio, ScrollPhase.Ongoing)
+        listener.onScroll(step.deltaY)
     }
 
     /** Lets go of the page, which goes on by itself from here at the speed that the finger left it with. */
@@ -266,7 +273,11 @@ class PageGestures(
         }
         latestSteps.clear()
         state = State.Idle
+        listener.onScrollEnd()
     }
+
+    /** How long the page goes on by itself from now, in milliseconds. */
+    fun timeToRest(now: Long): Long = if (flingEnd > now) flingEnd - now + SLOWEST_STOP.toLong() * 2 else 0
 
     /**
      * For how long a page that was thrown with a speed moves fast enough for a tap to be there to stop it, in

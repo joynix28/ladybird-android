@@ -1,6 +1,7 @@
 package io.github.joynix28.browser.ui
 
-import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,14 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,7 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,14 +36,13 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.R
-import io.github.joynix28.browser.data.Bookmark
 import io.github.joynix28.browser.data.FinishedDownload
 import io.github.joynix28.browser.data.HistoryEntry
 import io.github.joynix28.browser.data.escapeForLike
-import io.github.joynix28.browser.downloads.DownloadNotifications
 import io.github.joynix28.browser.engine.DownloadState
 import io.github.joynix28.browser.pages.LocalFiles
-import io.github.joynix28.browser.pages.PageAddress
+import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.settings.DownloadRemoval
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -95,9 +88,9 @@ fun HistoryScreen(browser: Browser, onOpen: (String) -> Unit, onBack: () -> Unit
             if (closed.isNotEmpty() && query.isEmpty()) {
                 item(key = "closed") { SectionTitle(stringResource(R.string.history_closed_tabs)) }
                 items(closed.take(MAXIMUM_CLOSED_TABS), key = { "closed ${it.id}" }) { tab ->
-                    PageRow(tab.title, tab.url, icons, { browser.tabs.reopenClosedTab(tab.id) }, Modifier.animateItem()) {
+                    PageRow(tab.title, tab.url, icons, Modifier.animateItem(), trailing = {
                         BrowserIcon(R.drawable.ic_undo, stringResource(R.string.history_reopen))
-                    }
+                    }) { browser.tabs.reopenClosedTab(tab.id) }
                 }
             }
             days.forEach { (day, entriesOfDay) ->
@@ -108,11 +101,11 @@ fun HistoryScreen(browser: Browser, onOpen: (String) -> Unit, onBack: () -> Unit
                     )
                 }
                 items(entriesOfDay, key = HistoryEntry::url) { entry ->
-                    PageRow(entry.title, entry.url, icons, { onOpen(entry.url) }, Modifier.animateItem()) {
+                    PageRow(entry.title, entry.url, icons, Modifier.animateItem(), trailing = {
                         IconButton(onClick = { scope.launch { dao.remove(entry.url) } }) {
                             BrowserIcon(R.drawable.ic_close, stringResource(R.string.history_remove))
                         }
-                    }
+                    }) { onOpen(entry.url) }
                 }
             }
         }
@@ -134,26 +127,7 @@ private const val MAXIMUM_ENTRIES = 1000
 private fun dayOf(entry: HistoryEntry, zone: ZoneId): LocalDate = Instant.ofEpochMilli(entry.lastVisit).atZone(zone).toLocalDate()
 
 @Composable
-private fun PageRow(
-    title: String,
-    url: String,
-    icons: Map<String, ByteArray>,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    trailing: @Composable () -> Unit,
-) {
-    val address = remember(url) { PageAddress(url) }
-    ListRow(
-        headlineContent = { Text(title.ifBlank { address.site }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        modifier = modifier.clickable(onClick = onClick),
-        supportingContent = { Text(url, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingContent = { SiteIconImage(icons[address.host], address.host) },
-        trailingContent = trailing,
-    )
-}
-
-@Composable
-fun DownloadsScreen(browser: Browser, onShowPage: () -> Unit, onBack: () -> Unit) {
+fun DownloadsScreen(browser: Browser, settings: BrowserSettings, onShowPage: () -> Unit, onBack: () -> Unit) {
     val pickDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { document ->
         if (document != null) {
             browser.openDocument(document)
@@ -162,6 +136,14 @@ fun DownloadsScreen(browser: Browser, onShowPage: () -> Unit, onBack: () -> Unit
     }
     val active by browser.downloads.active.collectAsStateWithLifecycle()
     val finished by remember(browser) { browser.downloads.finished }.collectAsStateWithLifecycle(null)
+    var removing by remember { mutableStateOf<FinishedDownload?>(null) }
+
+    fun remove(download: FinishedDownload) = when (settings.downloadRemoval) {
+        DownloadRemoval.Ask -> removing = download
+        DownloadRemoval.DeleteFile -> browser.downloads.remove(download, deletesFile = true)
+        DownloadRemoval.KeepFile -> browser.downloads.remove(download, deletesFile = false)
+    }
+
     BrowserPage(
         stringResource(R.string.downloads),
         onBack,
@@ -188,8 +170,27 @@ fun DownloadsScreen(browser: Browser, onShowPage: () -> Unit, onBack: () -> Unit
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
             items(active, key = { "active ${it.id}" }) { ActiveDownloadRow(browser, it, Modifier.animateItem()) }
-            items(files, key = { "file ${it.id}" }) { FinishedDownloadRow(browser, it, Modifier.animateItem()) }
+            items(files, key = { "file ${it.id}" }) { FinishedDownloadRow(it, Modifier.animateItem(), onRemove = { remove(it) }) }
         }
+    }
+    removing?.let { download ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text(stringResource(R.string.downloads_remove_title)) },
+            text = { Text(download.fileName) },
+            confirmButton = {
+                TextButton({
+                    browser.downloads.remove(download, deletesFile = true)
+                    removing = null
+                }) { Text(stringResource(R.string.downloads_removal_delete)) }
+            },
+            dismissButton = {
+                TextButton({
+                    browser.downloads.remove(download, deletesFile = false)
+                    removing = null
+                }) { Text(stringResource(R.string.downloads_removal_keep)) }
+            },
+        )
     }
 }
 
@@ -231,27 +232,18 @@ private fun ActiveDownloadRow(browser: Browser, download: DownloadState, modifie
         if (download.status == DownloadState.Status.InProgress) {
             val progress = download.progress
             val barModifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-            if (progress != null) LinearWavyProgressIndicator({ progress }, barModifier) else LinearWavyProgressIndicator(barModifier)
+            if (progress != null) LinearProgressIndicator({ progress }, barModifier) else LinearProgressIndicator(barModifier)
         }
     }
 }
 
 @Composable
-private fun FinishedDownloadRow(browser: Browser, download: FinishedDownload, modifier: Modifier) {
+private fun FinishedDownloadRow(download: FinishedDownload, modifier: Modifier, onRemove: () -> Unit) {
     val context = LocalContext.current
     var cannotOpen by remember { mutableStateOf(false) }
     ListRow(
         headlineContent = { Text(download.fileName, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
-        modifier = modifier.clickable {
-            try {
-                context.startActivity(DownloadNotifications.viewIntent(download.contentUri.toUri(), download.mimeType))
-            } catch (_: ActivityNotFoundException) {
-                cannotOpen = true
-            } catch (_: SecurityException) {
-                // The user deleted the file, or moved it elsewhere.
-                cannotOpen = true
-            }
-        },
+        modifier = modifier.clickable { cannotOpen = !openDownload(context, download) },
         supportingContent = {
             Text(
                 if (cannotOpen) {
@@ -261,11 +253,19 @@ private fun FinishedDownloadRow(browser: Browser, download: FinishedDownload, mo
                 },
             )
         },
-        leadingContent = { BrowserIcon(R.drawable.ic_download_done, null) },
+        leadingContent = { BrowserIcon(R.drawable.ic_document, null) },
         trailingContent = {
-            IconButton(onClick = { browser.downloads.removeFromList(download.id) }) {
-                BrowserIcon(R.drawable.ic_close, stringResource(R.string.downloads_remove))
+            Row {
+                IconButton({ shareDownload(context, download) }) { BrowserIcon(R.drawable.ic_share, stringResource(R.string.action_share)) }
+                IconButton(onRemove) { BrowserIcon(R.drawable.ic_close, stringResource(R.string.downloads_remove)) }
             }
         },
     )
+}
+
+private fun shareDownload(context: Context, download: FinishedDownload) {
+    val intent = Intent(Intent.ACTION_SEND).setType(download.mimeType)
+        .putExtra(Intent.EXTRA_STREAM, download.contentUri.toUri())
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(Intent.createChooser(intent, null))
 }

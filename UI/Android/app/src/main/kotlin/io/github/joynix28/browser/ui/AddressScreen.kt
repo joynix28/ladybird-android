@@ -1,29 +1,39 @@
 package io.github.joynix28.browser.ui
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,23 +42,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joynix28.browser.Browser
+import io.github.joynix28.browser.MainActivity
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.pages.AddressInput
 import io.github.joynix28.browser.pages.PageAddress
+import io.github.joynix28.browser.pages.SearchEngineIcons
 import io.github.joynix28.browser.pages.Suggestion
 import io.github.joynix28.browser.pages.Suggestions
 import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.settings.SearchEngine
 import io.github.joynix28.browser.settings.ToolbarPosition
 import kotlinx.coroutines.delay
 
@@ -63,9 +76,8 @@ fun AddressScreen(
     onSelectTab: (Long) -> Unit,
     onClose: () -> Unit,
 ) {
-    var input by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(initialText, TextRange(0, initialText.length)))
-    }
+    val state = rememberTextFieldState(initialText, TextRange(0, initialText.length))
+    val input = state.text.toString()
     val tabs by browser.tabs.state.collectAsStateWithLifecycle()
     val icons by browser.icons.collectAsStateWithLifecycle()
     val focusRequester = remember { FocusRequester() }
@@ -75,41 +87,46 @@ fun AddressScreen(
     var local by remember { mutableStateOf<List<Suggestion>>(emptyList()) }
     var searches by remember { mutableStateOf<List<Suggestion>>(emptyList()) }
 
+    // The user can have another search engine for once.
+    var engine by rememberSaveable { mutableStateOf(settings.privateSearchEngine?.takeIf { isPrivate } ?: settings.searchEngine) }
+
+    fun searchUrl(query: String) = settings.copy(searchEngine = engine, privateSearchEngine = null).searchUrl(query)
+
     BackHandler(onBack = onClose)
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
-    LaunchedEffect(input.text) {
+    LaunchedEffect(input) {
         // The address of the page that is open is nothing to look for.
-        if (input.text == initialText) {
+        if (input == initialText) {
             local = emptyList()
             searches = emptyList()
             return@LaunchedEffect
         }
-        local = suggestions.local(input.text, tabs.tabs, isPrivate)
+        local = suggestions.local(input, tabs.tabs, isPrivate)
         if (!settings.showsSearchSuggestions || isPrivate) return@LaunchedEffect
         delay(SEARCH_DELAY_IN_MILLISECONDS)
-        searches = suggestions.fromSearchEngine(input.text, settings.searchEngine)
+        searches = suggestions.fromSearchEngine(input, engine)
     }
 
     fun open(text: String) {
         when (val parsed = AddressInput.parse(text)) {
             is AddressInput.Address ->
                 onOpen(if (settings.prefersHttps) parsed.url else parsed.url.withoutAssumedHttps(parsed))
-            is AddressInput.Search -> onOpen(settings.searchUrl(parsed.query))
+            is AddressInput.Search -> onOpen(searchUrl(parsed.query))
             AddressInput.Nothing -> onClose()
         }
     }
 
     val field: @Composable () -> Unit = {
         AddressInputField(
-            input,
-            onInput = { input = it },
-            onGo = { open(input.text) },
+            state,
+            onGo = { open(state.text.toString()) },
             onClose,
             Modifier.focusRequester(focusRequester),
+            leading = { EngineMenu(engine, browser.searchEngineIcons) { engine = it } },
         )
     }
     val list: @Composable (Modifier) -> Unit = { modifier ->
-        val isReversed = settings.look.toolbar.position == ToolbarPosition.Bottom
+        val isReversed = settings.look.toolbarPosition == ToolbarPosition.Bottom
         LazyColumn(modifier.fillMaxWidth(), reverseLayout = isReversed, contentPadding = PaddingValues(vertical = 8.dp)) {
             items(local + searches, key = ::keyOf) { suggestion ->
                 SuggestionRow(
@@ -118,12 +135,12 @@ fun AddressScreen(
                     onClick = {
                         when (suggestion) {
                             is Suggestion.GoTo -> open(suggestion.text)
-                            is Suggestion.SearchFor -> onOpen(settings.searchUrl(suggestion.query))
+                            is Suggestion.SearchFor -> onOpen(searchUrl(suggestion.query))
                             is Suggestion.OpenTab -> onSelectTab(suggestion.tab.id)
                             is Suggestion.Page -> onOpen(suggestion.url)
                         }
                     },
-                    onEdit = { text -> input = TextFieldValue(text, TextRange(text.length)) },
+                    onEdit = state::setTextAndPlaceCursorAtEnd,
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -132,7 +149,7 @@ fun AddressScreen(
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.safeDrawingPadding()) {
-            if (settings.look.toolbar.position == ToolbarPosition.Top) {
+            if (settings.look.toolbarPosition == ToolbarPosition.Top) {
                 field()
                 list(Modifier.weight(1f))
             } else {
@@ -157,45 +174,68 @@ private fun String.withoutAssumedHttps(address: AddressInput.Address) =
 
 @Composable
 private fun AddressInputField(
-    input: TextFieldValue,
-    onInput: (TextFieldValue) -> Unit,
+    state: TextFieldState,
     onGo: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier,
+    leading: @Composable () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextField(
-            value = input,
-            onValueChange = onInput,
-            modifier = modifier.weight(1f).testTag("address_input"),
-            placeholder = { Text(stringResource(R.string.address_hint)) },
-            leadingIcon = {
-                IconButton(onClick = onClose) {
-                    BrowserIcon(R.drawable.ic_arrow_back, stringResource(R.string.action_back))
-                }
-            },
-            trailingIcon = {
-                if (input.text.isNotEmpty()) {
-                    IconButton(onClick = { onInput(TextFieldValue()) }) {
-                        BrowserIcon(R.drawable.ic_close, stringResource(R.string.action_clear))
-                    }
-                }
-            },
-            singleLine = true,
-            shape = MaterialTheme.shapes.extraLarge,
-            keyboardOptions = KeyboardOptions(
+    Row(
+        Modifier.fillMaxWidth().padding(8.dp).height(48.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClose) { BrowserIcon(R.drawable.ic_arrow_left, stringResource(R.string.action_back)) }
+        leading()
+        PlainField(
+            state,
+            stringResource(R.string.address_hint),
+            onGo,
+            modifier.weight(1f).padding(start = 4.dp).testTag("address_input"),
+            KeyboardOptions(
                 capitalization = KeyboardCapitalization.None,
                 autoCorrectEnabled = false,
                 keyboardType = KeyboardType.Uri,
                 imeAction = ImeAction.Go,
             ),
-            keyboardActions = KeyboardActions(onGo = { onGo() }),
-            colors = TextFieldDefaults.colors(
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-            ),
         )
+        if (state.text.isNotEmpty()) {
+            IconButton(state::clearText) { BrowserIcon(R.drawable.ic_close, stringResource(R.string.action_clear)) }
+        } else {
+            val context = LocalContext.current
+            IconButton({
+                context.startActivity(Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_SPEAK))
+            }) { BrowserIcon(R.drawable.ic_mic, stringResource(R.string.widget_speak)) }
+        }
     }
+}
+
+/** The search engine for this one time, with the others behind it. */
+@Composable
+private fun EngineMenu(engine: SearchEngine, icons: SearchEngineIcons, onChoose: (SearchEngine) -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.address_engine, engine.title)
+    Box {
+        EngineIcon(engine, icons, Modifier.clickable(onClickLabel = label) { isOpen = true }.padding(8.dp))
+        DropdownMenu(isOpen, { isOpen = false }, Modifier.heightIn(max = 360.dp)) {
+            SearchEngine.entries.filter { it != SearchEngine.Own }.forEach { entry ->
+                DropdownMenuItem(
+                    text = { Text(entry.title) },
+                    leadingIcon = { EngineIcon(entry, icons, Modifier) },
+                    onClick = {
+                        onChoose(entry)
+                        isOpen = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EngineIcon(engine: SearchEngine, icons: SearchEngineIcons, modifier: Modifier) {
+    val icon by produceState<ByteArray?>(null, engine) { value = icons.load(engine) }
+    SiteIconImage(icon, engine.host, modifier, size = 22.dp)
 }
 
 @Composable

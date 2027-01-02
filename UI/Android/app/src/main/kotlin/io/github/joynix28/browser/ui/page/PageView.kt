@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -43,12 +44,18 @@ class PageView(
         fun onPull(distance: Float)
 
         fun onPullEnd(isCanceled: Boolean)
+
+        fun onScroll(deltaY: Float)
+
+        /** The page rests where it is. */
+        fun onScrollEnd()
     }
 
     var listener: Listener? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val longPressTimeout: Runnable = Runnable { gestures.onLongPressTimeout() }
+    private val rest: Runnable = Runnable { listener?.onScrollEnd() }
 
     private val gestures: PageGestures = PageGestures(
         input = PageInput.ToEngine,
@@ -69,6 +76,17 @@ class PageView(
 
             override fun onPullEnd(isCanceled: Boolean) {
                 listener?.onPullEnd(isCanceled)
+            }
+
+            override fun onScroll(deltaY: Float) {
+                removeCallbacks(rest)
+                listener?.onScroll(deltaY)
+            }
+
+            override fun onScrollEnd() {
+                // NB: The engine does not tell when a page that goes on by itself stops.
+                val timeToRest = (gestures.timeToRest(SystemClock.uptimeMillis())).coerceAtLeast(SHORTEST_REST_IN_MILLISECONDS)
+                postDelayed(rest, timeToRest)
             }
 
             override fun startLongPressTimer() {
@@ -268,5 +286,6 @@ class PageView(
         /** What the gestures wait for, among all that there is to wait for. */
         val GESTURES = Any()
         const val TIME_TO_LOSE_FOCUS_IN_MILLISECONDS = 250L
+        const val SHORTEST_REST_IN_MILLISECONDS = 120L
     }
 }

@@ -3,249 +3,213 @@ package io.github.joynix28.browser.widget
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import android.text.format.Formatter
+import android.widget.RemoteViews
+import androidx.compose.foundation.layout.size
 import androidx.core.net.toUri
-import androidx.glance.ColorFilter
-import androidx.glance.GlanceId
-import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
-import androidx.glance.Image
-import androidx.glance.ImageProvider
-import androidx.glance.LocalContext
-import androidx.glance.LocalSize
-import androidx.glance.action.clickable
-import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.appWidgetBackground
-import androidx.glance.appwidget.cornerRadius
-import androidx.glance.appwidget.lazy.GridCells
-import androidx.glance.appwidget.lazy.LazyVerticalGrid
-import androidx.glance.appwidget.lazy.items
-import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
-import androidx.glance.background
-import androidx.glance.layout.Alignment
-import androidx.glance.layout.Box
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
-import androidx.glance.layout.Spacer
-import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
-import androidx.glance.layout.padding
-import androidx.glance.layout.size
-import androidx.glance.layout.width
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.text.TextAlign
-import androidx.glance.text.TextStyle
-import io.github.joynix28.browser.BrowserApplication
+import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.MainActivity
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.data.Bookmark
 import io.github.joynix28.browser.pages.PageAddress
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.NumberFormat
+import kotlin.reflect.KClass
 
-private fun browserIntent(context: Context, action: String) = Intent(context, MainActivity::class.java).setAction(action)
+// --- Buttons that take one cell
 
-private fun openIntent(context: Context, url: String) =
-    Intent(Intent.ACTION_VIEW, url.toUri(), context, MainActivity::class.java)
+class NewTabWidget : ButtonWidget(R.drawable.ic_add, R.string.action_new_tab, MainActivity.ACTION_NEW_TAB)
 
-@Composable
-private fun WidgetIcon(icon: Int, description: Int?, modifier: GlanceModifier = GlanceModifier) = Image(
-    provider = ImageProvider(icon),
-    contentDescription = description?.let(LocalContext.current::getString),
-    modifier = modifier.size(24.dp),
-    colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
-)
+class PrivateTabWidget : ButtonWidget(R.drawable.ic_private, R.string.tabs_private, MainActivity.ACTION_NEW_PRIVATE_TAB)
 
-/** The address bar on the home screen. */
-class SearchWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(setOf(DpSize(110.dp, 40.dp), DpSize(220.dp, 40.dp)))
+class SearchButtonWidget : ButtonWidget(R.drawable.ic_search, R.string.action_search, MainActivity.ACTION_SEARCH)
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent { GlanceTheme { Content() } }
+class VoiceButtonWidget : ButtonWidget(R.drawable.ic_mic, R.string.widget_speak, MainActivity.ACTION_SPEAK)
 
-    @Composable
-    private fun Content() {
-        val context = LocalContext.current
-        Row(
-            GlanceModifier.fillMaxWidth().height(56.dp).appWidgetBackground().background(GlanceTheme.colors.widgetBackground)
-                .cornerRadius(28.dp).padding(start = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                GlanceModifier.defaultWeight().height(56.dp)
-                    .clickable(actionStartActivity(browserIntent(context, MainActivity.ACTION_SEARCH))),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                WidgetIcon(R.drawable.ic_search, null)
-                Spacer(GlanceModifier.width(12.dp))
-                Text(
-                    context.getString(R.string.address_hint),
-                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 16.sp),
-                    maxLines = 1,
-                )
-            }
-            if (LocalSize.current.width >= 220.dp) {
-                val privateSearch = browserIntent(context, MainActivity.ACTION_SEARCH).putExtra(MainActivity.EXTRA_IS_PRIVATE, true)
-                Box(
-                    GlanceModifier.size(48.dp).clickable(actionStartActivity(privateSearch.setData("widget:private".toUri()))),
-                    contentAlignment = Alignment.Center,
-                ) { WidgetIcon(R.drawable.ic_private, R.string.action_new_private_tab) }
-            }
-        }
+class BookmarksButtonWidget : ButtonWidget(R.drawable.ic_bookmarks, R.string.bookmarks, MainActivity.ACTION_SHOW_BOOKMARKS)
+
+class HistoryButtonWidget : ButtonWidget(R.drawable.ic_history, R.string.history, MainActivity.ACTION_SHOW_HISTORY)
+
+class DownloadsButtonWidget : ButtonWidget(R.drawable.ic_download, R.string.downloads, MainActivity.ACTION_SHOW_DOWNLOADS)
+
+class PasswordsButtonWidget : ButtonWidget(R.drawable.ic_key, R.string.passwords, MainActivity.ACTION_SHOW_PASSWORDS)
+
+class ProtectionButtonWidget : ButtonWidget(R.drawable.ic_shield, R.string.protection, MainActivity.ACTION_SHOW_PROTECTION)
+
+class CopiedLinkWidget : ButtonWidget(R.drawable.ic_paste_search, R.string.widget_copied, MainActivity.ACTION_OPEN_COPIED)
+
+/** How many tabs are open. A tap shows them. */
+class TabsButtonWidget : ButtonWidget(R.drawable.ic_tab, R.string.tabs, MainActivity.ACTION_SHOW_TABS) {
+    override suspend fun title(context: Context, browser: Browser): String {
+        val count = browser.knownTabs().size
+        return context.resources.getQuantityString(R.plurals.tabs_count, count, count)
     }
 }
 
-/** The bookmarks on the home screen, with the icons of their sites. */
-class BookmarksWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Exact
+/** The page that the user was on last. */
+class LastPageButtonWidget : ButtonWidget(R.drawable.ic_history, R.string.home_last_page, MainActivity.ACTION_SHOW_PAGE) {
+    override suspend fun title(context: Context, browser: Browser): String =
+        browser.database.history().latest(1).first().firstOrNull()?.let { PageAddress(it.url).site } ?: context.getString(R.string.home_last_page)
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val database = (context.applicationContext as BrowserApplication).browser.database
-        provideContent {
-            val bookmarks by remember { database.bookmarks().all() }.collectAsState(emptyList())
-            val icons by remember { database.icons().all() }.collectAsState(emptyList())
-            GlanceTheme { Content(bookmarks, icons.associate { it.host to it.png }) }
-        }
+    override suspend fun intent(context: Context, browser: Browser): Intent? =
+        browser.database.history().latest(1).first().firstOrNull()?.let { pageIntent(context, it.url) }
+}
+
+/** Another bookmark each time that the widget is made anew. */
+class RandomBookmarkWidget : ButtonWidget(R.drawable.ic_dice, R.string.widget_random, MainActivity.ACTION_SHOW_BOOKMARKS) {
+    private var bookmark: Bookmark? = null
+
+    override suspend fun title(context: Context, browser: Browser): String {
+        val chosen = browser.database.bookmarks().all().first().randomOrNull()
+        bookmark = chosen
+        return chosen?.title?.ifBlank { chosen.url } ?: context.getString(R.string.widget_nothing)
     }
 
-    @Composable
-    private fun Content(bookmarks: List<Bookmark>, icons: Map<String, ByteArray>) {
-        val context = LocalContext.current
-        Column(
-            GlanceModifier.fillMaxSize().appWidgetBackground().background(GlanceTheme.colors.widgetBackground)
-                .cornerRadius(28.dp).padding(horizontal = 12.dp),
-        ) {
-            Row(GlanceModifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    context.getString(R.string.bookmarks),
-                    GlanceModifier.defaultWeight(),
-                    TextStyle(GlanceTheme.colors.onSurface, 16.sp, FontWeight.Bold),
-                )
-                Box(
-                    GlanceModifier.size(48.dp).clickable(actionStartActivity(browserIntent(context, MainActivity.ACTION_SEARCH))),
-                    contentAlignment = Alignment.Center,
-                ) { WidgetIcon(R.drawable.ic_search, R.string.address_hint) }
-            }
-            if (bookmarks.isEmpty()) {
-                Text(
-                    context.getString(R.string.bookmarks_empty_text),
-                    GlanceModifier.padding(4.dp),
-                    TextStyle(GlanceTheme.colors.onSurfaceVariant, 14.sp),
-                )
-                return@Column
-            }
-            val columns = (LocalSize.current.width.value / 72).toInt().coerceIn(2, 5)
-            LazyVerticalGrid(GridCells.Fixed(columns), GlanceModifier.fillMaxSize()) {
-                items(bookmarks.take(MAXIMUM_BOOKMARKS), itemId = Bookmark::id) { bookmark ->
-                    BookmarkItem(bookmark, icons[PageAddress(bookmark.url).host])
-                }
-            }
-        }
-    }
+    override suspend fun intent(context: Context, browser: Browser): Intent? = bookmark?.let { pageIntent(context, it.url) }
+}
 
-    @Composable
-    private fun BookmarkItem(bookmark: Bookmark, icon: ByteArray?) {
-        val context = LocalContext.current
-        Column(
-            GlanceModifier.fillMaxWidth().padding(4.dp).clickable(actionStartActivity(openIntent(context, bookmark.url))),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
-                GlanceModifier.size(44.dp).background(GlanceTheme.colors.secondaryContainer).cornerRadius(14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                val bitmap = icon?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                if (bitmap != null) {
-                    Image(ImageProvider(bitmap), null, GlanceModifier.size(24.dp))
-                } else {
-                    WidgetIcon(R.drawable.ic_globe, null)
-                }
-            }
-            Text(
-                bookmark.title.ifBlank { PageAddress(bookmark.url).site },
-                style = TextStyle(GlanceTheme.colors.onSurface, 12.sp, textAlign = TextAlign.Center),
-                maxLines = 1,
-            )
-        }
-    }
+// --- Bars
 
-    private companion object {
-        const val MAXIMUM_BOOKMARKS = 20
+class SearchWidget : BarWidget(emptyList())
+
+class SearchAndVoiceWidget : BarWidget(listOf(BarButton.Voice))
+
+class SearchAndPrivateWidget : BarWidget(listOf(BarButton.Private))
+
+class FullSearchWidget : BarWidget(listOf(BarButton.Voice, BarButton.Private, BarButton.Bookmarks))
+
+class PrivateSearchWidget : BarWidget(emptyList(), isPrivate = true, hint = R.string.widget_private_hint)
+
+class ActionsWidget : ButtonsWidget(listOf(RowButton.NewTab, RowButton.PrivateTab, RowButton.Bookmarks, RowButton.Downloads))
+
+class TabActionsWidget : ButtonsWidget(listOf(RowButton.NewTab, RowButton.PrivateTab, RowButton.Tabs))
+
+class LibraryWidget : ButtonsWidget(listOf(RowButton.Bookmarks, RowButton.History, RowButton.Downloads, RowButton.Passwords))
+
+/** The time and the day, above a field for an address. */
+class ClockSearchWidget : BrowserWidget() {
+    override suspend fun build(context: Context, browser: Browser) = RemoteViews(context.packageName, R.layout.widget_clock).apply {
+        setOnClickPendingIntent(R.id.search, browserIntent(context, MainActivity.ACTION_SEARCH).pending(context))
+        setOnClickPendingIntent(android.R.id.background, browserIntent(context, MainActivity.ACTION_SHOW_PAGE).pending(context))
     }
 }
 
-/** Buttons for a new tab and for a private one. */
-class ActionsWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Exact
+// --- Pages
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent { GlanceTheme { Content() } }
+class ShortcutsWidget : PagesWidget(R.string.home_shortcuts, isGrid = true) {
+    override suspend fun pages(context: Context, browser: Browser) = browser.shortcuts.load().map { WidgetPage(it.title, it.url) }
+}
 
-    @Composable
-    private fun Content() {
-        val actions = listOf(
-            Triple(R.drawable.ic_add, R.string.action_new_tab, MainActivity.ACTION_NEW_TAB),
-            Triple(R.drawable.ic_private, R.string.action_new_private_tab, MainActivity.ACTION_NEW_PRIVATE_TAB),
-            Triple(R.drawable.ic_bookmarks, R.string.bookmarks, MainActivity.ACTION_SHOW_BOOKMARKS),
-            Triple(R.drawable.ic_download, R.string.downloads, MainActivity.ACTION_SHOW_DOWNLOADS),
+class BookmarksWidget : PagesWidget(R.string.bookmarks, isGrid = true) {
+    override suspend fun pages(context: Context, browser: Browser) = browser.database.bookmarks().all().first().map { WidgetPage(it.title, it.url) }
+}
+
+class BookmarkListWidget : PagesWidget(R.string.bookmarks, isGrid = false) {
+    override suspend fun pages(context: Context, browser: Browser) = browser.database.bookmarks().all().first().map { WidgetPage(it.title, it.url) }
+}
+
+class HistoryWidget : PagesWidget(R.string.history, isGrid = false) {
+    override suspend fun pages(context: Context, browser: Browser) =
+        browser.database.history().latest(MAXIMUM_ENTRIES).first().map { WidgetPage(it.title, it.url) }
+}
+
+class FrequentPagesWidget : PagesWidget(R.string.widget_frequent, isGrid = true) {
+    override suspend fun pages(context: Context, browser: Browser) =
+        browser.database.history().mostVisited(MAXIMUM_ENTRIES).first().map { WidgetPage(it.title, it.url) }
+}
+
+class TabsWidget : PagesWidget(R.string.tabs, isGrid = false) {
+    override suspend fun pages(context: Context, browser: Browser) =
+        browser.knownTabs().filter { !it.isNewTab }.sortedByDescending { it.lastUsed }.map { tab ->
+            WidgetPage(tab.title, tab.url, intent = Intent().setData(tab.url.toUri()).putExtra(MainActivity.EXTRA_TAB, tab.id))
+        }
+}
+
+class DownloadsWidget : PagesWidget(R.string.downloads, isGrid = false) {
+    override suspend fun pages(context: Context, browser: Browser) = browser.downloads.finished.first().map { download ->
+        WidgetPage(
+            download.fileName,
+            download.url,
+            detail = Formatter.formatShortFileSize(context, download.size),
+            intent = Intent().setData("widget:downloads".toUri()),
         )
-        val isWide = LocalSize.current.width > LocalSize.current.height * 2
-        Column(
-            GlanceModifier.fillMaxSize().appWidgetBackground().background(GlanceTheme.colors.widgetBackground)
-                .cornerRadius(28.dp).padding(8.dp),
-        ) {
-            val rows = if (isWide) listOf(actions) else actions.chunked(2)
-            rows.forEach { row ->
-                Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                    row.forEach { (icon, label, action) -> ActionButton(icon, label, action, GlanceModifier.defaultWeight()) }
-                }
-            }
+    }
+}
+
+private const val MAXIMUM_ENTRIES = 24
+
+// --- Others
+
+/** The page that the user was on last, as it was. */
+class LastPageWidget : BrowserWidget() {
+    override suspend fun build(context: Context, browser: Browser) = RemoteViews(context.packageName, R.layout.widget_page).apply {
+        val tab = browser.knownTabs().filter { !it.isNewTab }.maxByOrNull { it.lastUsed }
+        val picture = withContext(Dispatchers.IO) {
+            val options = BitmapFactory.Options().apply { inSampleSize = PICTURE_SCALE }
+            tab?.snapshot?.takeIf(File::exists)?.let { BitmapFactory.decodeFile(it.path, options) }
+        }
+        setImageViewBitmap(R.id.picture, picture)
+        setTextViewText(R.id.title, tab?.title ?: context.getString(R.string.widget_nothing))
+        setTextViewText(R.id.detail, tab?.address?.site.orEmpty())
+        setOnClickPendingIntent(android.R.id.background, browserIntent(context, MainActivity.ACTION_SHOW_PAGE).pending(context))
+    }
+
+    private companion object {
+        const val PICTURE_SCALE = 3
+    }
+}
+
+/** How much the blocker kept away since the browser is there. */
+class BlockedWidget : BrowserWidget() {
+    override suspend fun build(context: Context, browser: Browser) = RemoteViews(context.packageName, R.layout.widget_number).apply {
+        val count = browser.settingsRepository.blockedTotal.first()
+        setTextViewText(R.id.number, NumberFormat.getIntegerInstance().format(count))
+        setTextViewText(R.id.title, context.getString(R.string.widget_blocked_text))
+        setOnClickPendingIntent(android.R.id.background, browserIntent(context, MainActivity.ACTION_SHOW_PROTECTION).pending(context))
+    }
+}
+
+/** Has the widgets show what there is by now. */
+class WidgetUpdater(private val context: Context, private val browser: Browser) {
+    suspend fun follow() = coroutineScope {
+        val database = browser.database
+        follow(database.bookmarks().all(), BookmarksWidget::class, BookmarkListWidget::class, RandomBookmarkWidget::class)
+        follow(database.history().latest(1), HistoryWidget::class, FrequentPagesWidget::class, LastPageButtonWidget::class)
+        follow(browser.shortcuts.all, ShortcutsWidget::class)
+        follow(browser.downloads.finished, DownloadsWidget::class)
+        follow(browser.settingsRepository.blockedTotal, BlockedWidget::class)
+        val tabs = browser.tabs.state.map { state -> state.regular.map { Triple(it.id, it.url, it.snapshotTime) } }
+        follow(tabs, TabsWidget::class, TabsButtonWidget::class, LastPageWidget::class)
+        // The ones that stay the same may still be from an earlier version of the browser.
+        STEADY.forEach { BrowserWidget.update(context, it) }
+    }
+
+    @OptIn(FlowPreview::class)
+    private fun <T> CoroutineScope.follow(flow: Flow<T>, vararg kinds: KClass<out BrowserWidget>) {
+        launch {
+            flow.distinctUntilChanged().debounce(DELAY_IN_MILLISECONDS).collect { kinds.forEach { BrowserWidget.update(context, it) } }
         }
     }
 
-    @Composable
-    private fun ActionButton(icon: Int, label: Int, action: String, modifier: GlanceModifier) = Box(
-        modifier.fillMaxSize().padding(4.dp),
-    ) {
-        Box(
-            GlanceModifier.fillMaxSize().background(GlanceTheme.colors.secondaryContainer).cornerRadius(20.dp)
-                .clickable(actionStartActivity(browserIntent(LocalContext.current, action))),
-            contentAlignment = Alignment.Center,
-        ) { WidgetIcon(icon, label) }
-    }
-}
-
-class SearchWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget = SearchWidget()
-}
-
-class BookmarksWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget = BookmarksWidget()
-}
-
-class ActionsWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget = ActionsWidget()
-}
-
-/** Has the widget show the bookmarks as they are by now. */
-class WidgetUpdater(private val context: Context) {
-    @OptIn(FlowPreview::class)
-    suspend fun follow(bookmarks: Flow<List<Bookmark>>) =
-        bookmarks.distinctUntilChanged().debounce(DELAY_IN_MILLISECONDS).collect { BookmarksWidget().updateAll(context) }
-
     private companion object {
-        const val DELAY_IN_MILLISECONDS = 1000L
+        const val DELAY_IN_MILLISECONDS = 1500L
+        val STEADY = listOf(
+            NewTabWidget::class, PrivateTabWidget::class, SearchButtonWidget::class, VoiceButtonWidget::class,
+            BookmarksButtonWidget::class, HistoryButtonWidget::class, DownloadsButtonWidget::class, PasswordsButtonWidget::class,
+            ProtectionButtonWidget::class, CopiedLinkWidget::class, SearchWidget::class, SearchAndVoiceWidget::class,
+            SearchAndPrivateWidget::class, FullSearchWidget::class, PrivateSearchWidget::class, ClockSearchWidget::class,
+            ActionsWidget::class, TabActionsWidget::class, LibraryWidget::class,
+        )
     }
 }

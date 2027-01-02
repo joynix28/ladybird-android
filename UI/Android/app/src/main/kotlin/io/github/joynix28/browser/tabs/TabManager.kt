@@ -80,6 +80,11 @@ class TabManager(
         keepSessionSaved(restoresTabs)
     }
 
+    /** The tabs of the last session, without opening any. */
+    suspend fun loadSaved(): List<Tab> = session.load().regular.map { tab ->
+        tab.copy(snapshot = File(snapshotDirectory, "${tab.id}.png").takeIf(File::exists))
+    }
+
     @OptIn(FlowPreview::class)
     private fun keepSessionSaved(savesTabs: Boolean) {
         if (!savesTabs) return

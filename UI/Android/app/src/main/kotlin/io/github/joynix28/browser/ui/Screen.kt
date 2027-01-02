@@ -26,15 +26,10 @@ sealed interface Screen : NavKey {
     data object Downloads : Screen
 
     @Serializable
-    data object Settings : Screen
+    data object Passwords : Screen
 
-    /** Where the user decides how the browser looks. */
     @Serializable
-    data class Studio(val part: StudioPart = StudioPart.Themes) : Screen
-
-    /** What the web is searched with. */
-    @Serializable
-    data object SearchEngines : Screen
+    data class Settings(val page: SettingsPage = SettingsPage.Main) : Screen
 
     /** Who vouches for a site. */
     @Serializable
@@ -61,6 +56,6 @@ sealed interface Screen : NavKey {
     data object Welcome : Screen
 }
 
-/** What the user can change in the studio. */
+/** The parts of the settings. */
 @Serializable
-enum class StudioPart { Themes, Colors, Shapes, Toolbar, Tabs, NewTab, Menu }
+enum class SettingsPage { Main, Search, Tabs, Home, Customize, Accessibility, Languages, Sites, Dns, Downloads, Links, Log, Licenses }

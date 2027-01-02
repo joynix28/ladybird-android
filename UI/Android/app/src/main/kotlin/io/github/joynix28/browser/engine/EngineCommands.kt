@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
 
 /** The size of the page area in pixels, and the number of those in a CSS pixel. */
 data class Viewport(val width: Int, val height: Int, val devicePixelRatio: Double, val framesPerSecond: Float) {
@@ -237,6 +238,19 @@ class EngineCommands(private val send: (String) -> Unit) {
         put("x", x)
         put("y", y)
     }
+
+    /** The ends of a selection that a finger can take. Once it has one of them, that is the one that moves. */
+    enum class SelectionHandle(val engineName: String) { Start("start"), End("end"), Moving("moving") }
+
+    /** Moves an end of the selection to a position. */
+    fun moveSelectionHandle(viewId: Long, handle: SelectionHandle, x: Float, y: Float) = command("moveSelectionHandle", viewId) {
+        put("handle", handle.engineName)
+        put("x", x.roundToInt())
+        put("y", y.roundToInt())
+    }
+
+    /** The engine answers with [EngineEvent.InputMethodChanged], which tells where the selection is by now. */
+    fun requestSelection(viewId: Long) = command("requestSelection", viewId)
 
     enum class MenuTarget(val engineName: String) { Link("link"), Resource("resource") }
 

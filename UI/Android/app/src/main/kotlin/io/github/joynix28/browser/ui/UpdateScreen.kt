@@ -1,11 +1,9 @@
 package io.github.joynix28.browser.ui
 
+import android.text.format.Formatter
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,26 +11,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import android.text.format.Formatter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joynix28.browser.BuildConfig
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.settings.BrowserSettings
-import io.github.joynix28.browser.ui.theme.SmoothCornerShape
 import io.github.joynix28.browser.updates.PROJECT
 import io.github.joynix28.browser.updates.Update
 import io.github.joynix28.browser.updates.UpdateState
@@ -51,7 +44,6 @@ fun UpdateScreen(
     BrowserPage(stringResource(R.string.updates), onBack) { padding ->
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(bottom = 32.dp).testTag("updates"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             UpdateStatus(
                 state,
@@ -71,29 +63,10 @@ fun UpdateScreen(
                     }
                 },
             )
-            RowGroup {
-                SwitchRow(
-                    R.drawable.ic_clock,
-                    stringResource(R.string.updates_look),
-                    settings.looksForUpdates,
-                    stringResource(R.string.updates_look_text),
-                ) { isChecked -> onChange { it.copy(looksForUpdates = isChecked) } }
-                SwitchRow(
-                    R.drawable.ic_style,
-                    stringResource(R.string.updates_betas),
-                    settings.getsBetas,
-                    stringResource(R.string.updates_betas_text),
-                ) { isChecked -> onChange { it.copy(getsBetas = isChecked) } }
-                LinkRow(R.drawable.ic_history, R.string.updates_all, R.string.updates_all_text) {
-                    onOpen("https://github.com/$PROJECT/releases")
-                }
-            }
-            Text(
-                stringResource(R.string.updates_signature),
-                Modifier.padding(horizontal = 24.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Separator()
+            SwitchRow(stringResource(R.string.updates_look), settings.looksForUpdates, { isOn -> onChange { it.copy(looksForUpdates = isOn) } })
+            SwitchRow(stringResource(R.string.updates_betas), settings.getsBetas, { isOn -> onChange { it.copy(getsBetas = isOn) } })
+            ChoiceRow(stringResource(R.string.updates_all), icon = R.drawable.ic_history) { onOpen("https://github.com/$PROJECT/releases") }
         }
     }
 }
@@ -111,37 +84,22 @@ interface UpdateActions {
 /** Where the browser is with its update, and what the user can do next. */
 @Composable
 fun UpdateStatus(state: UpdateState, actions: UpdateActions) = Column(
-    Modifier.padding(horizontal = 16.dp).fillMaxWidth().background(cardColor, MaterialTheme.shapes.extraLarge).padding(20.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp),
+    Modifier.fillMaxWidth().padding(16.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
 ) {
     val update = state.update
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (state == UpdateState.Checking || state is UpdateState.Installing) {
-            ContainedLoadingIndicator(Modifier.size(56.dp))
-        } else {
-            val (icon, tint) = when {
-                state is UpdateState.Failed -> R.drawable.ic_warning to MenuTint.Orange
-                update != null -> R.drawable.ic_update to MenuTint.Green
-                else -> R.drawable.ic_check to MenuTint.Indigo
-            }
-            Box(Modifier.size(56.dp).background(tint.brush, SmoothCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                BrowserIcon(icon, null, Modifier.size(30.dp), Color.White)
-            }
-        }
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(state.title), style = MaterialTheme.typography.titleLargeEmphasized)
-            Text(
-                stringResource(R.string.about_version, update?.versionName ?: BuildConfig.VERSION_NAME),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    Column {
+        Text(stringResource(state.title), style = MaterialTheme.typography.titleLarge)
+        Text(
+            stringResource(R.string.version, update?.versionName ?: BuildConfig.VERSION_NAME),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
     if (state is UpdateState.Failed) Text(stringResource(state.reason.text), style = MaterialTheme.typography.bodyMedium)
-    if (state is UpdateState.Downloading) LinearWavyProgressIndicator({ state.progress }, Modifier.fillMaxWidth())
-    if (update != null && update.notes.isNotBlank()) {
-        Text(update.notes.withoutMarks(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    if (state == UpdateState.Checking || state is UpdateState.Installing) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (state is UpdateState.Downloading) LinearProgressIndicator({ state.progress }, Modifier.fillMaxWidth())
+    if (update != null && update.notes.isNotBlank()) Text(update.notes.withoutMarks(), style = MaterialTheme.typography.bodyMedium)
     NextStep(state, actions)
 }
 

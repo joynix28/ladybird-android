@@ -1,7 +1,6 @@
 package io.github.joynix28.browser.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -10,7 +9,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,35 +49,34 @@ enum class Period(@param:StringRes val label: Int, private val milliseconds: Lon
 fun ClearDataSheet(onClear: (Set<ClearableData>, Period) -> Unit, onDismiss: () -> Unit) {
     var choices by remember { mutableStateOf(setOf(ClearableData.History, ClearableData.SiteData, ClearableData.CachedFiles)) }
     var period by remember { mutableStateOf(Period.Hour) }
+    var isChoosingPeriod by remember { mutableStateOf(false) }
     BrowserSheet(onDismiss) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp).testTag("clear_data"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(stringResource(R.string.clear_data), Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.headlineSmallEmphasized)
-            ChoiceChips(
-                title = stringResource(R.string.clear_period),
-                choices = Period.entries,
-                chosen = period,
-                label = { stringResource(it.label) },
-                onChoose = { period = it },
-            )
-            RowGroup {
-                ClearableData.entries.forEach { data ->
-                    val isChosen = data in choices
-                    ListRow(
-                        headlineContent = { Text(stringResource(data.label)) },
-                        modifier = Modifier.toggleable(isChosen, role = Role.Checkbox) { choices = if (it) choices + data else choices - data },
-                        supportingContent = { Text(stringResource(data.text)) },
-                        trailingContent = { Checkbox(isChosen, onCheckedChange = null) },
-                    )
-                }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp).testTag("clear_data")) {
+            ChoiceRow(stringResource(R.string.clear_period), detail = stringResource(period.label)) { isChoosingPeriod = true }
+            Separator()
+            ClearableData.entries.forEach { data ->
+                val isChosen = data in choices
+                ChoiceRow(
+                    stringResource(data.label),
+                    Modifier.toggleable(isChosen, role = Role.Checkbox) { choices = if (it) choices + data else choices - data },
+                    detail = stringResource(data.text),
+                    trailing = { Checkbox(isChosen, onCheckedChange = null) },
+                )
             }
             Button(
                 onClick = { onClear(choices, period) },
-                Modifier.padding(horizontal = 24.dp).fillMaxWidth().testTag("clear_now"),
+                Modifier.padding(16.dp).fillMaxWidth().testTag("clear_now"),
                 enabled = choices.isNotEmpty(),
             ) { Text(stringResource(R.string.clear_now)) }
         }
+    }
+    if (isChoosingPeriod) {
+        ChoiceDialog(
+            stringResource(R.string.clear_period),
+            Period.entries,
+            period,
+            { stringResource(it.label) },
+            { isChoosingPeriod = false },
+        ) { period = it }
     }
 }
