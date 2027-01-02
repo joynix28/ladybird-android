@@ -30,6 +30,13 @@ SharedImage::SharedImage(LinuxDmaBufHandle&& dmabuf)
 {
 }
 
+#    ifdef USE_ANDROID_HARDWARE_BUFFERS
+SharedImage::SharedImage(AndroidHardwareBufferHandle&& buffer)
+    : m_data(move(buffer))
+{
+}
+#    endif
+
 #    ifdef USE_VULKAN_DMABUF_IMAGES
 SharedImage duplicate_shared_image(VulkanImage const& vulkan_image)
 {
@@ -60,6 +67,7 @@ namespace IPC {
 enum class SharedImageBackingType : u8 {
     ShareableBitmap,
     LinuxDmaBuf,
+    AndroidHardwareBuffer,
 };
 #endif
 
@@ -79,7 +87,16 @@ ErrorOr<void> encode(Encoder& encoder, Gfx::SharedImage const& shared_image)
             TRY(encoder.encode(SharedImageBackingType::LinuxDmaBuf));
             TRY(encoder.encode(dmabuf));
             return {};
-        });
+        }
+#    ifdef USE_ANDROID_HARDWARE_BUFFERS
+        ,
+        [&](Gfx::AndroidHardwareBufferHandle const& buffer) -> ErrorOr<void> {
+            TRY(encoder.encode(SharedImageBackingType::AndroidHardwareBuffer));
+            TRY(encoder.encode(buffer));
+            return {};
+        }
+#    endif
+    );
 #endif
     return {};
 }
@@ -97,6 +114,12 @@ ErrorOr<Gfx::SharedImage> decode(Decoder& decoder)
         return Gfx::SharedImage { TRY(decoder.decode<Gfx::ShareableBitmap>()) };
     case SharedImageBackingType::LinuxDmaBuf:
         return Gfx::SharedImage { TRY(decoder.decode<Gfx::LinuxDmaBufHandle>()) };
+    case SharedImageBackingType::AndroidHardwareBuffer:
+#    ifdef USE_ANDROID_HARDWARE_BUFFERS
+        return Gfx::SharedImage { TRY(decoder.decode<Gfx::AndroidHardwareBufferHandle>()) };
+#    else
+        break;
+#    endif
     }
 
     return Error::from_string_literal("IPC decode: Invalid shared image backing type");

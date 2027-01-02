@@ -64,6 +64,11 @@ if (USE_VULKAN_DMABUF_IMAGES)
     target_sources(compositorservice PRIVATE VideoFrameSkiaVulkan.cpp)
 endif()
 
+if (ANDROID)
+    # The refreshes of the display.
+    target_link_libraries(compositorservice PRIVATE LibThreading android)
+endif()
+
 if (HAS_DIRECTX)
     target_sources(compositorservice PRIVATE VideoFrameSkiaDirect3D.cpp)
 endif()

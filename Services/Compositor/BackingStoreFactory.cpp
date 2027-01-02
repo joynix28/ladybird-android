@@ -11,6 +11,10 @@
 #include <LibGfx/Bitmap.h>
 #include <LibGfx/SharedImageBuffer.h>
 
+#ifdef USE_ANDROID_HARDWARE_BUFFERS
+#    include <LibGfx/VulkanImage.h>
+#endif
+
 #ifdef USE_VULKAN_DMABUF_IMAGES
 #    include <AK/Array.h>
 #    include <LibGfx/VulkanImage.h>
@@ -134,9 +138,36 @@ static ErrorOr<NewBackingStore> create_shared_bitmap_backing_store(Gfx::IntSize 
     };
 }
 
+#ifdef USE_ANDROID_HARDWARE_BUFFERS
+static ErrorOr<NewBackingStore> create_hardware_buffer_backing_store(Gfx::IntSize size, Gfx::SkiaBackendContext& skia_backend_context)
+{
+    auto buffer = TRY(Gfx::AndroidHardwareBuffer::create(size));
+    auto image = TRY(Gfx::create_vulkan_image_over(skia_backend_context.vulkan_context(), buffer));
+    // NB: The screen can have its pixels in any order, and the system turns pages that are wider than the screen. So text
+    //     has no colored edges there.
+    auto surface = TRY(Gfx::PaintingSurface::create_from_vkimage(skia_backend_context, move(image), Gfx::PaintingSurface::Origin::TopLeft, Gfx::PaintingSurface::TextAntialiasing::Grayscale));
+    return NewBackingStore {
+        .surface = move(surface),
+        .window_server_surface = nullptr,
+        .shared_image_buffer = nullptr,
+        .shared_image = Gfx::SharedImage { TRY(Gfx::AndroidHardwareBufferHandle::create(*buffer)) },
+    };
+}
+#endif
+
 static ErrorOr<NewBackingStore> create_shared_gpu_image_backing_store([[maybe_unused]] Gfx::IntSize size, [[maybe_unused]] RefPtr<Gfx::SkiaBackendContext> const& skia_backend_context)
 {
-#ifdef USE_VULKAN_DMABUF_IMAGES
+#if defined(USE_ANDROID_HARDWARE_BUFFERS)
+    if (!skia_backend_context)
+        return Error::from_string_literal("Shared GPU images need a GPU");
+    auto backing_store = create_hardware_buffer_backing_store(size, *skia_backend_context);
+    if (backing_store.is_error()) {
+        static bool reported_failure = false;
+        if (!exchange(reported_failure, true))
+            warnln("Compositor: Could not paint into a buffer of the system ({}), so frames go through the memory of the CPU", backing_store.error());
+    }
+    return backing_store;
+#elif defined(USE_VULKAN_DMABUF_IMAGES)
     if (!skia_backend_context)
         return Error::from_string_literal("Shared GPU images need a GPU");
     auto backing_store = create_shared_gpu_backing_store(size, *skia_backend_context);

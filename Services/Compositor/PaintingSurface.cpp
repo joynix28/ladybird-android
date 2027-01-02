@@ -27,7 +27,7 @@
 
 #ifdef AK_OS_MACOS
 #    include <gpu/ganesh/mtl/GrMtlBackendSurface.h>
-#elif defined(USE_VULKAN_DMABUF_IMAGES)
+#elif defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_ANDROID_HARDWARE_BUFFERS)
 #    include <LibGfx/VulkanImage.h>
 #    include <gpu/ganesh/vk/GrVkBackendSurface.h>
 #    include <gpu/ganesh/vk/GrVkTypes.h>
@@ -131,7 +131,7 @@ PaintingSurface::Impl& PaintingSurface::impl() const
     return *static_cast<Impl*>(Compositor::RustFFI::compositor_painting_surface_skia_surface(this));
 }
 
-#if defined(AK_OS_MACOS) || defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_DIRECTX)
+#if defined(AK_OS_MACOS) || defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_ANDROID_HARDWARE_BUFFERS) || defined(USE_DIRECTX)
 static GrSurfaceOrigin origin_to_sk_origin(PaintingSurface::Origin origin)
 {
     switch (origin) {
@@ -145,12 +145,14 @@ static GrSurfaceOrigin origin_to_sk_origin(PaintingSurface::Origin origin)
 }
 #endif
 
-#ifdef USE_VULKAN_DMABUF_IMAGES
+#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_ANDROID_HARDWARE_BUFFERS)
 static SkColorType vk_format_to_sk_color_type(VkFormat format)
 {
     switch (format) {
     case VK_FORMAT_B8G8R8A8_UNORM:
         return kBGRA_8888_SkColorType;
+    case VK_FORMAT_R8G8B8A8_UNORM:
+        return kRGBA_8888_SkColorType;
     // add more as needed
     default:
         VERIFY_NOT_REACHED();
@@ -176,7 +178,11 @@ ErrorOr<NonnullRefPtr<PaintingSurface>> PaintingSurface::create_from_vkimage(Non
         .fImageUsageFlags = vulkan_image->info.usage,
         .fSampleCount = 1,
         .fLevelCount = 1,
+#    ifdef USE_ANDROID_HARDWARE_BUFFERS
+        .fCurrentQueueFamily = vulkan_image->info.queue_family,
+#    else
         .fCurrentQueueFamily = VK_QUEUE_FAMILY_IGNORED,
+#    endif
         .fProtected = skgpu::Protected::kNo,
         .fYcbcrConversionInfo = {},
         .fSharingMode = vulkan_image->info.sharing_mode,

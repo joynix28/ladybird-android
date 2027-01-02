@@ -262,6 +262,8 @@ pub struct BackingStores {
     allocated_size: IntSize,
     store_size: IntSize,
     publication: StorePublication,
+    // Whether the published stores are images of the GPU, rather than bitmaps.
+    shares_gpu_images: bool,
     initial_store_count: usize,
     stores: Vec<BackingStore>,
     rendering_store_index: Option<usize>,
@@ -375,9 +377,11 @@ impl BackingStores {
                 })
             }
             StorePublication::Published => {
+                self.shares_gpu_images = false;
                 if shares_gpu_images
                     && let Some(publication) = self.allocate_published(&allocation, StoreKind::SharedGpuImage, factory)
                 {
+                    self.shares_gpu_images = true;
                     return AllocationOutcome::ForViewer(publication);
                 }
                 match self.allocate_published(&allocation, StoreKind::SharedBitmap, factory) {
@@ -423,6 +427,11 @@ impl BackingStores {
     fn kind_of_added_stores(&self) -> StoreKind {
         match self.publication {
             StorePublication::Unpublished => StoreKind::Offscreen,
+            // NB: The application on Android has one way for all frames of a page, as frames that it copies and frames
+            //     that the system shows as they are would be in two layers.
+            StorePublication::Published if cfg!(target_os = "android") && self.shares_gpu_images => {
+                StoreKind::SharedGpuImage
+            }
             StorePublication::Published => StoreKind::SharedBitmap,
             StorePublication::ShownInRemoteLayer => StoreKind::ShownByWindowServer,
         }

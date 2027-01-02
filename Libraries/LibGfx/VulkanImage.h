@@ -81,4 +81,50 @@ ErrorOr<NonnullRefPtr<Bitmap>> read_linux_dmabuf_into_bitmap(VulkanContext const
 
 }
 
+#elif defined(USE_ANDROID_HARDWARE_BUFFERS)
+
+#    include <AK/Error.h>
+#    include <AK/NonnullRefPtr.h>
+#    include <AK/RefCounted.h>
+#    include <LibGfx/AndroidHardwareBuffer.h>
+#    include <LibGfx/Forward.h>
+#    include <LibGfx/VulkanContext.h>
+
+namespace Gfx {
+
+// An image in a buffer of the system.
+struct VulkanImage : public RefCounted<VulkanImage> {
+    VkImage image { VK_NULL_HANDLE };
+    VkDeviceMemory memory { VK_NULL_HANDLE };
+    struct {
+        VkFormat format;
+        VkExtent3D extent;
+        VkImageTiling tiling;
+        VkImageUsageFlags usage;
+        VkSharingMode sharing_mode;
+        VkImageLayout layout;
+        // Who has the image when it is first used.
+        u32 queue_family;
+    } info;
+    VulkanContext const& context;
+    NonnullRefPtr<AndroidHardwareBuffer> buffer;
+
+    VulkanImage(VulkanContext const& context, NonnullRefPtr<AndroidHardwareBuffer> buffer)
+        : context(context)
+        , buffer(move(buffer))
+    {
+    }
+    ~VulkanImage();
+};
+
+enum class DrawnByOthers : u8 {
+    No,
+    // Something other than Vulkan draws into the buffer, which Vulkan then reads.
+    Yes,
+};
+
+ErrorOr<NonnullRefPtr<VulkanImage>> create_vulkan_image_over(VulkanContext const&, NonnullRefPtr<AndroidHardwareBuffer>, DrawnByOthers = DrawnByOthers::No);
+
+}
+
 #endif

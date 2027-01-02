@@ -17,7 +17,7 @@
 #include <LibGfx/PixelRange.h>
 #include <LibGfx/Size.h>
 
-#ifdef USE_VULKAN_DMABUF_IMAGES
+#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_ANDROID_HARDWARE_BUFFERS)
 namespace Gfx {
 
 struct VulkanImage;
@@ -74,7 +74,7 @@ public:
     static ErrorOr<NonnullRefPtr<PaintingSurface>> create_from_shared_image_buffer(SharedImageBuffer&, NonnullRefPtr<SkiaBackendContext>, Origin = Origin::TopLeft);
 #endif
 
-#ifdef USE_VULKAN_DMABUF_IMAGES
+#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_ANDROID_HARDWARE_BUFFERS)
     static ErrorOr<NonnullRefPtr<PaintingSurface>> create_from_vkimage(NonnullRefPtr<SkiaBackendContext> context, NonnullRefPtr<VulkanImage> vulkan_image, Origin origin, TextAntialiasing = TextAntialiasing::Grayscale);
 #endif
 

@@ -20,6 +20,16 @@
 #    include <LibCore/EventLoop.h>
 #    include <dispatch/dispatch.h>
 #    include <mach/mach_time.h>
+#elif defined(AK_OS_ANDROID)
+#    include <AK/Atomic.h>
+#    include <AK/AtomicRefCounted.h>
+#    include <AK/NonnullRefPtr.h>
+#    include <AK/RefPtr.h>
+#    include <LibCore/EventLoop.h>
+#    include <LibThreading/Thread.h>
+
+#    include <android/choreographer.h>
+#    include <android/looper.h>
 #elif defined(AK_OS_WINDOWS)
 #    include <AK/Atomic.h>
 #    include <AK/AtomicRefCounted.h>
@@ -851,6 +861,164 @@ OwnPtr<VSyncScheduler> create_vsync_scheduler(Optional<u64> display_id, Function
     }
 
     return make<TimerVSyncScheduler>(move(tick_callback));
+}
+
+#elif defined(AK_OS_ANDROID)
+
+// A thread that the system tells of the refreshes of the display, for as long as there are frames to paint.
+class ChoreographerThreadState final : public AtomicRefCounted<ChoreographerThreadState> {
+public:
+    AK_ALLOC_WITH_KMALLOC;
+
+    explicit ChoreographerThreadState(Function<void(MonotonicTime)>&& tick_callback)
+        : m_event_loop(Core::EventLoop::current_weak())
+        , m_tick_callback(move(tick_callback))
+    {
+    }
+
+    void request_tick()
+    {
+        if (!m_tick_requested.exchange(true))
+            wake();
+    }
+
+    void stop()
+    {
+        m_invalidated.store(true);
+        wake();
+    }
+
+    Optional<MonotonicTime> most_recent_tick_time(MonotonicTime now, double refresh_rate) const
+    {
+        auto tick_time_nanoseconds = m_most_recent_tick_time_nanoseconds.load();
+        auto age_nanoseconds = now.nanoseconds() - tick_time_nanoseconds;
+        if (tick_time_nanoseconds == 0 || age_nanoseconds < 0 || age_nanoseconds >= static_cast<i64>(1'000'000'000.0 / refresh_rate))
+            return {};
+        return now - AK::Duration::from_nanoseconds(age_nanoseconds);
+    }
+
+    bool has_failed() const { return m_has_failed.load(); }
+
+    // Goes on with a tick from elsewhere, once the system has none.
+    void tick_without_display(MonotonicTime frame_time) { m_tick_callback(frame_time); }
+
+    intptr_t run()
+    {
+        auto* looper = ALooper_prepare(0);
+        auto* choreographer = AChoreographer_getInstance();
+        if (!looper || !choreographer) {
+            warnln("Compositor: The system does not tell of the refreshes of the display, so a timer stands in for them");
+            m_has_failed.store(true);
+            tick(MonotonicTime::now());
+            return 1;
+        }
+        ALooper_acquire(looper);
+        m_looper.store(looper);
+        // NB: A system that does not get to telling of a refresh must not keep a page from being painted for good.
+        static constexpr int longest_wait_in_milliseconds = 200;
+        static constexpr int waits_before_giving_up = 3;
+        int waits_in_vain = 0;
+        while (!m_invalidated.load()) {
+            // NB: The system only tells of the next refresh, so each tick that is asked for asks for one.
+            if (m_tick_requested.load() && !m_is_waiting_for_refresh) {
+                m_is_waiting_for_refresh = true;
+                AChoreographer_postFrameCallback64(choreographer, did_refresh_display, this);
+            }
+            auto result = ALooper_pollOnce(m_is_waiting_for_refresh ? longest_wait_in_milliseconds : -1, nullptr, nullptr, nullptr);
+            if (!m_is_waiting_for_refresh) {
+                waits_in_vain = 0;
+                continue;
+            }
+            if (result != ALOOPER_POLL_TIMEOUT)
+                continue;
+            tick(MonotonicTime::now());
+            if (++waits_in_vain < waits_before_giving_up)
+                continue;
+            warnln("Compositor: The system stopped telling of the refreshes of the display, so a timer stands in for them");
+            m_has_failed.store(true);
+            break;
+        }
+        m_looper.store(nullptr);
+        ALooper_release(looper);
+        return 0;
+    }
+
+private:
+    void wake()
+    {
+        if (auto* looper = m_looper.load())
+            ALooper_wake(looper);
+    }
+
+    static void did_refresh_display(int64_t frame_time_nanoseconds, void* data)
+    {
+        auto& state = *static_cast<ChoreographerThreadState*>(data);
+        state.m_is_waiting_for_refresh = false;
+        // The system counts from the same start as MonotonicTime.
+        auto now = MonotonicTime::now();
+        state.tick(now - AK::Duration::from_nanoseconds(max<i64>(now.nanoseconds() - frame_time_nanoseconds, 0)));
+    }
+
+    void tick(MonotonicTime frame_time)
+    {
+        m_most_recent_tick_time_nanoseconds.store(frame_time.nanoseconds());
+        if (m_invalidated.load() || !m_tick_requested.exchange(false))
+            return;
+        m_event_loop->deferred_invoke([state = NonnullRefPtr { *this }, frame_time] {
+            if (!state->m_invalidated.load())
+                state->m_tick_callback(frame_time);
+        });
+    }
+
+    NonnullRefPtr<Core::WeakEventLoopReference> m_event_loop;
+    Function<void(MonotonicTime)> m_tick_callback;
+    Atomic<ALooper*> m_looper { nullptr };
+    Atomic<bool> m_invalidated { false };
+    Atomic<bool> m_has_failed { false };
+    Atomic<bool> m_tick_requested { false };
+    Atomic<i64> m_most_recent_tick_time_nanoseconds { 0 };
+    // Only the thread itself uses this.
+    bool m_is_waiting_for_refresh { false };
+};
+
+class ChoreographerVSyncScheduler final : public VSyncScheduler {
+public:
+    AK_ALLOC_WITH_KMALLOC;
+
+    explicit ChoreographerVSyncScheduler(Function<void(MonotonicTime)>&& tick_callback)
+        : m_state(make_ref_counted<ChoreographerThreadState>(move(tick_callback)))
+    {
+        auto thread = Threading::Thread::construct("VSync"sv, [state = m_state] { return state->run(); });
+        thread->start();
+        thread->detach();
+    }
+
+    virtual ~ChoreographerVSyncScheduler() override { m_state->stop(); }
+
+    virtual void schedule(double refresh_rate) override
+    {
+        if (!m_state->has_failed()) {
+            m_state->request_tick();
+            return;
+        }
+        if (!m_timer)
+            m_timer = make<TimerVSyncScheduler>([state = m_state](MonotonicTime frame_time) { state->tick_without_display(frame_time); });
+        m_timer->schedule(refresh_rate);
+    }
+
+    virtual Optional<MonotonicTime> most_recent_tick_time(MonotonicTime now, double refresh_rate) override
+    {
+        return m_state->most_recent_tick_time(now, refresh_rate);
+    }
+
+private:
+    NonnullRefPtr<ChoreographerThreadState> m_state;
+    OwnPtr<TimerVSyncScheduler> m_timer;
+};
+
+OwnPtr<VSyncScheduler> create_vsync_scheduler(Optional<u64>, Function<void(MonotonicTime)>&& tick_callback)
+{
+    return make<ChoreographerVSyncScheduler>(move(tick_callback));
 }
 
 #else

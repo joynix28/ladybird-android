@@ -46,6 +46,9 @@ public:
 
 #ifdef AK_OS_MACOS
     Core::IOSurfaceHandle const& iosurface_handle() const { return m_iosurface_handle; }
+#elif defined(USE_ANDROID_HARDWARE_BUFFERS)
+    // The image has no bitmap if it is in a buffer of the system.
+    RefPtr<AndroidHardwareBuffer> android_hardware_buffer() const { return m_android_hardware_buffer; }
 #elif defined(USE_VULKAN_DMABUF_IMAGES)
     LinuxDmaBufHandle const* linux_dmabuf_handle() const { return m_linux_dmabuf_handle.has_value() ? &m_linux_dmabuf_handle.value() : nullptr; }
 #endif
@@ -56,6 +59,10 @@ private:
     Core::IOSurfaceHandle m_iosurface_handle;
 #else
     explicit SharedImageBuffer(NonnullRefPtr<Bitmap>);
+#    ifdef USE_ANDROID_HARDWARE_BUFFERS
+    explicit SharedImageBuffer(NonnullRefPtr<AndroidHardwareBuffer>);
+    RefPtr<AndroidHardwareBuffer> m_android_hardware_buffer;
+#    endif
 #    ifdef USE_VULKAN_DMABUF_IMAGES
     SharedImageBuffer(RefPtr<Bitmap>, LinuxDmaBufHandle&&);
     Optional<LinuxDmaBufHandle> m_linux_dmabuf_handle;

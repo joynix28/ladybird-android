@@ -17,6 +17,9 @@
 #    ifdef USE_VULKAN_DMABUF_IMAGES
 #        include <AK/Optional.h>
 #    endif
+#    ifdef USE_ANDROID_HARDWARE_BUFFERS
+#        include <vulkan/vulkan_android.h>
+#    endif
 
 namespace Gfx {
 
@@ -33,6 +36,10 @@ struct VulkanContext {
     uint32_t graphics_queue_family { 0 };
     ReadonlySpan<char const*> enabled_device_extensions;
     bool can_sample_through_ycbcr_conversion { false };
+#    ifdef USE_ANDROID_HARDWARE_BUFFERS
+    // None on a device that cannot paint into the buffers of the system.
+    PFN_vkGetAndroidHardwareBufferPropertiesANDROID get_hardware_buffer_properties { nullptr };
+#    endif
 #    ifdef USE_VULKAN_DMABUF_IMAGES
     VkCommandPool command_pool { VK_NULL_HANDLE };
     VkCommandBuffer command_buffer { VK_NULL_HANDLE };

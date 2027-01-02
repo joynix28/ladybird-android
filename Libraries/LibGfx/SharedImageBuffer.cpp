@@ -60,6 +60,13 @@ SharedImageBuffer::SharedImageBuffer(NonnullRefPtr<Bitmap> bitmap)
 {
 }
 
+#    ifdef USE_ANDROID_HARDWARE_BUFFERS
+SharedImageBuffer::SharedImageBuffer(NonnullRefPtr<AndroidHardwareBuffer> buffer)
+    : m_android_hardware_buffer(move(buffer))
+{
+}
+#    endif
+
 #    ifdef USE_VULKAN_DMABUF_IMAGES
 SharedImageBuffer::SharedImageBuffer(RefPtr<Bitmap> bitmap, LinuxDmaBufHandle&& dmabuf)
     : m_linux_dmabuf_handle(move(dmabuf))
@@ -105,10 +112,15 @@ ErrorOr<SharedImageBuffer> SharedImageBuffer::import_from_shared_image(SharedIma
     return SharedImageBuffer(move(iosurface_handle), move(bitmap));
 #else
     return shared_image.m_data.visit(
-        [](ShareableBitmap& shareable_bitmap) -> SharedImageBuffer {
+        [](ShareableBitmap& shareable_bitmap) -> ErrorOr<SharedImageBuffer> {
             return SharedImageBuffer(*shareable_bitmap.bitmap());
         },
-        [](LinuxDmaBufHandle& dmabuf) -> SharedImageBuffer {
+#    ifdef USE_ANDROID_HARDWARE_BUFFERS
+        [](AndroidHardwareBufferHandle& buffer) -> ErrorOr<SharedImageBuffer> {
+            return SharedImageBuffer(TRY(buffer.open()));
+        },
+#    endif
+        [](LinuxDmaBufHandle& dmabuf) -> ErrorOr<SharedImageBuffer> {
 #    ifdef USE_VULKAN_DMABUF_IMAGES
             // NB: Only a linear layout can be read through a mapping. The pixels of a tiled one are only for the GPU.
             if (dmabuf.modifier != DRM_FORMAT_MOD_LINEAR)

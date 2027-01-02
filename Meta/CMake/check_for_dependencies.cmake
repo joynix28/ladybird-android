@@ -100,6 +100,12 @@ if (NOT APPLE AND NOT WIN32)
         add_cxx_compile_definitions(USE_VULKAN=1)
         find_package(VulkanMemoryAllocator CONFIG REQUIRED)
 
+        # Android hands images from process to process, and to the screen, as buffers of its own.
+        if (ANDROID)
+            set(USE_ANDROID_HARDWARE_BUFFERS ON CACHE BOOL "" FORCE)
+            add_cxx_compile_definitions(USE_ANDROID_HARDWARE_BUFFERS=1)
+        endif()
+
         # Sharable Vulkan images are currently only implemented on Linux and BSDs
         if (((LINUX AND NOT ANDROID) OR BSD) AND GLSLANG_VALIDATOR)
             set(USE_VULKAN_DMABUF_IMAGES ON CACHE BOOL "" FORCE)

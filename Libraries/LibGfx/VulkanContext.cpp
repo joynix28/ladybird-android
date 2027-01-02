@@ -92,16 +92,7 @@ ErrorOr<VkPhysicalDevice> pick_physical_device(VkInstance instance, Optional<Gpu
     VERIFY_NOT_REACHED();
 }
 
-#ifdef USE_VULKAN_DMABUF_IMAGES
-// NB: The last one is optional, and is only enabled on devices that have it.
-static constexpr Array<char const*, 5> s_enabled_device_extensions = {
-    VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
-    VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME,
-    VK_KHR_IMAGE_FORMAT_LIST_EXTENSION_NAME,
-    VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME,
-    VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME,
-};
-
+#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_ANDROID_HARDWARE_BUFFERS)
 static bool device_has_extension(VkPhysicalDevice physical_device, char const* extension_name)
 {
     uint32_t extension_count = 0;
@@ -111,6 +102,17 @@ static bool device_has_extension(VkPhysicalDevice physical_device, char const* e
     vkEnumerateDeviceExtensionProperties(physical_device, nullptr, &extension_count, extensions.data());
     return any_of(extensions, [&](auto const& extension) { return strcmp(extension.extensionName, extension_name) == 0; });
 }
+#endif
+
+#ifdef USE_VULKAN_DMABUF_IMAGES
+// NB: The last one is optional, and is only enabled on devices that have it.
+static constexpr Array<char const*, 5> s_enabled_device_extensions = {
+    VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
+    VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME,
+    VK_KHR_IMAGE_FORMAT_LIST_EXTENSION_NAME,
+    VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME,
+    VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME,
+};
 
 static ReadonlySpan<char const*> device_extensions_to_enable(VkPhysicalDevice physical_device)
 {
@@ -134,6 +136,21 @@ Optional<DrmRenderNode> render_node_of(VkPhysicalDevice physical_device)
     if (!drm_properties.hasRender)
         return {};
     return DrmRenderNode { static_cast<u32>(drm_properties.renderMajor), static_cast<u32>(drm_properties.renderMinor) };
+}
+#elif defined(USE_ANDROID_HARDWARE_BUFFERS)
+// What painting into the buffers of the system takes.
+static constexpr Array<char const*, 2> s_enabled_device_extensions = {
+    VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME,
+    VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME,
+};
+
+static ReadonlySpan<char const*> device_extensions_to_enable(VkPhysicalDevice physical_device)
+{
+    for (auto const* extension : s_enabled_device_extensions) {
+        if (!device_has_extension(physical_device, extension))
+            return {};
+    }
+    return s_enabled_device_extensions;
 }
 #else
 static ReadonlySpan<char const*> device_extensions_to_enable(VkPhysicalDevice)
@@ -306,6 +323,9 @@ ErrorOr<VulkanContext> create_vulkan_context(Optional<GpuDeviceIdentity> const& 
         .graphics_queue_family = graphics_queue_family,
         .enabled_device_extensions = device_extensions_to_enable(physical_device),
         .can_sample_through_ycbcr_conversion = can_sample_through_ycbcr_conversion,
+#ifdef USE_ANDROID_HARDWARE_BUFFERS
+        .get_hardware_buffer_properties = reinterpret_cast<PFN_vkGetAndroidHardwareBufferPropertiesANDROID>(vkGetDeviceProcAddr(logical_device, "vkGetAndroidHardwareBufferPropertiesANDROID")),
+#endif
 #ifdef USE_VULKAN_DMABUF_IMAGES
         .command_pool = command_pool,
         .command_buffer = command_buffer,
