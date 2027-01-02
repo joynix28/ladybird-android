@@ -1,5 +1,6 @@
 package io.github.joynix28.browser.drm
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.joynix28.browser.engine.EngineEvent
 import io.github.joynix28.browser.engine.Question
 import io.github.joynix28.browser.engine.array
@@ -26,8 +27,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
 class MediaKeysHostTest {
     private val keyId = ByteArray(16) { it.toByte() }
 

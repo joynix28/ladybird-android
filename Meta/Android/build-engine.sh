@@ -45,6 +45,9 @@ export X_VCPKG_ASSET_SOURCES="${X_VCPKG_ASSET_SOURCES:-clear;x-azurl,https://vcp
 build_directory="${source_directory}/Build/android/${abi}"
 package_directory="${source_directory}/UI/Android/engine/${abi}"
 
+# What the browser calls itself to sites and to extensions. The application has its name in UI/Android/app/src/main/res.
+browser_name=Lagon
+
 # The oldest Android that the application runs on. The triplets in Meta/CMake/vcpkg/android-triplets name it too.
 minimum_api_level=31
 
@@ -108,6 +111,7 @@ configure() {
         -DENABLE_GUI_TARGETS=ON \
         -DENABLE_INSTALL_HEADERS=OFF \
         -DLADYBIRD_ENABLE_UPDATE_CHECK=OFF \
+        -DLADYBIRD_BROWSER_NAME="${browser_name}" \
         "${LADYBIRD_ANDROID_CMAKE_OPTIONS[@]}"
 }
 

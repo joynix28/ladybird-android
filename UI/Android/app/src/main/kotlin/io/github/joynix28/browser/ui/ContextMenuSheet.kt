@@ -18,10 +18,8 @@ import io.github.joynix28.browser.engine.ContextMenu
 import io.github.joynix28.browser.engine.EngineCommands.MenuAction
 import io.github.joynix28.browser.engine.EngineCommands.MenuTarget
 import io.github.joynix28.browser.engine.MediaMenuAction
-import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.settings.LinkOpening
-import io.github.joynix28.browser.settings.Protection
 import io.github.joynix28.browser.tabs.Tab
 
 /** What there is to do with a link, a picture or a video of the page. */
@@ -88,22 +86,6 @@ fun ContextMenuSheet(browser: Browser, settings: BrowserSettings, tab: Tab, menu
                     MenuRow(R.drawable.ic_fullscreen, R.string.menu_fullscreen, control(MediaMenuAction.ToggleFullscreen))
                 }
             }
-            BlockRows(menu, tab) { rule ->
-                onDismiss()
-                browser.changeProtection(tab) { it.withRule(rule) }
-            }
         }
     }
-}
-
-/** Has the page never show again what is under the finger, or anything from where that is from. */
-@Composable
-private fun BlockRows(menu: ContextMenu, tab: Tab, onBlock: (String) -> Unit) {
-    val url = menu.resourceUrl ?: menu.media?.url ?: return
-    val rule = Protection.ruleAgainst(url)
-    val host = PageAddress(url).host?.takeIf { it != tab.address.host }
-    if (rule == null && host == null) return
-    Separator()
-    if (rule != null) MenuRow(R.drawable.ic_block, R.string.menu_block_element, { onBlock(rule) })
-    if (host != null) ChoiceRow(stringResource(R.string.menu_block_host, host), icon = R.drawable.ic_shield) { onBlock("||$host^") }
 }

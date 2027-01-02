@@ -87,6 +87,8 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
             override fun goBack() {
                 if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
             }
+
+            override fun leave() = backStack.popToPage()
         }
     }
 
@@ -133,19 +135,17 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                     entry<Screen.Updates> { UpdateScreen(browser.updater, settings, browser::changeSettings, ::openPage, ::goBack) }
                     entry<Screen.Certificate> { screen -> CertificateScreen(screen.host, screen.port, ::goBack) }
                     entry<Screen.Protection> {
-                        val blockedTotal by browser.settingsRepository.blockedTotal.collectAsStateWithLifecycle(0)
+                        val extensions by browser.extensions.installed.collectAsStateWithLifecycle()
                         ProtectionScreen(
                             settings = settings,
-                            blockedTotal = blockedTotal,
+                            extensions = extensions.orEmpty(),
                             actions = object : ProtectionActions {
                                 override fun change(change: (BrowserSettings) -> BrowserSettings) = browser.changeSettings(change)
 
-                                override fun openLists() {
-                                    backStack.add(Screen.FilterLists)
-                                }
+                                override fun setExtensionEnabled(id: String, isEnabled: Boolean) = browser.extensions.setEnabled(id, isEnabled)
 
-                                override fun openRules() {
-                                    backStack.add(Screen.FilterRules)
+                                override fun openExtension(id: String) {
+                                    backStack.add(Screen.Extension(id))
                                 }
 
                                 override fun clearSiteData() {
@@ -155,29 +155,20 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                             onBack = ::goBack,
                         )
                     }
-                    entry<Screen.FilterLists> {
-                        FilterListsScreen(
-                            protection = settings.protection,
-                            userLanguages = browser.userLanguages,
-                            onChange = { change -> browser.changeSettings { it.copy(protection = change(it.protection)) } },
-                            onBack = ::goBack,
-                        )
-                    }
-                    entry<Screen.FilterRules> {
-                        FilterRulesScreen(
-                            rules = settings.protection.ownRules,
-                            onSave = { rules ->
-                                browser.changeSettings { it.copy(protection = it.protection.copy(ownRules = rules)) }
-                                goBack()
-                            },
-                            onBack = ::goBack,
-                        )
-                    }
+                    entry<Screen.Extensions> { ExtensionsScreen(browser, { id -> backStack.add(Screen.Extension(id)) }, ::goBack) }
+                    entry<Screen.Extension> { screen -> ExtensionScreen(browser, screen.id, settingsActions) }
                     entry<Screen.Reader> {
                         if (selected != null) ReaderScreen(browser, selected, ::openPage, ::goBack)
                     }
                     entry<Screen.Welcome> {
-                        WelcomeScreen(settings, browser.searchEngineIcons, browser::changeSettings) {
+                        val extensions by browser.extensions.installed.collectAsStateWithLifecycle()
+                        WelcomeScreen(
+                            settings,
+                            browser.searchEngineIcons,
+                            extensions.orEmpty(),
+                            browser::changeSettings,
+                            browser.extensions::setEnabled,
+                        ) {
                             browser.changeSettings { it.copy(hasSeenWelcome = true) }
                             goBack()
                         }
@@ -306,6 +297,8 @@ private fun PageWithSheets(browser: Browser, settings: BrowserSettings, tab: Tab
         actions.sheet = null
     }
 
+    val popup by browser.extensions.popup.collectAsStateWithLifecycle()
+
     LocalNetworkRequest(browser, tab)
     BrowserScreen(browser, settings, actions.isFinding && isOnTop, isOnTop, onEndFind = { actions.isFinding = false }, actions)
     if (!isOnTop) return
@@ -318,6 +311,7 @@ private fun PageWithSheets(browser: Browser, settings: BrowserSettings, tab: Tab
         }
         null -> {}
     }
+    popup?.let { ExtensionPopupSheet(browser, it) }
 
     val question = questions.firstOrNull { it.viewId == null || it.viewId == tab?.viewId } ?: return
     SystemRequests(browser, question)

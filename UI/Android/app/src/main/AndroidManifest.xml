@@ -360,6 +360,18 @@
         </receiver>
 
         <receiver
+            android:name=".widget.ExtensionsButtonWidget"
+            android:exported="true"
+            android:label="@string/widget_extensions_button">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_extensions_button" />
+        </receiver>
+
+        <receiver
             android:name=".widget.SearchWidget"
             android:exported="true"
             android:label="@string/widget_search">
@@ -561,18 +573,6 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_last_page" />
-        </receiver>
-
-        <receiver
-            android:name=".widget.BlockedWidget"
-            android:exported="true"
-            android:label="@string/widget_blocked">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_blocked" />
         </receiver>
 
         <receiver

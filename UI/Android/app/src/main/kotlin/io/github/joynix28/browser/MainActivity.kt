@@ -139,6 +139,7 @@ class MainActivity : ComponentActivity() {
             ACTION_SHOW_HISTORY -> requestedScreens.trySend(Screen.History)
             ACTION_SHOW_PASSWORDS -> requestedScreens.trySend(Screen.Passwords)
             ACTION_SHOW_PROTECTION -> requestedScreens.trySend(Screen.Protection)
+            ACTION_SHOW_EXTENSIONS -> requestedScreens.trySend(Screen.Extensions)
             ACTION_SHOW_TABS -> requestedScreens.trySend(Screen.Tabs)
             ACTION_SHOW_PAGE -> requestedScreens.trySend(Screen.Page)
             ACTION_SPEAK -> speak()
@@ -227,6 +228,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_SHOW_HISTORY = "$PREFIX.SHOW_HISTORY"
         const val ACTION_SHOW_PASSWORDS = "$PREFIX.SHOW_PASSWORDS"
         const val ACTION_SHOW_PROTECTION = "$PREFIX.SHOW_PROTECTION"
+        const val ACTION_SHOW_EXTENSIONS = "$PREFIX.SHOW_EXTENSIONS"
         const val ACTION_SHOW_TABS = "$PREFIX.SHOW_TABS"
         const val ACTION_SHOW_PAGE = "$PREFIX.SHOW_PAGE"
         const val ACTION_SPEAK = "$PREFIX.SPEAK"

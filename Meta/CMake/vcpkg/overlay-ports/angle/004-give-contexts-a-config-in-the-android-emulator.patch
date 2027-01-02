@@ -13,17 +13,19 @@ index 4c82395..71aa617 100644
  namespace
  {
  
-@@ -345,6 +349,16 @@ egl::Error DisplayEGL::initialize(egl::Display *display)
+@@ -345,6 +349,18 @@ egl::Error DisplayEGL::initialize(egl::Display *display)
                                  mEGL->hasExtension("EGL_KHR_no_config_context");
      mSupportsSurfaceless = mEGL->hasExtension("EGL_KHR_surfaceless_context");
  
 +#if defined(ANGLE_PLATFORM_ANDROID)
-+    // The driver of the Android emulator says that it has contexts without a config, and then fails to
-+    // make one current without a surface.
++    // The driver of the Android emulator says that it has contexts without a config, and contexts that
++    // are current without a surface. It makes a surface for these on its own, and fails to as they have
++    // no config, or one without pbuffers.
 +    char driver[PROP_VALUE_MAX] = {};
 +    if (__system_property_get("ro.hardware.egl", driver) > 0 && std::string(driver) == "emulation")
 +    {
 +        mSupportsNoConfigContexts = false;
++        mSupportsSurfaceless = false;
 +    }
 +#endif
 +

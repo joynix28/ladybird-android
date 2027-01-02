@@ -21,6 +21,7 @@
 #include <LibWebView/ViewImplementation.h>
 #include <LibWebView/WebContentClient.h>
 #include <LibWebView/WebContentPage.h>
+#include <LibWebView/WebUI/ExtensionsUI.h>
 
 namespace Hub {
 
@@ -200,6 +201,13 @@ void Application::extensions_did_change()
     send_extension_shortcuts_to_ui();
     if (auto* ui = ConnectionFromUI::the(); ui && FFI::hub_ui_ready(&ui->service()))
         ui->send<Messages::HubClient::NewTabPageOverrideChanged>(extension_registry().new_tab_page_override());
+    installed_extensions_did_change();
+}
+
+void Application::installed_extensions_did_change()
+{
+    if (auto* ui = ConnectionFromUI::the(); ui && FFI::hub_ui_ready(&ui->service()))
+        ui->send<Messages::HubClient::InstalledExtensionsChanged>(WebView::ExtensionsUI::describe_installed_extensions().serialized());
 }
 
 void Application::show_extension_install_prompt(WebView::ExtensionInstallPrompt const& prompt)

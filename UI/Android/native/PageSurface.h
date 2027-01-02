@@ -61,6 +61,8 @@ class PageSurface {
 public:
     // The windows of the application that show pages: that of the browser, and one for each web application that is open.
     static constexpr u32 browser_window = 0;
+    // Where the page of an extension shows that its button opens, above the page of the tab that it is for.
+    static constexpr u32 extension_popup = 1'000'000;
     static PageSurface& of_window(u32 window);
     static PageSurface& of_picture_in_picture();
 

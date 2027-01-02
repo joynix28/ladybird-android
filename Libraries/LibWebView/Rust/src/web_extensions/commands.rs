@@ -287,7 +287,7 @@ impl Commands {
                 if from_settings && let Some(text) = text.filter(|text| !text.is_empty()) {
                     let shortcut = shortcut(text, false).ok_or("Enter a valid shortcut, such as Alt+Shift+D.")?;
                     if self.reserved.contains(&shortcut.key) {
-                        return Err("Ladybird uses this shortcut.".to_owned());
+                        return Err("The browser uses this shortcut.".to_owned());
                     }
                     if self.target(&shortcut.key).is_some_and(|target| target != (id, name)) {
                         return Err("Another command uses this shortcut.".to_owned());

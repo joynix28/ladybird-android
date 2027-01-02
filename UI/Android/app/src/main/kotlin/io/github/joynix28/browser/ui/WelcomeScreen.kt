@@ -51,14 +51,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import io.github.joynix28.browser.R
+import io.github.joynix28.browser.engine.InstalledExtension
 import io.github.joynix28.browser.engine.Permission
+import io.github.joynix28.browser.extensions.BundledExtension
 import io.github.joynix28.browser.location.LocationSource
 import io.github.joynix28.browser.pages.SearchEngineIcons
 import io.github.joynix28.browser.settings.BrowserSettings
-import io.github.joynix28.browser.settings.Protection
-import io.github.joynix28.browser.settings.ProtectionLevel
 import io.github.joynix28.browser.settings.SearchEngine
-import io.github.joynix28.browser.settings.Shield
 
 private enum class Step { Search, Protection, Permissions }
 
@@ -67,7 +66,9 @@ private enum class Step { Search, Protection, Permissions }
 fun WelcomeScreen(
     settings: BrowserSettings,
     icons: SearchEngineIcons,
+    extensions: List<InstalledExtension>,
     onChange: ((BrowserSettings) -> BrowserSettings) -> Unit,
+    onSwitchExtension: (id: String, isOn: Boolean) -> Unit,
     onDone: () -> Unit,
 ) {
     var index by rememberSaveable { mutableIntStateOf(0) }
@@ -115,9 +116,7 @@ fun WelcomeScreen(
                 }
                 when (step) {
                     Step.Search -> searchStep(settings, icons, onChange)
-                    Step.Protection -> protectionStep(settings.protection) { change ->
-                        onChange { it.copy(protection = change(it.protection)) }
-                    }
+                    Step.Protection -> blockerStep(extensions, onSwitchExtension)
                     Step.Permissions -> permissionStep()
                 }
             }
@@ -141,17 +140,16 @@ private fun LazyListScope.searchStep(
     EngineRow(engine, settings.searchEngine == engine, icons, "engine_${engine.name}") { onChange { it.copy(searchEngine = engine) } }
 }
 
-private fun LazyListScope.protectionStep(protection: Protection, onChange: ((Protection) -> Protection) -> Unit) {
-    items(ProtectionLevel.entries) { level ->
-        LevelRow(level, protection) { onChange { it.copy(shields = level.shields, lists = emptyMap()) } }
-    }
-    item { Separator() }
-    items(Shield.entries) { shield ->
+private fun LazyListScope.blockerStep(extensions: List<InstalledExtension>, onChange: (String, Boolean) -> Unit) {
+    items(BundledExtension.entries) { bundled ->
+        // It takes a moment for them to be there when the browser starts for the first time.
+        val extension = extensions.find { it.id == bundled.id }
         SwitchRow(
-            stringResource(shield.label),
-            shield in protection.shields,
-            { isUp -> onChange { it.withShield(shield, isUp) } },
-            Modifier.testTag("shield_${shield.name.lowercase()}"),
+            bundled.title,
+            extension?.isEnabled ?: true,
+            { isOn -> onChange(bundled.id, isOn) },
+            Modifier.testTag("blocker_${bundled.id}"),
+            isEnabled = extension != null,
         )
     }
 }

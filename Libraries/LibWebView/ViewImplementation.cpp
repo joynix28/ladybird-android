@@ -7201,6 +7201,35 @@ void ViewImplementation::take_and_save_screenshot(ScreenshotType type)
     report_saved_screenshot(*take_screenshot(type));
 }
 
+void ViewImplementation::write_source_of_page(ByteString path, Function<void(bool)> on_complete)
+{
+    page().async_request_source(m_page_requests.track([path = move(path), on_complete = move(on_complete)](IPC::ReplyOr<String> reply) {
+        if (reply.is_error() || reply.value().is_empty()) {
+            on_complete(false);
+            return;
+        }
+        auto file = Core::File::open(path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate);
+        on_complete(!file.is_error() && !file.value()->write_until_depleted(reply.value().bytes()).is_error());
+    }));
+}
+
+void ViewImplementation::write_picture_of_page(ByteString path, Function<void(bool)> on_complete)
+{
+    if (!page().is_open()) {
+        on_complete(false);
+        return;
+    }
+    auto request_id = Application::the().request_screenshot(page(), [path = move(path), on_complete = move(on_complete)](Optional<Gfx::ShareableBitmap> picture) {
+        if (!picture.has_value() || !picture->is_valid()) {
+            on_complete(false);
+            return;
+        }
+        auto encoded = Gfx::PNGWriter::encode(*picture->bitmap());
+        on_complete(!encoded.is_error() && !write_screenshot_to_path(encoded.value(), LexicalPath { path }).is_error());
+    });
+    page().async_take_document_screenshot(request_id, false);
+}
+
 // A screenshot the UI took itself, such as of the part of the page the user selected.
 void ViewImplementation::save_screenshot(Gfx::Bitmap const& bitmap)
 {

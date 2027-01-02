@@ -9,6 +9,7 @@ import android.util.Log
 import io.github.joynix28.browser.engine.jsonObjectOf
 import io.github.joynix28.browser.engine.objects
 import io.github.joynix28.browser.engine.text
+import io.github.joynix28.browser.readAtMost
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -107,7 +108,7 @@ internal class PlatformContentKeys(private val keySystem: KeySystem, site: Strin
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                 throw IOException("The server answered ${connection.responseCode}")
             }
-            connection.inputStream.use { it.readNBytes(MAXIMUM_CERTIFICATE_SIZE) }
+            connection.inputStream.use { it.readAtMost(MAXIMUM_CERTIFICATE_SIZE) }
         } finally {
             connection.disconnect()
         }

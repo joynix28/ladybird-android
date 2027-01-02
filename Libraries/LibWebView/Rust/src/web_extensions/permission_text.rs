@@ -40,7 +40,7 @@ impl PermissionGroupKind {
             Self::Sites => "Websites",
             Self::Sensitive => "Browser and data",
             Self::Other => "Other",
-            Self::Unknown => "Not recognized by Ladybird",
+            Self::Unknown => "Not recognized by the browser",
         }
     }
 }
@@ -199,7 +199,11 @@ const FEATURES: &[(&str, Rank, &str)] = &[
     ),
     ("notifications", Rank::Other, "Show notifications"),
     ("privacy", Rank::Sensitive, "Change your privacy settings"),
-    ("proxy", Rank::Sensitive, "Change how Ladybird connects to the internet"),
+    (
+        "proxy",
+        Rank::Sensitive,
+        "Change how the browser connects to the internet",
+    ),
     ("scripting", Rank::Sensitive, "Run scripts on websites"),
     ("search", Rank::Other, "Run web searches"),
     ("sessions", Rank::Sensitive, "See and reopen recently closed tabs"),

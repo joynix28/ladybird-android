@@ -61,6 +61,7 @@ private:
     void update_ui_info(JsonObject const& configuration);
     void forget_shown_view(u64 view_id);
     void fetch_search_suggestions(JsonObject const& command);
+    void report_tabs(JsonObject const& command);
 
     RefPtr<Core::WeakEventLoopReference> m_event_loop;
     Mutex m_event_loop_mutex;

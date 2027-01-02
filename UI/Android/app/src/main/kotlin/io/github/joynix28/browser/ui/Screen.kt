@@ -44,10 +44,10 @@ sealed interface Screen : NavKey {
     data object Protection : Screen
 
     @Serializable
-    data object FilterLists : Screen
+    data object Extensions : Screen
 
     @Serializable
-    data object FilterRules : Screen
+    data class Extension(val id: String) : Screen
 
     @Serializable
     data object Reader : Screen

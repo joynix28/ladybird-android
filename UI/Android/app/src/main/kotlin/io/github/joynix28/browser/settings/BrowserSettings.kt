@@ -98,22 +98,20 @@ data class BrowserSettings(
 
     /**
      * These choices as the engine keeps them, in `Libraries/LibWebView/Rust/src/settings/json.rs`.
-     *
-     * @param userLanguages the codes of the languages that the user reads.
      */
-    fun toEngineSettings(userLanguages: Collection<String>): JsonObject = buildJsonObject {
+    fun toEngineSettings(): JsonObject = buildJsonObject {
         putJsonObject("searchEngine") {
             if (searchEngine.isKnownToEngine) put("engine", searchEngine.title)
             put("suggestions", showsSearchSuggestions)
         }
-        put("contentBlockers", FilterLists.toEngineSettings(protection, userLanguages))
+        put("contentBlockers", protection.toEngineSettings())
         Permission.entries.forEach { permission ->
             putJsonObject(permission.engineName) { put("policy", if (permission in refusedPermissions) "block" else "ask") }
         }
         putJsonObject("configVariables") { put("privacy.cookies.policy", protection.cookies.ordinal) }
         putJsonObject("backgroundNetworking") {
             put("enabled", true)
-            putJsonObject("features") { put("contentBlockerSubscriptionUpdates", true) }
+            putJsonObject("features") { put("contentBlockerSubscriptionUpdates", false) }
         }
         put("globalPrivacyControl", sendsPrivacySignal)
         putJsonObject("dnsSettings") {

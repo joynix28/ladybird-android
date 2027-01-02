@@ -186,9 +186,34 @@ jobs:
           path: Build/android/logs
           retention-days: 7
 
+  extensions:
+    name: Extensions
+    if: "!inputs.configure_only"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: |
+            Meta/Android
+            Documentation/Android/Licenses
+
+      - name: Take the packages that their authors publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: Meta/Android/fetch-extensions.py extensions | tee -a "${GITHUB_STEP_SUMMARY}"
+
+      - name: Hand them to the application
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: extensions
+          path: extensions
+          retention-days: 14
+          compression-level: 0
+
   apk:
     name: APK
-    needs: engine
+    needs: [engine, extensions]
     if: "!inputs.configure_only"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -202,7 +227,7 @@ jobs:
             UI/Android
             Meta/Android
 
-      - name: Take the engines
+      - name: Take the engines and the extensions
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -210,6 +235,7 @@ jobs:
             gh run download "${GITHUB_RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name "engine-${abi}" --dir "UI/Android/engine/${abi}"
           done
           du -sh UI/Android/engine/*
+          gh run download "${GITHUB_RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name extensions --dir UI/Android/app/src/main/assets/extensions
 
       - name: Use Java 21
         run: echo "JAVA_HOME=${JAVA_HOME_21_X64}" >> "$GITHUB_ENV"

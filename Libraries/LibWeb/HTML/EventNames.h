@@ -65,6 +65,7 @@ namespace Web::HTML::EventNames {
     __ENUMERATE_HTML_EVENT(drop)                             \
     __ENUMERATE_HTML_EVENT(durationchange)                   \
     __ENUMERATE_HTML_EVENT(emptied)                          \
+    __ENUMERATE_HTML_EVENT(encrypted)                        \
     __ENUMERATE_HTML_EVENT(end)                              \
     __ENUMERATE_HTML_EVENT(endEvent)                         \
     __ENUMERATE_HTML_EVENT(ended)                            \
@@ -87,6 +88,7 @@ namespace Web::HTML::EventNames {
     __ENUMERATE_HTML_EVENT(icegatheringstatechange)          \
     __ENUMERATE_HTML_EVENT(input)                            \
     __ENUMERATE_HTML_EVENT(invalid)                          \
+    __ENUMERATE_HTML_EVENT(keystatuseschange)                \
     __ENUMERATE_HTML_EVENT(languagechange)                   \
     __ENUMERATE_HTML_EVENT(leavepictureinpicture)            \
     __ENUMERATE_HTML_EVENT(load)                             \
@@ -174,6 +176,7 @@ namespace Web::HTML::EventNames {
     __ENUMERATE_HTML_EVENT(voiceschanged)                    \
     __ENUMERATE_HTML_EVENT(volumechange)                     \
     __ENUMERATE_HTML_EVENT(waiting)                          \
+    __ENUMERATE_HTML_EVENT(waitingforkey)                    \
     __ENUMERATE_HTML_EVENT(webkitAnimationEnd)               \
     __ENUMERATE_HTML_EVENT(webkitAnimationIteration)         \
     __ENUMERATE_HTML_EVENT(webkitAnimationStart)             \

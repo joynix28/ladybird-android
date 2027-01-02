@@ -53,6 +53,9 @@ class PageView(
 
     var listener: Listener? = null
 
+    /** Whether what the view is in never gets a finger that came down on the page, as to move the page out of the way. */
+    var keepsTouches = false
+
     private val handler = Handler(Looper.getMainLooper())
     private val longPressTimeout: Runnable = Runnable { gestures.onLongPressTimeout() }
     private val rest: Runnable = Runnable { listener?.onScrollEnd() }
@@ -162,7 +165,10 @@ class PageView(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) requestFocus()
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            requestFocus()
+            if (keepsTouches) parent.requestDisallowInterceptTouchEvent(true)
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_UP -> {
                 accessibility.followMovement()

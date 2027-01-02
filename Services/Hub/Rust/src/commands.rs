@@ -315,6 +315,28 @@ impl Handler for Rc<Service> {
         Ok(())
     }
 
+    fn view_write_source_of_page(
+        &mut self,
+        message: messages::ViewWriteSourceOfPage,
+        reply: Reply<messages::ViewWriteSourceOfPageResponse>,
+    ) -> Result<(), Misbehavior> {
+        if let Some(view) = self.browser.find(message.view_id) {
+            message.apply(view, reply);
+        }
+        Ok(())
+    }
+
+    fn view_write_picture_of_page(
+        &mut self,
+        message: messages::ViewWritePictureOfPage,
+        reply: Reply<messages::ViewWritePictureOfPageResponse>,
+    ) -> Result<(), Misbehavior> {
+        if let Some(view) = self.browser.find(message.view_id) {
+            message.apply(view, reply);
+        }
+        Ok(())
+    }
+
     fn view_check_single_word_search(
         &mut self,
         message: messages::ViewCheckSingleWordSearch,
@@ -576,6 +598,9 @@ impl Handler for Rc<Service> {
         extension_popup_did_show => ExtensionPopupDidShow,
         extension_popup_dismissed => ExtensionPopupDismissed,
         install_extension_from_file => InstallExtensionFromFile,
+        set_installed_extension_enabled => SetInstalledExtensionEnabled,
+        set_installed_extension_private_browsing_allowed => SetInstalledExtensionPrivateBrowsingAllowed,
+        remove_installed_extension => RemoveInstalledExtension,
         notification_shown => NotificationShown,
         notification_failed => NotificationFailed,
         notification_clicked => NotificationClicked,

@@ -94,6 +94,9 @@ interface SettingsActions {
     fun change(change: (BrowserSettings) -> BrowserSettings)
 
     fun goBack()
+
+    /** Goes back to the page. */
+    fun leave()
 }
 
 /** One part of the settings. */
@@ -147,7 +150,8 @@ private fun MainSettings(settings: BrowserSettings, actions: SettingsActions) {
         }
         item { Separator() }
         item { SectionTitle(stringResource(R.string.settings_privacy)) }
-        row(R.string.protection, R.drawable.ic_shield, { stringResource(if (settings.protection.isOn) R.string.is_on else R.string.is_off) }, Screen.Protection)
+        row(R.string.protection, R.drawable.ic_shield, { null }, Screen.Protection)
+        row(R.string.extensions, R.drawable.ic_extension, { null }, Screen.Extensions)
         row(R.string.settings_sites, R.drawable.ic_sliders, SettingsPage.Sites)
         row(R.string.passwords, R.drawable.ic_key, { null }, Screen.Passwords)
         row(R.string.settings_dns, R.drawable.ic_dns, SettingsPage.Dns) { settings.dnsTitle() }
@@ -166,8 +170,16 @@ private fun MainSettings(settings: BrowserSettings, actions: SettingsActions) {
     }
 }
 
+/** What tests know a row by. The names of classes are others in the builds that they look at. */
 private val Screen.tag: String
-    get() = if (this is Screen.Settings) page.name.lowercase() else this::class.simpleName.orEmpty().lowercase()
+    get() = when (this) {
+        is Screen.Settings -> page.name.lowercase()
+        Screen.Protection -> "protection"
+        Screen.Extensions -> "extensions"
+        Screen.Passwords -> "passwords"
+        Screen.Updates -> "updates"
+        else -> ""
+    }
 
 private val BrowserSettings.searchTitle: String
     get() = if (searchEngine == SearchEngine.Own) {

@@ -328,6 +328,8 @@ public:
     // An extension was loaded.
     virtual Vector<String> browser_shortcuts() const { return {}; }
     virtual void extensions_did_change() { }
+    // An extension was installed, enabled, disabled, updated or removed, or is about to be.
+    virtual void installed_extensions_did_change() { }
     // Asks the user whether to install the extension, which the UI answers with answer_extension_install(). A browser
     // without a UI installs nothing.
     virtual void show_extension_install_prompt(ExtensionInstallPrompt const&);

@@ -44,7 +44,7 @@ class ScreensTest {
     @Test
     fun `the introduction can be read to its end`() {
         var isDone = false
-        show { WelcomeScreen(BrowserSettings(), icons, onChange = {}) { isDone = true } }
+        show { WelcomeScreen(BrowserSettings(), icons, emptyList(), onChange = {}, onSwitchExtension = { _, _ -> }) { isDone = true } }
         compose.onNodeWithText("Search engine").assertIsDisplayed()
         compose.onNodeWithText("Next").performClick()
         compose.onNodeWithText("Ads and trackers").assertIsDisplayed()
@@ -57,7 +57,7 @@ class ScreensTest {
     @Test
     fun `the introduction can be skipped`() {
         var isDone = false
-        show { WelcomeScreen(BrowserSettings(), icons, onChange = {}) { isDone = true } }
+        show { WelcomeScreen(BrowserSettings(), icons, emptyList(), onChange = {}, onSwitchExtension = { _, _ -> }) { isDone = true } }
         compose.onNodeWithTag("welcome_skip").performClick()
         assertEquals(true, isDone)
     }

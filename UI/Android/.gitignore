@@ -2,3 +2,5 @@
 .kotlin/
 build/
 local.properties
+# Meta/Android/fetch-extensions.py puts the extensions that the application comes with here.
+/app/src/main/assets/extensions/

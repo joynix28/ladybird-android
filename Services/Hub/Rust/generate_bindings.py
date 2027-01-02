@@ -133,6 +133,8 @@ CUSTOM_VIEW_CALLS = {
     "take_frame_snapshot",
     "load",
     "check_single_word_search",
+    "write_picture_of_page",
+    "write_source_of_page",
     "load_held_navigation",
     "decline_discard",
     "translate_to",

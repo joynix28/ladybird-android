@@ -40,6 +40,9 @@ enum class MediaMenuAction { TogglePlay, ToggleMute, ToggleControls, ToggleLoop,
 /** The number of the window of the browser. Each web application that is open has a window with a number of its own. */
 const val BROWSER_WINDOW = 0
 
+/** What the page of an extension is shown in, above that of the tab. It is that of `PageSurface::extension_popup`. */
+const val EXTENSION_WINDOW = 1_000_000
+
 /** What the application asks of the engine. `Engine.cpp` carries these out. */
 class EngineCommands(private val send: (String) -> Unit) {
     /** The window that each view was last shown in. */
@@ -301,6 +304,58 @@ class EngineCommands(private val send: (String) -> Unit) {
             put("granted", granted)
         }
 
+    // --- Extensions
+
+    /** Has the extensions run, once the engine was told of the tabs. */
+    fun startExtensions() = command("startExtensions")
+
+    /** The engine asks whether to go on with [Question.InstallExtension]. */
+    fun installExtension(path: String) = command("installExtension") { put("path", path) }
+
+    fun setExtensionEnabled(extensionId: String, isEnabled: Boolean) = command("setExtensionEnabled") {
+        put("extension", extensionId)
+        put("isEnabled", isEnabled)
+    }
+
+    fun setExtensionAllowedInPrivateTabs(extensionId: String, isAllowed: Boolean) =
+        command("setExtensionAllowedInPrivateTabs") {
+            put("extension", extensionId)
+            put("isAllowed", isAllowed)
+        }
+
+    fun removeExtension(extensionId: String) = command("removeExtension") { put("extension", extensionId) }
+
+    /** What the button of an extension does for the page in the view. */
+    fun clickExtension(viewId: Long, button: ExtensionButton) = command("clickExtension", viewId) {
+        put("extension", button.id)
+        put("kind", button.kind)
+    }
+
+    fun openExtensionOptions(viewId: Long, extensionId: String) =
+        command("openExtensionOptions", viewId) { put("extension", extensionId) }
+
+    /** The user put the page of an extension away. */
+    fun closeExtensionPopup(viewId: Long) = command("closeExtensionPopup", viewId)
+
+    /**
+     * Tells extensions of the tabs, in their order.
+     *
+     * @param views the views of the tabs, or null for a tab whose page is not loaded.
+     */
+    fun reportTabs(isPrivate: Boolean, views: List<Long?>, current: Int?, isFocused: Boolean, isClosing: Boolean) =
+        command("reportTabs") {
+            put("isPrivate", isPrivate)
+            put("views", JsonArray(views.map { JsonPrimitive(it) }))
+            current?.let { put("current", it) }
+            put("isFocused", isFocused)
+            put("isClosing", isClosing)
+        }
+
+    // --- Printing
+
+    /** The engine answers with [EngineEvent.PictureWritten]. */
+    fun writePicture(viewId: Long, path: String) = command("writePicture", viewId) { put("path", path) }
+
     // --- Answers
 
     private fun answer(question: Question, build: JsonObjectBuilder.() -> Unit = {}) = command("answer") {
@@ -357,6 +412,11 @@ class EngineCommands(private val send: (String) -> Unit) {
 
     fun answer(question: Question.CaptureAuthorization, granted: Boolean) =
         answer(question) { put("granted", granted) }
+
+    fun answer(question: Question.InstallExtension, accepted: Boolean) = answer(question) { put("accepted", accepted) }
+
+    fun answer(question: Question.GrantExtensionRights, accepted: Boolean) =
+        answer(question) { put("accepted", accepted) }
 
     fun answer(question: Question.MediaKeys, reply: JsonObject) = answer(question) { put("answer", reply.toString()) }
 

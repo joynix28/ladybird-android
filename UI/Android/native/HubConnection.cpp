@@ -282,6 +282,13 @@ void HubConnection::view_visited_page_title_change(u64 view_id, URL::URL url, St
     send_view_event("pageTitleChanged"sv, view_id, move(details));
 }
 
+void HubConnection::view_navigation_load_start(u64 view_id, URL::URL url)
+{
+    JsonObject details;
+    details.set("url"sv, url.serialize());
+    send_view_event("navigationStarted"sv, view_id, move(details));
+}
+
 void HubConnection::view_load_finish(u64 view_id, URL::URL url)
 {
     JsonObject details;
@@ -1139,10 +1146,288 @@ void HubConnection::web_ui_closed(u64 web_ui_id)
     JavaApplication::send(event);
 }
 
-// --- What the application does not have: windows, extensions, spelling, translation and gamepads. The Hub knows of this
-// from what it was started with, so most of these are never called.
+// --- Extensions
 
-void HubConnection::window_request(WebView::WindowRequest, IPC::Reply<Optional<String>, Optional<u64>> reply) { reply("Windows are not available"_string, {}); }
+static JsonObject describe(Hub::ExtensionActionState const& state)
+{
+    JsonObject object;
+    object.set("title"sv, state.title);
+    object.set("badge"sv, state.badge_text);
+    object.set("isEnabled"sv, state.enabled);
+    set_image(object, "icon"sv, state.icon);
+    set_image(object, "darkIcon"sv, state.dark_icon);
+    if (state.badge_background_color.has_value())
+        object.set("badgeColor"sv, static_cast<i32>(state.badge_background_color->value()));
+    if (state.badge_text_color.has_value())
+        object.set("badgeTextColor"sv, static_cast<i32>(state.badge_text_color->value()));
+    return object;
+}
+
+static JsonArray describe(Vector<Hub::ExtensionPermissionGroup> const& groups)
+{
+    JsonArray array;
+    for (auto const& group : groups) {
+        JsonObject object;
+        object.set("heading"sv, group.heading);
+        JsonArray lines;
+        for (auto const& line : group.lines)
+            lines.must_append(line);
+        object.set("lines"sv, move(lines));
+        array.must_append(move(object));
+    }
+    return array;
+}
+
+void HubConnection::installed_extensions_changed(String extensions_json)
+{
+    auto extensions = JsonValue::from_string(extensions_json);
+    if (extensions.is_error())
+        return;
+    JsonObject event;
+    event.set("event"sv, "installedExtensions"sv);
+    event.set("extensions"sv, extensions.release_value());
+    JavaApplication::send(event);
+}
+
+void HubConnection::extension_actions_changed(Vector<Hub::ExtensionAction> actions, bool)
+{
+    JsonArray buttons;
+    for (auto const& action : actions) {
+        // NB: There is no place for a sidebar, and a second button of an extension would look like another extension.
+        if (action.secondary || action.button == WebView::ExtensionButton::Sidebar)
+            continue;
+        JsonObject button;
+        button.set("id"sv, action.extension_id);
+        button.set("name"sv, action.display_name);
+        button.set("kind"sv, to_underlying(action.button));
+        button.set("hasOptions"sv, action.has_options_page);
+        button.set("runsInPrivateTabs"sv, action.runs_in_private_windows);
+        button.set("state"sv, describe(action.state));
+        JsonArray tabs;
+        for (auto const& tab : action.tabs) {
+            JsonObject object;
+            object.set("view"sv, tab.tab_id);
+            object.set("state"sv, describe(tab.state));
+            tabs.must_append(move(object));
+        }
+        button.set("tabs"sv, move(tabs));
+        buttons.must_append(move(button));
+    }
+    JsonObject event;
+    event.set("event"sv, "extensionButtons"sv);
+    event.set("buttons"sv, move(buttons));
+    JavaApplication::send(event);
+}
+
+void HubConnection::extension_install_prompt(Hub::ExtensionInstallPrompt prompt, IPC::Reply<bool> reply)
+{
+    JsonObject details;
+    details.set("title"sv, prompt.title);
+    details.set("version"sv, prompt.version_line);
+    details.set("intro"sv, prompt.intro);
+    details.set("groups"sv, describe(prompt.groups));
+    details.set("notice"sv, prompt.notice);
+    details.set("isSigned"sv, prompt.is_signed);
+    details.set("isUpdate"sv, prompt.is_update);
+    ask("extensionInstall"sv, {}, move(details), move(reply), [](auto const& reply, JsonObject const& answer) {
+        reply(answer.get_bool("accepted"sv).value_or(false));
+    });
+}
+
+void HubConnection::extension_permission_prompt(Hub::ExtensionPermissionPrompt prompt, IPC::Reply<bool> reply)
+{
+    JsonObject details;
+    details.set("title"sv, prompt.title);
+    details.set("intro"sv, prompt.intro);
+    details.set("groups"sv, describe(prompt.groups));
+    ask("extensionPermissions"sv, {}, move(details), move(reply), [](auto const& reply, JsonObject const& answer) {
+        reply(answer.get_bool("accepted"sv).value_or(false));
+    });
+}
+
+void HubConnection::extension_notice(String title, String text)
+{
+    JsonObject event;
+    event.set("event"sv, "extensionNotice"sv);
+    event.set("title"sv, move(title));
+    event.set("text"sv, move(text));
+    JavaApplication::send(event);
+}
+
+void HubConnection::choose_extension_to_install()
+{
+    JsonObject event;
+    event.set("event"sv, "chooseExtension"sv);
+    JavaApplication::send(event);
+}
+
+// The application opens a sheet for the page, and tells us of its size once it is there.
+void HubConnection::extension_popup_open(u64 view_id, u64 owner_view_id, String extension_id, WebView::ExtensionButton, Gfx::IntSize size)
+{
+    // NB: The Hub must still hear that the popup closed, or it would keep the view.
+    if (!find_tab(owner_view_id)) {
+        async_extension_popup_dismissed(view_id);
+        return;
+    }
+    add_tab(view_id, Hub::ViewState {}, PageSurface::extension_popup).set_shown(true);
+    JsonObject details;
+    details.set("owner"sv, owner_view_id);
+    details.set("extension"sv, move(extension_id));
+    details.set("height"sv, size.height());
+    send_view_event("extensionPopupOpened"sv, view_id, move(details));
+}
+
+void HubConnection::extension_popup_resize(u64 view_id, Gfx::IntSize size)
+{
+    JsonObject details;
+    details.set("height"sv, size.height());
+    send_view_event("extensionPopupResized"sv, view_id, move(details));
+}
+
+void HubConnection::extension_popup_show(u64 view_id)
+{
+    send_view_event("extensionPopupReady"sv, view_id, {});
+    async_extension_popup_did_show(view_id);
+}
+
+void HubConnection::extension_popup_close(u64 view_id)
+{
+    remove_tab(view_id);
+    send_view_event("extensionPopupClosed"sv, view_id, {});
+}
+
+// What extensions ask for of the windows and tabs. There are two windows as far as they know: that of the private tabs, and
+// that of the others.
+void HubConnection::window_request(WebView::WindowRequest request, IPC::Reply<Optional<String>, Optional<u64>> reply)
+{
+    switch (request.kind) {
+    case WebView::WindowRequest::Kind::ActivateTab:
+        if (request.view_id.has_value())
+            send_view_event("tabActivated"sv, *request.view_id);
+        reply({}, {});
+        return;
+    case WebView::WindowRequest::Kind::RemoveTab:
+        if (request.view_id.has_value())
+            send_view_event("tabClosed"sv, *request.view_id);
+        reply({}, {});
+        return;
+    case WebView::WindowRequest::Kind::ChangeWindow:
+        // All that there is to change is which window is in front, which the user decides.
+        reply({}, {});
+        return;
+    case WebView::WindowRequest::Kind::OpenWindow: {
+        if (request.view_id.has_value())
+            break;
+        JsonObject event;
+        event.set("event"sv, "openUrls"sv);
+        event.set("urls"sv, serialize_urls(request.urls));
+        event.set("isPrivate"sv, request.is_private);
+        event.set("activate"sv, request.focused.value_or(true));
+        JavaApplication::send(event);
+        reply({}, request.is_private ? private_window_key : window_key);
+        return;
+    }
+    case WebView::WindowRequest::Kind::MoveTabs:
+    case WebView::WindowRequest::Kind::SetTabPinned:
+    case WebView::WindowRequest::Kind::RemoveWindow:
+        break;
+    }
+    reply("This browser cannot do that with its tabs"_string, {});
+}
+
+// --- Translation, which the application does. The Hub gives it the texts of a page, piece by piece.
+
+void HubConnection::translator_detect_language(Web::TranslationLanguageSample sample, IPC::Reply<Optional<String>> reply)
+{
+    JsonObject details;
+    if (sample.declared_language.has_value())
+        details.set("declared"sv, *sample.declared_language);
+    details.set("text"sv, sample.text.to_well_formed_utf8());
+    ask("detectLanguage"sv, {}, move(details), move(reply), [](auto const& reply, JsonObject const& answer) {
+        reply(answer.get_string("language"sv).copy());
+    });
+}
+
+void HubConnection::translator_target_languages(String source_language, Vector<String> candidates, IPC::Reply<Vector<WebView::Translator::TargetLanguage>> reply)
+{
+    JsonObject details;
+    details.set("source"sv, move(source_language));
+    JsonArray languages;
+    for (auto const& candidate : candidates)
+        languages.must_append(candidate);
+    details.set("candidates"sv, move(languages));
+    ask("translationLanguages"sv, {}, move(details), move(reply), [](auto const& reply, JsonObject const& answer) {
+        Vector<WebView::Translator::TargetLanguage> result;
+        if (auto languages = answer.get_array("languages"sv); languages.has_value()) {
+            languages->for_each([&](JsonValue const& language) {
+                if (language.is_string())
+                    result.append({ .language = language.as_string() });
+            });
+        }
+        reply(move(result));
+    });
+}
+
+void HubConnection::translator_create_session(u64 session_id, String source_language, String target_language, bool)
+{
+    JsonObject event;
+    event.set("event"sv, "translationStarted"sv);
+    event.set("session"sv, session_id);
+    event.set("source"sv, move(source_language));
+    event.set("target"sv, move(target_language));
+    JavaApplication::send(event);
+}
+
+void HubConnection::translator_close_session(u64 session_id)
+{
+    JsonObject event;
+    event.set("event"sv, "translationEnded"sv);
+    event.set("session"sv, session_id);
+    JavaApplication::send(event);
+}
+
+void HubConnection::translator_translate(u64 session_id, Web::TranslationUnit unit, IPC::Reply<Optional<Vector<Web::TranslationRun>>> reply)
+{
+    JsonObject details;
+    details.set("session"sv, session_id);
+    JsonArray runs;
+    for (auto const& run : unit.runs) {
+        JsonObject object;
+        object.set("text"sv, run.text.to_well_formed_utf8());
+        object.set("token"sv, run.token);
+        object.set("isKept"sv, run.keep_as_is);
+        runs.must_append(move(object));
+    }
+    details.set("runs"sv, move(runs));
+    ask("translate"sv, {}, move(details), move(reply), [](auto const& reply, JsonObject const& answer) {
+        auto runs = answer.get_array("runs"sv);
+        if (!runs.has_value()) {
+            reply({});
+            return;
+        }
+        Vector<Web::TranslationRun> result;
+        runs->for_each([&](JsonValue const& value) {
+            if (!value.is_object())
+                return;
+            auto const& run = value.as_object();
+            result.append({
+                .text = Utf16String::from_utf8(text_or_empty(run, "text"sv)),
+                .token = run.get_u32("token"sv).value_or(0),
+                .keep_as_is = run.get_bool("isKept"sv).value_or(false),
+            });
+        });
+        reply(move(result));
+    });
+}
+
+// There is one model for each language.
+void HubConnection::translator_choose_session_model_again(u64, bool) { }
+// The application gets the languages that it lacks once the user has a page translated.
+void HubConnection::translator_open_language_download_settings() { }
+
+// --- What the application does not have: sidebars, spelling and gamepads. The Hub knows of this from what it was started
+// with, so most of these are never called.
+
 void HubConnection::extension_idle_time(IPC::Reply<u64> reply) { reply(0); }
 void HubConnection::extension_history_search(WebView::ExtensionHistorySearch, IPC::Reply<Optional<Vector<WebView::ExtensionHistoryPage>>> reply) { reply({}); }
 void HubConnection::extension_add_history_visit(WebView::ExtensionHistoryVisit, IPC::Reply<bool> reply) { reply(false); }
@@ -1153,9 +1438,6 @@ void HubConnection::extension_bookmarks_edit(String, IPC::Reply<String> reply) {
 void HubConnection::extension_read_closed_sessions(u64, IPC::Reply<String> reply) { reply("[]"_string); }
 void HubConnection::extension_forget_closed_session(Optional<u64>, u64, bool, IPC::Reply<bool> reply) { reply(false); }
 void HubConnection::extension_restore_closed_session(Optional<u64>, IPC::Reply<Optional<String>, u64, Optional<u64>> reply) { reply("Closed tabs are not available"_string, 0, {}); }
-void HubConnection::extension_install_prompt(Hub::ExtensionInstallPrompt, IPC::Reply<bool> reply) { reply(false); }
-void HubConnection::extension_permission_prompt(Hub::ExtensionPermissionPrompt, IPC::Reply<bool> reply) { reply(false); }
-void HubConnection::extension_popup_open(u64 view_id, u64, String, WebView::ExtensionButton, Gfx::IntSize) { async_extension_popup_dismissed(view_id); }
 void HubConnection::extension_sidebar_open(u64 view_id, u64, String) { async_destroy_view(view_id); }
 // The application opens a window for the view, and tells us of its size once it is there.
 void HubConnection::pip_open(u64 view_id, u64 owner_view_id, Gfx::IntSize video_size)
@@ -1174,9 +1456,6 @@ void HubConnection::pip_open(u64 view_id, u64 owner_view_id, Gfx::IntSize video_
     details.set("height"sv, video_size.height());
     send_view_event("pictureInPictureOpened"sv, view_id, move(details));
 }
-void HubConnection::translator_detect_language(Web::TranslationLanguageSample, IPC::Reply<Optional<String>> reply) { reply({}); }
-void HubConnection::translator_target_languages(String, Vector<String>, IPC::Reply<Vector<WebView::Translator::TargetLanguage>> reply) { reply({}); }
-void HubConnection::translator_translate(u64, Web::TranslationUnit, IPC::Reply<Optional<Vector<Web::TranslationRun>>> reply) { reply({}); }
 void HubConnection::spell_checker_check(i64, Utf16String, IPC::Reply<Vector<Web::SpellingError>> reply) { reply({}); }
 void HubConnection::spell_checker_guesses(i64, Utf16String, IPC::Reply<Vector<Utf16String>> reply) { reply({}); }
 void HubConnection::spell_checker_suggest(i64, Utf16String, u32, IPC::Reply<Optional<Web::WritingSuggestion>> reply) { reply({}); }
@@ -1210,18 +1489,8 @@ void HubConnection::extension_suggestions_changed(u64, u64, u64, Vector<WebView:
 void HubConnection::extension_default_suggestion_changed(u64, String) { }
 void HubConnection::extension_theme_changed(u64, String) { }
 void HubConnection::extension_shortcuts_changed(Vector<String>, Vector<String>, Vector<Hub::ExtensionKeyword>) { }
-void HubConnection::extension_actions_changed(Vector<Hub::ExtensionAction>, bool) { }
 void HubConnection::extension_sidebar_visibility(u64, bool) { }
 void HubConnection::extension_sidebar_close(u64) { }
-void HubConnection::extension_popup_resize(u64, Gfx::IntSize) { }
-void HubConnection::extension_popup_show(u64) { }
-void HubConnection::extension_popup_close(u64) { }
-void HubConnection::extension_notice(String, String) { }
-void HubConnection::choose_extension_to_install() { }
-void HubConnection::translator_create_session(u64, String, String, bool) { }
-void HubConnection::translator_choose_session_model_again(u64, bool) { }
-void HubConnection::translator_close_session(u64) { }
-void HubConnection::translator_open_language_download_settings() { }
 void HubConnection::system_prompt_did_open() { }
 void HubConnection::system_prompt_did_close() { }
 void HubConnection::gamepad_start(bool) { }
@@ -1255,7 +1524,6 @@ void HubConnection::view_dismiss_passkey_prompt(u64 view_id)
 void HubConnection::view_show_passkey_message(u64, WebView::PasskeyMessage, String) { }
 void HubConnection::view_request_dictionary_lookup(u64, WebView::DictionaryLookup, Gfx::IntPoint) { }
 void HubConnection::view_update_zoom(u64) { }
-void HubConnection::view_navigation_load_start(u64, URL::URL) { }
 void HubConnection::view_navigation_load_finish(u64, URL::URL) { }
 void HubConnection::view_accept_presented_backing_store(u64, i32, Gfx::IntRect) { }
 void HubConnection::page_host_set_remote_layer(u64, Compositing::RemoteLayerHostHandle) { }

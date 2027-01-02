@@ -7,6 +7,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.KeyStore
 import java.security.cert.X509Certificate
+import java.util.Locale
 import java.util.zip.ZipInputStream
 
 /** The files that the engine needs, all of them in the storage that only this application can read. */
@@ -26,12 +27,23 @@ class EngineFiles(private val context: Context) {
     /** Programs run from here alone: the system does not let an application run what it wrote itself. */
     val libraries: String = context.applicationInfo.nativeLibraryDir
 
-    fun prepare() {
+    /**
+     * @param accent the color that the user chose, in which pages show selected text, for light and for dark ones.
+     */
+    fun prepare(accent: Pair<Int, Int>) {
         listOf(root, profile, downloads, cache, runtime).forEach { directory ->
             if (!directory.isDirectory && !directory.mkdirs()) throw IOException("No directory at $directory")
         }
         unpackResources()
+        colorTheme(File(resources, "themes/Default.ini"), accent.first)
+        colorTheme(File(resources, "themes/Dark.ini"), accent.second)
         exportCertificates()
+    }
+
+    private fun colorTheme(file: File, accent: Int) {
+        val text = file.readText()
+        val colored = withAccent(text, accent)
+        if (text != colored) file.writeText(colored)
     }
 
     private fun unpackResources() {
@@ -67,6 +79,21 @@ class EngineFiles(private val context: Context) {
     }
 
     companion object {
+        /** How much of its color selected text has behind it, so that it can still be read. */
+        private const val SELECTION_ALPHA = "59"
+
+        /** The colors of pages, as the engine reads them when it starts, with another accent. */
+        internal fun withAccent(theme: String, accent: Int): String {
+            val color = "#%06x".format(Locale.ROOT, accent and 0xffffff)
+            return theme.lines().joinToString("\n") { line ->
+                when (val name = line.substringBefore('=')) {
+                    "Accent" -> "$name=$color"
+                    "Selection", "LightSelection", "DarkSelection" -> "$name=$color$SELECTION_ALPHA"
+                    else -> line
+                }
+            }
+        }
+
         internal fun encodeCertificates(certificates: List<X509Certificate>): String = buildString {
             certificates.map { it.encoded }.sortedBy { it.contentHashCode() }.forEach { encoded ->
                 append("-----BEGIN CERTIFICATE-----\n")

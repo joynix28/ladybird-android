@@ -93,6 +93,7 @@ private fun ColumnScope.MainMenu(
     MenuRow(R.drawable.ic_key, R.string.passwords, choose { actions.open(Screen.Passwords) }, tag = "menu_passwords")
     Separator()
     if (page != null && viewId != null) {
+        ExtensionButtons(browser, page, onPress = choose {})
         MenuRow(R.drawable.ic_find, R.string.action_find, choose(actions::find), tag = "menu_find")
         MenuRow(R.drawable.ic_reader, R.string.action_reader, choose { actions.open(Screen.Reader) }, tag = "menu_reader")
         SwitchRow(

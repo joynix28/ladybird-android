@@ -95,6 +95,7 @@ private:
     virtual void extension_theme_changed(u64 window_key, String colors_json) override;
     virtual void extension_shortcuts_changed(Vector<String>, Vector<String>, Vector<Hub::ExtensionKeyword>) override;
     virtual void extension_actions_changed(Vector<Hub::ExtensionAction> actions, bool has_loaded_extensions) override;
+    virtual void installed_extensions_changed(String) override { }
     virtual void extension_sidebar_open(u64 view_id, u64 window_key, String extension_id) override;
     virtual void extension_sidebar_visibility(u64 view_id, bool visible) override;
     virtual void extension_sidebar_close(u64 view_id) override;

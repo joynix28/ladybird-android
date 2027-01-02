@@ -254,6 +254,9 @@ endpoint HubServer
     extension_popup_did_show(u64 view_id) =|
     extension_popup_dismissed(u64 view_id) =|
     install_extension_from_file(ByteString path) =|
+    set_installed_extension_enabled(String extension_id, bool enabled) =|
+    set_installed_extension_private_browsing_allowed(String extension_id, bool allowed) =|
+    remove_installed_extension(String extension_id) =|
     notification_shown(u64 id) =|
     notification_failed(u64 id) =|
     notification_clicked(u64 id) =|
@@ -302,6 +305,10 @@ endpoint HubServer
     view_enqueue_pinch_event(u64 view_id, Web::PinchEvent event) =|
     view_load(u64 view_id, URL::URL url, Web::Bindings::NavigationHistoryBehavior history_behavior) =|
     view_check_single_word_search(u64 view_id, String input) => async (URL::URL url)
+    // Writes a PNG file of all of the page, which is how the UI prints it.
+    view_write_picture_of_page(u64 view_id, ByteString path) => async (bool written)
+    // Writes the source of the page to a file, which is how the UI keeps a page.
+    view_write_source_of_page(u64 view_id, ByteString path) => async (bool written)
     view_find_in_page(u64 view_id, Utf16String query, AK::CaseSensitivity case_sensitivity) =|
     view_set_window_position(u64 view_id, Gfx::IntPoint position) =|
     view_set_window_size(u64 view_id, Gfx::IntSize size) =|

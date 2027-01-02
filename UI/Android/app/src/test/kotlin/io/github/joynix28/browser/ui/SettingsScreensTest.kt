@@ -3,18 +3,21 @@ package io.github.joynix28.browser.ui
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.joynix28.browser.engine.InstalledExtension
+import io.github.joynix28.browser.extensions.BundledExtension
 import io.github.joynix28.browser.settings.Accent
 import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.settings.DownloadRemoval
 import io.github.joynix28.browser.settings.LinkOpening
-import io.github.joynix28.browser.settings.Shield
+import io.github.joynix28.browser.settings.Technology
 import io.github.joynix28.browser.settings.Theme
 import io.github.joynix28.browser.settings.ToolbarLayout
 import io.github.joynix28.browser.settings.ToolbarPosition
@@ -46,6 +49,8 @@ class SettingsScreensTest {
         }
 
         override fun goBack() {}
+
+        override fun leave() {}
     }
 
     private fun scrollTo(tag: String) {
@@ -87,19 +92,37 @@ class SettingsScreensTest {
         assertEquals(Accent.Purple, settings.look.accent)
     }
 
+    private fun extension(id: String, name: String) = InstalledExtension(
+        id = id,
+        name = name,
+        version = "1.2",
+        isEnabled = true,
+        isRunning = true,
+        isAllowedInPrivateTabs = true,
+        hasOptions = true,
+        error = null,
+        rights = emptyList(),
+    )
+
     @Test
-    fun `a shield can be taken down on its own`() {
+    fun `a blocker can be turned off or opened from the protection`() {
+        val changes = mutableListOf<Pair<String, Boolean>>()
+        var opened: String? = null
         compose.setContent {
             BrowserTheme(settings) {
                 ProtectionScreen(
                     settings,
-                    blockedTotal = 12,
+                    extensions = listOf(extension(BundledExtension.Ghostery.id, "Ghostery"), extension("notes@example.com", "Notes")),
                     actions = object : ProtectionActions {
                         override fun change(change: (BrowserSettings) -> BrowserSettings) = actions.change(change)
 
-                        override fun openLists() {}
+                        override fun setExtensionEnabled(id: String, isEnabled: Boolean) {
+                            changes += id to isEnabled
+                        }
 
-                        override fun openRules() {}
+                        override fun openExtension(id: String) {
+                            opened = id
+                        }
 
                         override fun clearSiteData() {}
                     },
@@ -107,11 +130,14 @@ class SettingsScreensTest {
                 )
             }
         }
-        compose.onNode(hasText("12 things", substring = true)).assertIsDisplayed()
-        assertTrue(Shield.Ads in settings.protection.shields)
-        scrollTo("shield_ads")
-        compose.onNodeWithTag("shield_ads").performClick()
-        assertFalse(Shield.Ads in settings.protection.shields)
+        compose.onNodeWithText("Notes").assertDoesNotExist()
+        compose.onNodeWithText("Ghostery").performClick()
+        assertEquals(BundledExtension.Ghostery.id, opened)
+        compose.onAllNodes(isToggleable()).onFirst().performClick()
+        assertEquals(listOf(BundledExtension.Ghostery.id to false), changes)
+        scrollTo("refuse_unencrypted")
+        compose.onNodeWithTag("refuse_unencrypted").performClick()
+        assertTrue(Technology.UnencryptedPages in settings.protection.blocked)
     }
 
     @Test

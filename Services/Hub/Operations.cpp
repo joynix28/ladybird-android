@@ -688,6 +688,22 @@ void hub_install_extension_from_file(Arguments::InstallExtensionFromFile& argume
     Application::the().begin_extension_install(path);
 }
 
+void hub_set_installed_extension_enabled(Arguments::SetInstalledExtensionEnabled& arguments)
+{
+    Application::the().set_installed_extension_enabled(arguments.extension_id, arguments.enabled);
+}
+
+void hub_set_installed_extension_private_browsing_allowed(Arguments::SetInstalledExtensionPrivateBrowsingAllowed& arguments)
+{
+    // NB: The user hears of an error already.
+    (void)Application::the().set_installed_extension_private_browsing_allowed(arguments.extension_id, arguments.allowed);
+}
+
+void hub_remove_installed_extension(Arguments::RemoveInstalledExtension& arguments)
+{
+    Application::the().remove_installed_extension(arguments.extension_id);
+}
+
 void hub_notification_shown(u64 id)
 {
     if (auto* backend = NotificationBackendInUI::the(); backend && backend->on_shown)
@@ -870,6 +886,16 @@ void hub_view_load(View* view, Arguments::ViewLoad& arguments)
 void hub_view_check_single_word_search(View* view, Arguments::ViewCheckSingleWordSearch& arguments, PendingReply* reply)
 {
     WebView::check_single_word_search(arguments.input, view->session(), Answer { reply });
+}
+
+void hub_view_write_picture_of_page(View* view, Arguments::ViewWritePictureOfPage& arguments, PendingReply* reply)
+{
+    view->write_picture_of_page(move(arguments.path), Answer { reply });
+}
+
+void hub_view_write_source_of_page(View* view, Arguments::ViewWriteSourceOfPage& arguments, PendingReply* reply)
+{
+    view->write_source_of_page(move(arguments.path), Answer { reply });
 }
 
 void hub_page_host_create(u64 page_host_id)

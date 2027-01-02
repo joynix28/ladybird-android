@@ -1601,6 +1601,16 @@ void ConnectionFromClient::get_source(Web::PageId page_id)
     }
 }
 
+void ConnectionFromClient::request_source(Web::PageId page_id, IPC::Reply<String> reply)
+{
+    String source;
+    if (auto page = this->page(page_id); page.has_value()) {
+        if (auto doc = page->page().local_top_level_document())
+            source = doc->source().to_utf8();
+    }
+    reply(move(source));
+}
+
 void ConnectionFromClient::inspect_dom_tree(Web::PageId page_id, IPC::Reply<String> reply)
 {
     if (auto page = this->page(page_id); page.has_value()) {

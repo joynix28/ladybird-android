@@ -497,6 +497,8 @@ endpoint HubClient
     extension_theme_changed(u64 window_key, String colors_json) =|
     extension_shortcuts_changed(Vector<String> shortcuts, Vector<String> private_shortcuts, Vector<Hub::ExtensionKeyword> keywords) =|
     extension_actions_changed(Vector<Hub::ExtensionAction> actions, bool has_loaded_extensions) =|
+    // The extensions that are installed, as about:extensions lists them.
+    installed_extensions_changed(String extensions_json) =|
     extension_sidebar_open(u64 view_id, u64 window_key, String extension_id) =|
     extension_sidebar_visibility(u64 view_id, bool visible) =|
     extension_sidebar_close(u64 view_id) =|

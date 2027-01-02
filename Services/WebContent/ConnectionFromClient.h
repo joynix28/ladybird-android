@@ -195,6 +195,7 @@ private:
     virtual void set_page_options(Web::PageId, WebView::PageOptions) override;
     virtual void debug_request(Web::PageId page_id, ByteString, ByteString) override;
     virtual void get_source(Web::PageId page_id) override;
+    virtual void request_source(Web::PageId page_id, IPC::Reply<String> reply) override;
     virtual void inspect_dom_tree(Web::PageId page_id, IPC::Reply<String> reply) override;
     virtual void inspect_storage(Web::PageId page_id, Web::StorageAPI::StorageEndpointType storage_endpoint, IPC::Reply<JsonValue> reply) override;
     // Web::StorageAPI::StorageAreaMirrorClient: the mirrors' link to the browser process, which owns the storage.

@@ -62,7 +62,11 @@ namespace Web {
 #    error Unknown OS
 #endif
 
-#define ENGINE_NAME "Ladybird"
+#if defined(AK_OS_ANDROID)
+#    define ENGINE_NAME BROWSER_NAME
+#else
+#    define ENGINE_NAME "Ladybird"
+#endif
 
 // NB: Some web servers treat us very badly unless we pretend to be one of the major browsers.
 //     This token is appended to the User-Agent string to improve compatibility.

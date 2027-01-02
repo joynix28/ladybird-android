@@ -252,6 +252,7 @@ fun ChoiceRow(
     @DrawableRes icon: Int? = null,
     detail: String? = null,
     isEnabled: Boolean = true,
+    leading: @Composable (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
@@ -267,6 +268,8 @@ fun ChoiceRow(
     ) {
         if (icon != null) {
             BrowserIcon(icon, null, Modifier.padding(end = 20.dp).size(24.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (leading != null) {
+            Box(Modifier.padding(end = 20.dp)) { leading() }
         }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)

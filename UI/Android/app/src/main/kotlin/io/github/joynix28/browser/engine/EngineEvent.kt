@@ -19,8 +19,6 @@ data class PageState(
     val hasCrashed: Boolean = false,
     val ranOutOfMemory: Boolean = false,
     val backgroundColor: Int = 0,
-    val blockedCount: Int = 0,
-    val blockedHosts: List<BlockedHost> = emptyList(),
     /** The site as the blocker names it, for the sites on which it is off. */
     val site: String? = null,
     val origin: String? = null,
@@ -30,9 +28,6 @@ data class PageState(
     /** In the order of `WebView::TabIndicator`. */
     enum class Indicator { PlayingAudio, UsingLocation, UsingMicrophone, UsingCamera, SharingDisplay }
 }
-
-/** Where something was from that the blocker kept from loading, and how many there were. */
-data class BlockedHost(val host: String, val count: Int)
 
 /** In the order of `WebView::PermissionDecision`. */
 enum class PermissionDecision { Allow, AllowOnce, Block }
@@ -199,6 +194,25 @@ sealed interface Question {
     // The application answers the rest of these without asking the user, or has the system ask.
 
     data class CaptureAuthorization(override val id: Long, val permission: Permission) : Question {
+        override val viewId = null
+    }
+
+    /** Whether an extension is installed, which may do what the groups say. */
+    data class InstallExtension(
+        override val id: Long,
+        val title: String,
+        val version: String,
+        val rights: List<ExtensionRights>,
+        /** Whether the developers of Firefox looked at it, and nobody changed it since. */
+        val isSigned: Boolean,
+        val isUpdate: Boolean,
+    ) : Question {
+        override val viewId = null
+    }
+
+    /** Whether an extension may do more than it could when it was installed. */
+    data class GrantExtensionRights(override val id: Long, val title: String, val rights: List<ExtensionRights>) :
+        Question {
         override val viewId = null
     }
 
@@ -408,6 +422,39 @@ sealed interface EngineEvent {
 
     data class QuestionWithdrawn(val id: Long) : EngineEvent
 
+    // --- Extensions
+
+    data class ExtensionsInstalled(val extensions: List<InstalledExtension>) : EngineEvent
+
+    data class ExtensionButtonsChanged(val buttons: List<ExtensionButton>) : EngineEvent
+
+    /** What became of an extension that was installed or changed, or why that failed. */
+    data class ExtensionNotice(val title: String, val text: String) : EngineEvent
+
+    /** The page of an extension wants the user to pick a file with an extension. */
+    data object ExtensionWanted : EngineEvent
+
+    /**
+     * The button of an extension opens a page, for the page in another view.
+     *
+     * @param height in the pixels of the page.
+     */
+    data class ExtensionPopupOpened(val viewId: Long, val ownerViewId: Long, val extensionId: String, val height: Int) :
+        EngineEvent
+
+    data class ExtensionPopupResized(val viewId: Long, val height: Int) : EngineEvent
+
+    /** There is something to see of the page now. */
+    data class ExtensionPopupReady(val viewId: Long) : EngineEvent
+
+    data class ExtensionPopupClosed(val viewId: Long) : EngineEvent
+
+    /** A page goes somewhere, which has not answered yet. */
+    data class NavigationStarted(val viewId: Long, val url: String) : EngineEvent
+
+    /** A picture of all of the page was asked for. */
+    data class PictureWritten(val viewId: Long, val path: String, val isComplete: Boolean) : EngineEvent
+
     data class ClipboardSet(val text: String?, val html: String?, val image: String?) : EngineEvent
 
     data class DownloadChanged(val download: DownloadState) : EngineEvent
@@ -502,6 +549,17 @@ sealed interface EngineEvent {
                     json.text("title").orEmpty(),
                 )
                 "loadFinished" -> LoadFinished(viewId, json.text("url").orEmpty())
+                "navigationStarted" -> NavigationStarted(viewId, json.text("url") ?: return null)
+                "pictureWritten" -> PictureWritten(viewId, json.text("path") ?: return null, json.boolean("isComplete"))
+                "extensionPopupOpened" -> ExtensionPopupOpened(
+                    viewId,
+                    json.long("owner") ?: return null,
+                    json.text("extension") ?: return null,
+                    json.int("height") ?: 0,
+                )
+                "extensionPopupResized" -> ExtensionPopupResized(viewId, json.int("height") ?: 0)
+                "extensionPopupReady" -> ExtensionPopupReady(viewId)
+                "extensionPopupClosed" -> ExtensionPopupClosed(viewId)
                 "pageCrashed" -> PageCrashed(viewId, json.boolean("ranOutOfMemory"))
                 "inputMethodChanged" -> InputMethodChanged(viewId, parseInputMethodState(json))
                 "findResult" -> FindResult(viewId, json.int("current") ?: 0, json.int("total"))
@@ -525,6 +583,10 @@ sealed interface EngineEvent {
                 "accessibilityFocusChanged" -> AccessibilityFocusChanged(viewId, json.long("node") ?: return null)
                 "question" -> QuestionAsked(parseQuestion(json) ?: return null)
                 "questionWithdrawn" -> QuestionWithdrawn(json.long("id") ?: return null)
+                "installedExtensions" -> ExtensionsInstalled(parseInstalledExtensions(json))
+                "extensionButtons" -> ExtensionButtonsChanged(parseExtensionButtons(json))
+                "extensionNotice" -> ExtensionNotice(json.text("title").orEmpty(), json.text("text").orEmpty())
+                "chooseExtension" -> ExtensionWanted
                 "clipboardSet" -> ClipboardSet(json.text("text"), json.text("html"), json.text("image"))
                 "downloadChanged" -> DownloadChanged(parseDownload(json) ?: return null)
                 "downloadRemoved" -> DownloadRemoved(json.long("id") ?: return null)
@@ -573,10 +635,6 @@ private fun parsePageState(json: JsonObject): PageState {
         hasCrashed = state.boolean("hasCrashed"),
         ranOutOfMemory = state.boolean("ranOutOfMemory"),
         backgroundColor = state.int("backgroundColor") ?: 0,
-        blockedCount = state.int("blockedCount") ?: 0,
-        blockedHosts = state.objects("blockedHosts").mapNotNull { blocked ->
-            BlockedHost(blocked.text("host") ?: return@mapNotNull null, blocked.int("count") ?: 1)
-        },
         site = state.text("site"),
         origin = state.text("origin"),
         indicators = state.ordinals("indicators"),
@@ -724,6 +782,16 @@ private fun parseQuestion(json: JsonObject): Question? {
         "files" -> Question.PickFiles(id, viewId, json.texts("types"), json.boolean("allowsMultiple"))
         "captureAuthorization" ->
             Question.CaptureAuthorization(id, Permission.fromEngineName(json.text("device")) ?: return null)
+        "extensionInstall" -> Question.InstallExtension(
+            id,
+            json.text("title").orEmpty(),
+            json.text("version").orEmpty(),
+            parseExtensionRights(json, "groups"),
+            json.boolean("isSigned"),
+            json.boolean("isUpdate"),
+        )
+        "extensionPermissions" ->
+            Question.GrantExtensionRights(id, json.text("title").orEmpty(), parseExtensionRights(json, "groups"))
         "mediaKeys" -> Question.MediaKeys(id, viewId, origin, json.text("request")?.let(::jsonObjectOf) ?: return null)
         "clipboard" -> Question.ReadClipboard(id)
         "downloadPath" -> Question.DownloadPath(id, json.text("file").orEmpty())

@@ -172,6 +172,7 @@ void Engine::update_ui_info(JsonObject const& configuration)
     m_ui_info.microphone_authorization = authorization("hasMicrophonePermission"sv);
     m_ui_info.camera_authorization = authorization("hasCameraPermission"sv);
     m_ui_info.supports_picture_in_picture = true;
+    m_ui_info.has_translator = true;
     m_ui_info.has_location_source = true;
     m_ui_info.location_authorization = Core::GeolocationAuthorization::Unknown;
     m_ui_info.supports_private_browsing_windows = true;
@@ -214,7 +215,6 @@ ErrorOr<Hub::InitialState> Engine::start_hub()
 ErrorOr<void> Engine::launch()
 {
     auto state = TRY(start_hub());
-    m_hub->async_ui_did_start();
 
     JsonObject event;
     event.set("event"sv, "engineStarted"sv);
@@ -435,6 +435,33 @@ void Engine::execute(StringView name, JsonObject const& command)
             m_hub->async_notification_closed(id, command.get_bool("byUser"sv).value_or(false));
         return;
     }
+    // The application told the Hub of its tabs by now, which the extensions ask for as soon as they run.
+    if (name == "startExtensions"sv) {
+        m_hub->async_ui_did_start();
+        return;
+    }
+    if (name == "installExtension"sv) {
+        m_hub->async_install_extension_from_file(text(command, "path"sv).to_byte_string());
+        return;
+    }
+    if (name == "setExtensionEnabled"sv) {
+        m_hub->async_set_installed_extension_enabled(MUST(String::from_utf8(text(command, "extension"sv))), command.get_bool("isEnabled"sv).value_or(false));
+        return;
+    }
+    if (name == "setExtensionAllowedInPrivateTabs"sv) {
+        m_hub->async_set_installed_extension_private_browsing_allowed(MUST(String::from_utf8(text(command, "extension"sv))), command.get_bool("isAllowed"sv).value_or(false));
+        return;
+    }
+    if (name == "removeExtension"sv) {
+        m_hub->async_remove_installed_extension(MUST(String::from_utf8(text(command, "extension"sv))));
+        return;
+    }
+    if (name == "translationLanguagesChanged"sv) {
+        m_hub->async_translator_languages_changed();
+        return;
+    }
+    if (name == "reportTabs"sv)
+        return report_tabs(command);
     if (name == "browserPageMessage"sv) {
         auto data = command.get("data"sv);
         m_hub->async_send_web_ui_message(command.get_u64("page"sv).value_or(0), MUST(String::from_utf8(text(command, "name"sv))), data.has_value() ? JsonValue { *data } : JsonValue {});
@@ -449,6 +476,26 @@ void Engine::execute(StringView name, JsonObject const& command)
         return;
     if (!execute_for_tab(name, *tab, command))
         warnln("The application sent an unknown command: {}", name);
+}
+
+// Tells extensions of the tabs, in their order.
+void Engine::report_tabs(JsonObject const& command)
+{
+    WebView::WindowReport report;
+    report.is_private = command.get_bool("isPrivate"sv).value_or(false);
+    report.window_key = report.is_private ? HubConnection::private_window_key : HubConnection::window_key;
+    report.is_focused = command.get_bool("isFocused"sv).value_or(false);
+    report.is_closing = command.get_bool("isClosing"sv).value_or(false);
+    report.state = WebView::WindowState::Maximized;
+    report.current_index = command.get_u32("current"sv);
+    if (auto views = command.get_array("views"sv); views.has_value()) {
+        views->for_each([&](JsonValue const& view) {
+            // NB: The Hub takes no report of a view that it does not have any more.
+            auto view_id = view.get_u64();
+            report.view_ids.append(view_id.has_value() && find_tab(*view_id) ? view_id : Optional<u64> {});
+        });
+    }
+    m_hub->async_window_did_report(move(report));
 }
 
 bool Engine::execute_for_download(StringView name, JsonObject const& command)
@@ -511,6 +558,13 @@ bool Engine::execute_for_tab(StringView name, Tab& tab, JsonObject const& comman
         // The user closed the window, or went back to the page, where the video goes on.
         tab.set_shown(false);
         hub.async_pip_did_close(view_id, command.get_bool("keepsPlaying"sv).value_or(false));
+    } else if (name == "clickExtension"sv) {
+        auto kind = command.get_u32("kind"sv).value_or(0) == to_underlying(WebView::ExtensionButton::PageAction) ? WebView::ExtensionButton::PageAction : WebView::ExtensionButton::Action;
+        hub.async_extension_action_clicked(view_id, MUST(String::from_utf8(text(command, "extension"sv))), kind, 0, 0);
+    } else if (name == "openExtensionOptions"sv) {
+        hub.async_open_extension_options_page(view_id, MUST(String::from_utf8(text(command, "extension"sv))));
+    } else if (name == "closeExtensionPopup"sv) {
+        hub.async_extension_popup_dismissed(view_id);
     } else if (name == "putTabToSleep"sv) {
         // Its history, with how far its pages were scrolled, waits here until the user comes back to it.
         if (auto history = hub.view_session_history_snapshot(view_id); history.has_value())
@@ -641,6 +695,24 @@ bool Engine::execute_for_tab(StringView name, Tab& tab, JsonObject const& comman
                 event.set("path"sv, MUST(String::from_utf8(path)));
             JavaApplication::send(event);
         });
+    } else if (name == "writePicture"sv || name == "writeSource"sv) {
+        auto path = text(command, "path"sv).to_byte_string();
+        auto did_write = [view_id, path, is_picture = name == "writePicture"sv](auto reply) {
+            JsonObject event;
+            event.set("event"sv, is_picture ? "pictureWritten"sv : "sourceWritten"sv);
+            event.set("view"sv, view_id);
+            event.set("path"sv, MUST(String::from_utf8(path.view())));
+            event.set("isComplete"sv, !reply.is_error() && reply.value());
+            JavaApplication::send(event);
+        };
+        if (name == "writePicture"sv)
+            hub.async_view_write_picture_of_page(view_id, path, move(did_write));
+        else
+            hub.async_view_write_source_of_page(view_id, path, move(did_write));
+    } else if (name == "translate"sv) {
+        hub.async_view_translate_to(view_id, MUST(String::from_utf8(text(command, "language"sv))));
+    } else if (name == "showOriginal"sv) {
+        hub.async_view_show_original(view_id);
     } else if (name == "fillInFields"sv) {
         auto origin_url = URL::Parser::basic_parse(text(command, "origin"sv));
         if (!origin_url.has_value())

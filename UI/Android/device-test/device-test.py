@@ -30,6 +30,9 @@ ACTIVITY = f"{APPLICATION}/.MainActivity"
 PAGES = Path(__file__).resolve().parent / "pages"
 PORT = 8017
 
+# The extensions that the browser comes with, by what Mozilla knows them by.
+EXTENSIONS = {"ghostery": "firefox@ghostery.com", "ublock": "uBOLite@raymondhill.net"}
+
 
 def adb(*arguments: str, check: bool = True, timeout: float = 120, binary: bool = False):
     result = subprocess.run(["adb", *arguments], capture_output=True, timeout=timeout)
@@ -61,9 +64,11 @@ class Device:
         self.output = output
         self.step = 0
 
-    def nodes(self) -> list[Node]:
+    def nodes(self, all_windows: bool = False) -> list[Node]:
+        """What is on the screen. What floats above the browser, such as the buttons for text, is in a window of its own."""
+        options = ["--windows"] if all_windows else []
         for _ in range(3):
-            shell("uiautomator", "dump", "/sdcard/window.xml", check=False, timeout=60)
+            shell("uiautomator", "dump", *options, "/sdcard/window.xml", check=False, timeout=60)
             text = shell("cat", "/sdcard/window.xml", check=False)
             start = text.find("<?xml")
             if start >= 0:
@@ -74,8 +79,8 @@ class Device:
             time.sleep(1)
         return []
 
-    def find(self, wanted: str, by: str = "any") -> Node | None:
-        for node in self.nodes():
+    def find(self, wanted: str, by: str = "any", all_windows: bool = False) -> Node | None:
+        for node in self.nodes(all_windows):
             if by in ("any", "tag") and node.tag == wanted:
                 return node
             if by in ("any", "text") and (wanted in node.text or wanted in node.description):
@@ -84,10 +89,10 @@ class Device:
                 return node
         return None
 
-    def wait_for(self, wanted: str, seconds: float = 30, by: str = "any") -> Node:
+    def wait_for(self, wanted: str, seconds: float = 30, by: str = "any", all_windows: bool = False) -> Node:
         deadline = time.monotonic() + seconds
         while True:
-            node = self.find(wanted, by)
+            node = self.find(wanted, by, all_windows)
             if node:
                 return node
             if time.monotonic() > deadline:
@@ -251,7 +256,7 @@ class Tests:
         device.swipe((ex, ey), (width * 8 // 10, ey + height // 12), 900)
         time.sleep(1.5)
         device.screenshot("selection-larger")
-        device.tap(device.wait_for("Copy", 10, by="label"))
+        device.tap(device.wait_for("Copy", 15, by="label", all_windows=True))
         device.wait_for("The page saw something copied", 15)
 
     def test_download(self) -> None:
@@ -284,6 +289,34 @@ class Tests:
         device.screenshot("reader")
         device.key("KEYCODE_BACK")
 
+    def test_extensions(self) -> None:
+        """The extensions that the browser comes with are there, and their buttons open their pages."""
+        device = self.device
+        device.tap(device.wait_for("toolbar_menu", 15, by="tag"))
+        device.tap(device.wait_for("menu_settings", 15, by="tag"))
+        device.tap(self.scroll_to("settings_extensions"))
+        for identifier in EXTENSIONS.values():
+            device.wait_for(f"extension_{identifier}", 60, by="tag")
+        time.sleep(3)
+        device.screenshot("extensions")
+        device.tap(device.wait_for(f"extension_{EXTENSIONS['ghostery']}", 15, by="tag"))
+        device.wait_for("extension", 15, by="tag")
+        time.sleep(1)
+        device.screenshot("extension")
+        for _ in range(3):
+            device.key("KEYCODE_BACK")
+            time.sleep(1)
+        device.open(f"http://localhost:{PORT}/index.html")
+        device.wait_for("Device test page", 30)
+        for name, identifier in EXTENSIONS.items():
+            device.tap(device.wait_for("toolbar_menu", 15, by="tag"))
+            device.tap(device.wait_for(f"extension_button_{identifier}", 20, by="tag"))
+            device.wait_for("extension_popup", 20, by="tag")
+            time.sleep(5)
+            device.screenshot(f"popup-{name}")
+            device.key("KEYCODE_BACK")
+            time.sleep(1)
+
     def test_french_in_the_dark(self) -> None:
         """The screens hold French, whose words are longer, and dark colors."""
         device = self.device
@@ -297,7 +330,7 @@ class Tests:
             time.sleep(1)
             device.screenshot("french-home")
             device.tap(device.wait_for("toolbar_menu", 15, by="tag"))
-            device.wait_for("bookmark", 15, by="tag")
+            device.wait_for("menu_settings", 15, by="tag")
             time.sleep(1)
             device.screenshot("french-menu")
             device.tap(device.wait_for("menu_settings", 15, by="tag"))
@@ -429,14 +462,8 @@ class Tests:
         assert not failed, f"these were shown: {', '.join(failed)}"
 
     def online_test_blocker(self) -> None:
-        """The lists are there, and block advertising."""
+        """The extensions block advertising."""
         device = self.device
-        for _ in range(30):
-            sizes = shell("run-as", APPLICATION, "find", ".", "-path", "*ContentBlocking/Lists/*", "-type", "f", check=False)
-            if "malware" in sizes and "easyList" in sizes:
-                break
-            time.sleep(4)
-        print("        " + " ".join(line.rsplit("/", 1)[-1] for line in sizes.splitlines()), flush=True)
         device.open(f"http://localhost:{PORT}/advertising.html")
         self.read_report("blocker", 60)
 

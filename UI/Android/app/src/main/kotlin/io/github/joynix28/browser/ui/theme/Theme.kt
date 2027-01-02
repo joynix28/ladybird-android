@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.dynamicLightColorScheme
@@ -53,8 +55,10 @@ fun BrowserTheme(settings: BrowserSettings, isPrivate: Boolean = false, content:
             motionScheme = MotionScheme.standard(),
             shapes = shapes,
             typography = BrowserTypography,
-            content = content,
-        )
+        ) {
+            // NB: What is not on a surface of its own would be black otherwise, in the dark too.
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
+        }
     }
 }
 

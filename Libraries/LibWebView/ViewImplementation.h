@@ -817,6 +817,10 @@ public:
     };
     NonnullRefPtr<Core::Promise<LexicalPath>> take_screenshot(ScreenshotType);
     void take_and_save_screenshot(ScreenshotType);
+    // Writes a PNG file of all of the page, and calls back with whether it could.
+    void write_picture_of_page(ByteString path, Function<void(bool)> on_complete);
+    // The same for the source of the page.
+    void write_source_of_page(ByteString path, Function<void(bool)> on_complete);
     void save_screenshot(Gfx::Bitmap const&);
     NonnullRefPtr<Core::Promise<LexicalPath>> take_dom_node_screenshot(Web::UniqueNodeID);
     virtual void did_receive_screenshot(Badge<ViewImplementation>, Gfx::ShareableBitmap const&);

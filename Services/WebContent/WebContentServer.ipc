@@ -197,6 +197,8 @@ endpoint WebContentServer routed by Web::PageId page_id
     set_page_options(Web::PageId page_id, WebView::PageOptions options) =|
     debug_request(Web::PageId page_id, ByteString request, ByteString argument) =|
     get_source(Web::PageId page_id) =|
+    // The source of the document as it came, which is empty if there is none.
+    request_source(Web::PageId page_id) => async (String source)
     inspect_dom_tree(Web::PageId page_id) => async (String dom_tree)
     inspect_storage(Web::PageId page_id, Web::StorageAPI::StorageEndpointType storage_endpoint) => async (JsonValue storage_items)
     storage_area_changed(Web::StorageAPI::StorageAreaId area_id, Optional<Utf16String> key, Optional<Utf16String> old_value, Optional<Utf16String> new_value, String url) =|

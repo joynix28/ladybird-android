@@ -185,9 +185,15 @@ void ExtensionsUI::installed_extensions_changed()
         if (page->has_client())
             page->load_extensions();
     }
+    Application::the().installed_extensions_did_change();
 }
 
 void ExtensionsUI::load_extensions()
+{
+    async_send_message("loadExtensions"sv, describe_installed_extensions());
+}
+
+JsonArray ExtensionsUI::describe_installed_extensions()
 {
     JsonArray extensions;
     for (auto const& extension : Application::extension_registry().installed()) {
@@ -242,7 +248,7 @@ void ExtensionsUI::load_extensions()
             add_commands(object, *loaded);
         extensions.must_append(move(object));
     }
-    async_send_message("loadExtensions"sv, move(extensions));
+    return extensions;
 }
 
 }

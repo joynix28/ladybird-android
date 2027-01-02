@@ -32,6 +32,10 @@ public:
     // The Hub has answered initialize(), so from now on the application cannot go on without it.
     void did_initialize() { m_did_initialize = true; }
 
+    // What extensions know the windows by: that of the private tabs, and that of the others.
+    static constexpr u64 window_key = 1;
+    static constexpr u64 private_window_key = 2;
+
     Tab* find_tab(u64 view_id);
     Tab& add_tab(u64 view_id, Hub::ViewState, u32 window = PageSurface::browser_window);
     // The view with the video that goes on in a small window of its own, if there is one.
@@ -78,6 +82,7 @@ private:
     virtual void extension_theme_changed(u64 window_key, String colors_json) override;
     virtual void extension_shortcuts_changed(Vector<String>, Vector<String>, Vector<Hub::ExtensionKeyword>) override;
     virtual void extension_actions_changed(Vector<Hub::ExtensionAction> actions, bool has_loaded_extensions) override;
+    virtual void installed_extensions_changed(String extensions_json) override;
     virtual void extension_sidebar_open(u64 view_id, u64 window_key, String extension_id) override;
     virtual void extension_sidebar_visibility(u64 view_id, bool visible) override;
     virtual void extension_sidebar_close(u64 view_id) override;

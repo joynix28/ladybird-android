@@ -147,7 +147,7 @@ impl LoadError {
             Self::InvalidArchive(_) | Self::NoManifest => "This file isn\u{2019}t an extension.",
             Self::InvalidManifest(error) => match error.kind {
                 ManifestErrorKind::Invalid => "The extension is damaged.",
-                ManifestErrorKind::Unsupported => "Ladybird doesn\u{2019}t support this kind of extension.",
+                ManifestErrorKind::Unsupported => "The browser doesn\u{2019}t support this kind of extension.",
                 ManifestErrorKind::TooLarge => "The extension is too large.",
             },
             Self::CorruptFile(_) | Self::InvalidLocale { .. } => "The extension is damaged.",
@@ -217,7 +217,7 @@ impl InstallError {
     /// What the user is told of the error, as LoadError::user_message() gives it.
     pub fn user_message(&self) -> &'static str {
         match self {
-            Self::NotOwner => "Another copy of Ladybird is using this profile.",
+            Self::NotOwner => "Another copy of the browser is using this profile.",
             Self::ReviewExisting => "Review or remove the existing copy in about:extensions first.",
             Self::MultipleCopies => "This package conflicts with an installed extension.",
             Self::NotAFile => "Choose a file, not a folder.",
@@ -1866,7 +1866,7 @@ impl ExtensionRegistry {
                 {
                     ("Review this extension to retry replacing the folder copy.", review)
                 } else {
-                    ("Turn this extension off and on, or restart Ladybird to load it.", false)
+                    ("Turn this extension off and on, or restart the browser to load it.", false)
                 }
             }
             LoadError::NeedsApproval { signer: Some(signer) }
@@ -5647,7 +5647,7 @@ mod tests {
                 .unwrap_err()
                 .user_message()
         };
-        let unsupported = "Ladybird doesn\u{2019}t support this kind of extension.";
+        let unsupported = "The browser doesn\u{2019}t support this kind of extension.";
         for keys in [
             r#""manifest_version": 3, "background": { "service_worker": "worker.js" }"#,
             r#""manifest_version": 1"#,

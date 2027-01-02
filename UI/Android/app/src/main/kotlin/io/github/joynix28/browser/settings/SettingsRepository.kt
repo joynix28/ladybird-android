@@ -36,13 +36,6 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { preferences -> write(preferences, change(read(preferences))) }
     }
 
-    /** How much the blocker kept from loading since the browser is here. */
-    val blockedTotal: Flow<Long> = store.data.map { it[Keys.blockedTotal] ?: 0 }.distinctUntilChanged()
-
-    suspend fun addBlocked(count: Int) {
-        store.edit { it[Keys.blockedTotal] = (it[Keys.blockedTotal] ?: 0) + count }
-    }
-
     /** When the browser last looked for a later version of itself, in milliseconds since 1970. */
     val lastUpdateCheck: Flow<Long> = store.data.map { it[Keys.lastUpdateCheck] ?: 0 }
 
@@ -54,7 +47,6 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val lastUpdateCheck = longPreferencesKey("last_update_check")
         val lookForUpdates = booleanPreferencesKey("look_for_updates")
         val getBetas = booleanPreferencesKey("get_betas")
-        val blockedTotal = longPreferencesKey("blocked_total")
         val theme = stringPreferencesKey("theme")
         val look = stringPreferencesKey("look")
         val searchEngine = stringPreferencesKey("search_engine")

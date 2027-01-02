@@ -43,6 +43,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.R
+import io.github.joynix28.browser.engine.ExtensionRights
 import io.github.joynix28.browser.engine.PermissionOutcome
 import io.github.joynix28.browser.engine.Question
 import io.github.joynix28.browser.engine.SelectItem
@@ -114,11 +115,39 @@ fun QuestionDialog(browser: Browser, question: Question) {
         }
         is Question.Select -> SelectSheet(question) { item -> answered { commands.answer(question, item) } }
         is Question.PickDate -> PickDateDialog(question) { value -> answered { commands.answer(question, value) } }
+        is Question.InstallExtension -> ExtensionDialog(
+            title = stringResource(if (question.isUpdate) R.string.extension_update_title else R.string.extension_install_title, question.title),
+            text = if (question.isSigned) null else stringResource(R.string.extension_unsigned),
+            rights = question.rights,
+            confirmLabel = stringResource(R.string.extension_install),
+        ) { accepted -> answered { commands.answer(question, accepted) } }
+        is Question.GrantExtensionRights -> ExtensionDialog(
+            title = stringResource(R.string.extension_grant_title, question.title),
+            text = null,
+            rights = question.rights,
+            confirmLabel = stringResource(R.string.extension_allow),
+        ) { accepted -> answered { commands.answer(question, accepted) } }
         is Question.PasskeyChoice -> PasskeyDialog(question) { index -> answered { commands.answer(question, index) } }
         // SystemRequests() and PermissionSheet() are for some of these, and the rest is answered without the user.
         else -> {}
     }
 }
+
+/** Whether an extension gets to do what it says. */
+@Composable
+private fun ExtensionDialog(title: String, text: String?, rights: List<ExtensionRights>, confirmLabel: String, onAnswer: (Boolean) -> Unit) =
+    AlertDialog(
+        onDismissRequest = { onAnswer(false) },
+        confirmButton = { Button({ onAnswer(true) }, Modifier.testTag("extension_confirm")) { Text(confirmLabel) } },
+        dismissButton = { TextButton({ onAnswer(false) }) { Text(stringResource(R.string.action_cancel)) } },
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (text != null) Text(text, color = MaterialTheme.colorScheme.error)
+                rights.forEach { RightsOfExtension(it) }
+            }
+        },
+    )
 
 /** Which account to sign in with, or whether to go on with the passkeys of this device. */
 @Composable

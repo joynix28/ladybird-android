@@ -12,6 +12,7 @@ import android.system.Os
 import android.util.Base64
 import android.util.Log
 import android.view.accessibility.AccessibilityManager
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import io.github.joynix28.browser.data.Bookmark
 import io.github.joynix28.browser.data.BookmarkFile
@@ -29,6 +30,9 @@ import io.github.joynix28.browser.engine.EngineEvent
 import io.github.joynix28.browser.engine.EngineFiles
 import io.github.joynix28.browser.engine.Question
 import io.github.joynix28.browser.engine.jsonArrayOf
+import io.github.joynix28.browser.extensions.ExtensionUpdates
+import io.github.joynix28.browser.extensions.Extensions
+import io.github.joynix28.browser.extensions.RemovedExtensions
 import io.github.joynix28.browser.home.HomePicture
 import io.github.joynix28.browser.home.ShortcutStore
 import io.github.joynix28.browser.location.LocationSource
@@ -58,6 +62,8 @@ import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.tabs.TabManager
 import io.github.joynix28.browser.ui.ClearableData
 import io.github.joynix28.browser.ui.Period
+import io.github.joynix28.browser.ui.theme.colorOfWallpaper
+import io.github.joynix28.browser.ui.theme.colorSchemeOf
 import io.github.joynix28.browser.updates.Updater
 import io.github.joynix28.browser.widget.WidgetUpdater
 import java.io.File
@@ -72,6 +78,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -148,12 +155,22 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
     )
     val appLinks = AppLinks(context)
 
+    /** What blocks ads and trackers, and whatever else the user adds. */
+    val extensions = Extensions(
+        context = context,
+        commands = engine.commands,
+        updates = ExtensionUpdates(
+            directory = File(context.cacheDir, "extensions"),
+            lastLook = File(context.filesDir, "extensions-looked-for"),
+        ),
+        scope = scope,
+        removed = RemovedExtensions(File(context.filesDir, "extensions-removed")),
+    )
+
     val updater = Updater(context, settingsRepository, scope)
     val searchEngineIcons = SearchEngineIcons(File(context.filesDir, "search-engines"))
     private val widgets = WidgetUpdater(context, this)
 
-    /** How much the blocker kept the pages that are open from loading, by their views. */
-    private val blockedCounts = mutableMapOf<Long, Int>()
     private var hasStarted = false
 
     /** Starts the engine, once there is a window for it. */
@@ -172,6 +189,7 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
                 webNotifications.handle(event)
                 logins.handle(event)
                 mediaKeys.handle(event)
+                extensions.handle(event)
                 record(event)
             }
         }
@@ -184,6 +202,8 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
             localFiles.removeUnused(tabs.state.value.tabs.map { it.url })
         }
         scope.launch { closeOldTabs() }
+        extensions.follow(tabs.state, engine.status)
+        extensions.start()
         shortcuts.start()
         homePicture.start()
         passkeySecret.setUsable(UserVerifier.canVerify(context))
@@ -193,6 +213,10 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         engine.start(
             environment = { environment(settingsRepository.settings.first()) },
             arguments = { engineOptions() ?: ENGINE_ARGUMENTS },
+            accent = {
+                val color = settingsRepository.settings.first().look.accentColor ?: colorOfWallpaper(context)
+                colorSchemeOf(color, isDark = false).primary.toArgb() to colorSchemeOf(color, isDark = true).primary.toArgb()
+            },
         )
     }
 
@@ -217,7 +241,7 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
             settingsRepository.settings,
             engine.status.filterIsInstance<Engine.Status.Running>(),
         ) { settings, status -> settings to status }.collect { (settings, status) ->
-            engine.commands.updateSettings(settings.toEngineSettings(userLanguages))
+            engine.commands.updateSettings(settings.toEngineSettings())
             engine.commands.updateEnvironment(environment(settings))
             tabs.opensDesktopSites = settings.requestsDesktopSites
             tabs.setUserAgent(status.userAgent)
@@ -285,6 +309,7 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
     private fun answerWithoutUser(question: Question): Boolean {
         when (question) {
             is Question.MediaKeys -> mediaKeys.handle(question)
+            is Question.InstallExtension -> return extensions.answer(question)
             is Question.ReadClipboard -> clipboard.answer(question)
             is Question.DownloadPath -> downloads.answer(question)
             is Question.Position -> location.answer(question)
@@ -318,8 +343,6 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
                 val icon = event.icon ?: return
                 if (!tab.isPrivate) database.icons().put(SiteIcon(host, Base64.decode(icon, Base64.DEFAULT)))
             }
-            is EngineEvent.TabChanged -> countBlocked(event.viewId, event.state.blockedCount)
-            is EngineEvent.TabClosed -> blockedCounts.remove(event.viewId)
             else -> {}
         }
     }
@@ -358,6 +381,16 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
             } else {
                 database.bookmarks().add(Bookmark(url = url, title = title, createdAt = System.currentTimeMillis()))
             }
+        }
+    }
+
+    /** Opens the page where an extension has its settings, in a tab of its own. */
+    fun openExtensionOptions(id: String) {
+        scope.launch {
+            // The engine needs to know which window the tab is for, which it knows from any page in it.
+            if (tabs.state.value.tabs.none { it.viewId != null }) tabs.open("about:blank")
+            val viewId = tabs.state.mapNotNull { state -> state.selected?.viewId ?: state.tabs.firstNotNullOfOrNull(Tab::viewId) }.first()
+            engine.commands.openExtensionOptions(viewId, id)
         }
     }
 
@@ -448,15 +481,6 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
     /** The regular tabs, be they open or only kept from the last time, as for a widget while the browser does not run. */
     suspend fun knownTabs(): List<Tab> = tabs.state.value.takeIf { it.isRestored }?.regular ?: tabs.loadSaved()
 
-    /** Counts what the blocker kept from loading, from one state of a page to the next. */
-    private fun countBlocked(viewId: Long, count: Int) {
-        val previous = blockedCounts[viewId] ?: 0
-        blockedCounts[viewId] = count
-        // A page that loads anew starts from nothing.
-        val added = if (count >= previous) count - previous else count
-        if (added > 0) scope.launch { settingsRepository.addBlocked(added) }
-    }
-
     private companion object {
         const val TAG = "Browser"
         const val STOP_TIMEOUT_IN_MILLISECONDS = 5_000L
@@ -472,6 +496,9 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
             // NB: Android ends the programs of an application once there are more than 32, so the sites share the one that
             //     speaks to the network.
             "--max-site-request-servers=0",
+            // NB: The pictures that the graphics chip makes of pages do not get to the screen of every phone, such as of the
+            //     Xiaomi 15, which has an Adreno 830. The processor makes them until that is understood.
+            "--force-cpu-painting",
         )
     }
 }

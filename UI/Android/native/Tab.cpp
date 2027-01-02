@@ -61,27 +61,6 @@ void Tab::set_state(Hub::ViewState state)
         m_surface.set_background_color(m_state.page_background_color);
 }
 
-// What was kept from loading, by the host that it is from, so that a page with hundreds of them stays cheap to describe.
-JsonArray Tab::describe_blocked_hosts() const
-{
-    constexpr size_t maximum_host_count = 100;
-
-    OrderedHashMap<String, size_t> counts;
-    for (auto const& resource : m_state.content_blocking_snapshot.blocked_resources) {
-        if (counts.contains(resource.host) || counts.size() < maximum_host_count)
-            ++counts.ensure(resource.host);
-    }
-
-    JsonArray hosts;
-    for (auto const& [name, count] : counts) {
-        JsonObject host;
-        host.set("host"sv, name);
-        host.set("count"sv, static_cast<u64>(count));
-        hosts.must_append(move(host));
-    }
-    return hosts;
-}
-
 JsonObject Tab::describe() const
 {
     JsonObject object;
@@ -96,13 +75,19 @@ JsonObject Tab::describe() const
     object.set("hasCrashed"sv, m_state.crash_overlay_active);
     object.set("ranOutOfMemory"sv, m_state.crash_overlay_is_for_memory_limit);
     object.set("backgroundColor"sv, static_cast<i64>(static_cast<i32>(m_state.page_background_color.value())));
-    object.set("blockedCount"sv, static_cast<u64>(m_state.content_blocking_snapshot.blocked_resources.size()));
-    object.set("blocking"sv, static_cast<u64>(to_underlying(m_state.content_blocking_snapshot.state)));
-    object.set("blockedHosts"sv, describe_blocked_hosts());
     if (m_state.content_blocking_snapshot.site.has_value())
         object.set("site"sv, *m_state.content_blocking_snapshot.site);
     if (m_state.permission_origin.has_value())
         object.set("origin"sv, m_state.permission_origin->serialize());
+
+    object.set("isTranslated"sv, m_state.is_translated);
+    object.set("offersTranslation"sv, m_state.translation_offered);
+    if (m_state.translation_target_language.has_value())
+        object.set("translationLanguage"sv, *m_state.translation_target_language);
+    JsonArray translation_languages;
+    for (auto const& target : m_state.translation_targets)
+        translation_languages.must_append(target.language);
+    object.set("translationLanguages"sv, move(translation_languages));
 
     JsonArray indicators;
     for (auto indicator : m_state.visible_tab_indicators)

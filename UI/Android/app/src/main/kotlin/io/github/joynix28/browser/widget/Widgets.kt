@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.NumberFormat
 import kotlin.reflect.KClass
 
 // --- Buttons that take one cell
@@ -46,6 +45,8 @@ class DownloadsButtonWidget : ButtonWidget(R.drawable.ic_download, R.string.down
 class PasswordsButtonWidget : ButtonWidget(R.drawable.ic_key, R.string.passwords, MainActivity.ACTION_SHOW_PASSWORDS)
 
 class ProtectionButtonWidget : ButtonWidget(R.drawable.ic_shield, R.string.protection, MainActivity.ACTION_SHOW_PROTECTION)
+
+class ExtensionsButtonWidget : ButtonWidget(R.drawable.ic_extension, R.string.extensions, MainActivity.ACTION_SHOW_EXTENSIONS)
 
 class CopiedLinkWidget : ButtonWidget(R.drawable.ic_paste_search, R.string.widget_copied, MainActivity.ACTION_OPEN_COPIED)
 
@@ -170,16 +171,6 @@ class LastPageWidget : BrowserWidget() {
     }
 }
 
-/** How much the blocker kept away since the browser is there. */
-class BlockedWidget : BrowserWidget() {
-    override suspend fun build(context: Context, browser: Browser) = RemoteViews(context.packageName, R.layout.widget_number).apply {
-        val count = browser.settingsRepository.blockedTotal.first()
-        setTextViewText(R.id.number, NumberFormat.getIntegerInstance().format(count))
-        setTextViewText(R.id.title, context.getString(R.string.widget_blocked_text))
-        setOnClickPendingIntent(android.R.id.background, browserIntent(context, MainActivity.ACTION_SHOW_PROTECTION).pending(context))
-    }
-}
-
 /** Has the widgets show what there is by now. */
 class WidgetUpdater(private val context: Context, private val browser: Browser) {
     suspend fun follow() = coroutineScope {
@@ -188,7 +179,6 @@ class WidgetUpdater(private val context: Context, private val browser: Browser) 
         follow(database.history().latest(1), HistoryWidget::class, FrequentPagesWidget::class, LastPageButtonWidget::class)
         follow(browser.shortcuts.all, ShortcutsWidget::class)
         follow(browser.downloads.finished, DownloadsWidget::class)
-        follow(browser.settingsRepository.blockedTotal, BlockedWidget::class)
         val tabs = browser.tabs.state.map { state -> state.regular.map { Triple(it.id, it.url, it.snapshotTime) } }
         follow(tabs, TabsWidget::class, TabsButtonWidget::class, LastPageWidget::class)
         // The ones that stay the same may still be from an earlier version of the browser.
@@ -207,7 +197,7 @@ class WidgetUpdater(private val context: Context, private val browser: Browser) 
         val STEADY = listOf(
             NewTabWidget::class, PrivateTabWidget::class, SearchButtonWidget::class, VoiceButtonWidget::class,
             BookmarksButtonWidget::class, HistoryButtonWidget::class, DownloadsButtonWidget::class, PasswordsButtonWidget::class,
-            ProtectionButtonWidget::class, CopiedLinkWidget::class, SearchWidget::class, SearchAndVoiceWidget::class,
+            ProtectionButtonWidget::class, ExtensionsButtonWidget::class, CopiedLinkWidget::class, SearchWidget::class, SearchAndVoiceWidget::class,
             SearchAndPrivateWidget::class, FullSearchWidget::class, PrivateSearchWidget::class, ClockSearchWidget::class,
             ActionsWidget::class, TabActionsWidget::class, LibraryWidget::class,
         )

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <AK/JsonArray.h>
 #include <LibWebView/WebUI.h>
 
 namespace WebView {
@@ -17,8 +18,10 @@ class ExtensionsUI final : public WebUI {
 public:
     virtual ~ExtensionsUI() override;
 
-    // Tells every open page to list the installed extensions anew.
+    // Tells every open page to list the installed extensions anew, and the UI, which may have a list of its own.
     static void installed_extensions_changed();
+    // What the lists show of each installed extension.
+    WEBVIEW_API static JsonArray describe_installed_extensions();
     static void commands_changed(Extension const&);
     void focus_shortcuts(String const& url);
 
