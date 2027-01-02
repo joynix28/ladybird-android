@@ -1,0 +1,32 @@
+diff --git a/src/libANGLE/renderer/gl/egl/DisplayEGL.cpp b/src/libANGLE/renderer/gl/egl/DisplayEGL.cpp
+index 4c82395..71aa617 100644
+--- a/src/libANGLE/renderer/gl/egl/DisplayEGL.cpp
++++ b/src/libANGLE/renderer/gl/egl/DisplayEGL.cpp
+@@ -28,6 +28,10 @@
+ #include "libANGLE/renderer/gl/egl/WindowSurfaceEGL.h"
+ #include "libANGLE/renderer/gl/renderergl_utils.h"
+ 
++#if defined(ANGLE_PLATFORM_ANDROID)
++#    include <sys/system_properties.h>
++#endif
++
+ namespace
+ {
+ 
+@@ -345,6 +349,16 @@ egl::Error DisplayEGL::initialize(egl::Display *display)
+                                 mEGL->hasExtension("EGL_KHR_no_config_context");
+     mSupportsSurfaceless = mEGL->hasExtension("EGL_KHR_surfaceless_context");
+ 
++#if defined(ANGLE_PLATFORM_ANDROID)
++    // The driver of the Android emulator says that it has contexts without a config, and then fails to
++    // make one current without a surface.
++    char driver[PROP_VALUE_MAX] = {};
++    if (__system_property_get("ro.hardware.egl", driver) > 0 && std::string(driver) == "emulation")
++    {
++        mSupportsNoConfigContexts = false;
++    }
++#endif
++
+     if (!mSupportsNoConfigContexts)
+     {
+         ANGLE_TRY(findConfig(display, false, &mConfig, &mConfigAttribList));

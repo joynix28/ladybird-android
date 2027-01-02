@@ -128,7 +128,10 @@ private:
 #if defined(USE_DIRECTX)
     bool allocate_d3d_color_buffer(ColorBuffer&, Gfx::IntSize, Gfx::PaintingSurface::Origin);
 #endif
-#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_DIRECTX)
+#if defined(USE_ANDROID_HARDWARE_BUFFERS)
+    bool allocate_hardware_buffer_color_buffer(ColorBuffer&, Gfx::IntSize, Gfx::PaintingSurface::Origin);
+#endif
+#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_ANDROID_HARDWARE_BUFFERS) || defined(USE_DIRECTX)
     void create_texture_from_egl_image(ColorBuffer&);
 #endif
 #ifdef ENABLE_WEBGL

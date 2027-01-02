@@ -34,6 +34,9 @@ extern "C" {
 #    include <LibGfx/GBMAllocation.h>
 #    include <LibGfx/VulkanImage.h>
 #endif
+#ifdef USE_ANDROID_HARDWARE_BUFFERS
+#    include <LibGfx/VulkanImage.h>
+#endif
 #include <Compositor/OpenGLContext.h>
 #include <Compositor/SkiaBackendContext.h>
 #include <Compositor/SkiaUtils.h>
@@ -103,7 +106,7 @@ struct OpenGLContext::ColorBuffer {
     RefPtr<PresentableSurface> presentable_surface;
 #endif
     EGLSurface surface { EGL_NO_SURFACE };
-#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_DIRECTX)
+#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_ANDROID_HARDWARE_BUFFERS) || defined(USE_DIRECTX)
     EGLImage egl_image { EGL_NO_IMAGE };
 #endif
     GLuint texture { 0 };
@@ -232,7 +235,7 @@ void OpenGLContext::free_color_buffer([[maybe_unused]] ColorBuffer& color_buffer
         color_buffer.texture = 0;
     }
 
-#    if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_DIRECTX)
+#    if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_ANDROID_HARDWARE_BUFFERS) || defined(USE_DIRECTX)
     if (color_buffer.egl_image != EGL_NO_IMAGE) {
         eglDestroyImage(m_impl->display, color_buffer.egl_image);
         color_buffer.egl_image = EGL_NO_IMAGE;
@@ -415,7 +418,9 @@ OwnPtr<OpenGLContext> OpenGLContext::create_on_display(RefPtr<Gfx::SkiaBackendCo
 {
     bool use_cpu_painting_surface = !skia_backend_context;
 
-#    if !defined(AK_OS_MACOS) && !defined(USE_VULKAN_DMABUF_IMAGES) && !defined(USE_DIRECTX)
+#    if defined(AK_OS_ANDROID) && !defined(USE_ANDROID_HARDWARE_BUFFERS)
+    use_cpu_painting_surface = true;
+#    elif !defined(AK_OS_MACOS) && !defined(USE_VULKAN_DMABUF_IMAGES) && !defined(USE_ANDROID_HARDWARE_BUFFERS) && !defined(USE_DIRECTX)
     if (!use_cpu_painting_surface)
         return {};
 #    endif
@@ -425,7 +430,7 @@ OwnPtr<OpenGLContext> OpenGLContext::create_on_display(RefPtr<Gfx::SkiaBackendCo
 #    if defined(AK_OS_MACOS)
         EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE,
 #    elif defined(AK_OS_ANDROID)
-        // NB: Phones have OpenGL ES alone. The frames come back through memory, as there is no Skia on the GPU.
+        // NB: Phones have OpenGL ES alone.
         EGL_PLATFORM_ANGLE_TYPE_OPENGLES_ANGLE,
 #    elif defined(USE_VULKAN_DMABUF_IMAGES) || defined(AK_OS_LINUX)
         EGL_PLATFORM_ANGLE_TYPE_OPENGL_ANGLE,
@@ -553,7 +558,17 @@ OwnPtr<OpenGLContext> OpenGLContext::create_on_display(RefPtr<Gfx::SkiaBackendCo
         return {};
     }
 
-#    if defined(USE_DIRECTX) || defined(USE_VULKAN_DMABUF_IMAGES)
+#    ifdef USE_ANDROID_HARDWARE_BUFFERS
+    if (!use_cpu_painting_surface) {
+        auto extensions = display_extensions ? StringView { display_extensions, strlen(display_extensions) }.split_view(' ') : Vector<StringView> {};
+        if (!extensions.contains_slow("EGL_ANDROID_image_native_buffer"sv) || !extensions.contains_slow("EGL_ANDROID_get_native_client_buffer"sv)) {
+            dbgln("Compositor: ANGLE cannot draw into buffers of the system; falling back to a CPU painting surface");
+            use_cpu_painting_surface = true;
+        }
+    }
+#    endif
+
+#    if defined(USE_DIRECTX) || defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_ANDROID_HARDWARE_BUFFERS)
     if (!use_cpu_painting_surface) {
         eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, context);
         // Drawing buffers are imported as EGL images, which a WebGL context leaves disabled.
@@ -670,7 +685,7 @@ bool OpenGLContext::allocate_iosurface_color_buffer(ColorBuffer& color_buffer, G
 }
 #endif
 
-#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_DIRECTX)
+#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_ANDROID_HARDWARE_BUFFERS) || defined(USE_DIRECTX)
 void OpenGLContext::create_texture_from_egl_image(ColorBuffer& color_buffer)
 {
     make_current_unless_lost();
@@ -719,6 +734,42 @@ bool OpenGLContext::allocate_d3d_color_buffer(ColorBuffer& color_buffer, Gfx::In
     }
     color_buffer.painting_surface = painting_surface.release_value();
     color_buffer.presentable_surface = PresentableSurface::create_copied_into_swap_chain(*color_buffer.painting_surface, origin);
+
+    create_texture_from_egl_image(color_buffer);
+    return true;
+}
+#endif
+
+#ifdef USE_ANDROID_HARDWARE_BUFFERS
+bool OpenGLContext::allocate_hardware_buffer_color_buffer(ColorBuffer& color_buffer, Gfx::IntSize size, Gfx::PaintingSurface::Origin origin)
+{
+    VERIFY(m_skia_backend_context);
+
+    auto buffer = Gfx::AndroidHardwareBuffer::create(size);
+    if (buffer.is_error()) {
+        dbgln("Compositor: Failed to allocate a buffer of the system for WebGL ({}); falling back to a CPU painting surface", buffer.error());
+        return false;
+    }
+    auto vulkan_image = Gfx::create_vulkan_image_over(m_skia_backend_context->vulkan_context(), buffer.value(), Gfx::DrawnByOthers::Yes);
+    if (vulkan_image.is_error()) {
+        dbgln("Compositor: {}; falling back to a CPU painting surface", vulkan_image.error());
+        return false;
+    }
+    auto painting_surface = Gfx::PaintingSurface::create_from_vkimage(*m_skia_backend_context, vulkan_image.release_value(), origin);
+    if (painting_surface.is_error()) {
+        dbgln("Compositor: {}; falling back to a CPU painting surface", painting_surface.error());
+        return false;
+    }
+
+    auto get_native_client_buffer = reinterpret_cast<PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC>(eglGetProcAddress("eglGetNativeClientBufferANDROID"));
+    auto client_buffer = get_native_client_buffer ? get_native_client_buffer(buffer.value()->buffer()) : nullptr;
+    if (client_buffer)
+        color_buffer.egl_image = eglCreateImage(m_impl->display, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, client_buffer, nullptr);
+    if (color_buffer.egl_image == EGL_NO_IMAGE) {
+        dbgln("Compositor: ANGLE does not take the buffer of the system ({:#x}); falling back to a CPU painting surface", eglGetError());
+        return false;
+    }
+    color_buffer.painting_surface = painting_surface.release_value();
 
     create_texture_from_egl_image(color_buffer);
     return true;
@@ -1235,6 +1286,8 @@ bool OpenGLContext::allocate_shared_color_buffer([[maybe_unused]] ColorBuffer& c
     return allocate_iosurface_color_buffer(color_buffer, size, origin);
 #    elif defined(USE_VULKAN_DMABUF_IMAGES)
     return allocate_vkimage_color_buffer(color_buffer, size, origin);
+#    elif defined(USE_ANDROID_HARDWARE_BUFFERS)
+    return allocate_hardware_buffer_color_buffer(color_buffer, size, origin);
 #    elif defined(USE_DIRECTX)
     return allocate_d3d_color_buffer(color_buffer, size, origin);
 #    else
@@ -1290,7 +1343,7 @@ bool OpenGLContext::supports_pack_subimage_parameters() const
 
 bool OpenGLContext::can_copy_images_into_textures()
 {
-#if defined(AK_OS_MACOS) || defined(USE_VULKAN_DMABUF_IMAGES)
+#if defined(AK_OS_MACOS) || defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_ANDROID_HARDWARE_BUFFERS)
     return m_skia_backend_context && !m_impl->uses_cpu_painting_surface && supports_copy_texture();
 #else
     // FIXME: Windows shares color buffers too, but ANGLE's Direct3D 11 device may not have run a copy out of the upload
