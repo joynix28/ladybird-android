@@ -790,6 +790,7 @@ static ErrorOr<void> confine_broker(AcceptsHelpers accepts_helpers = AcceptsHelp
 #if defined(AK_OS_ANDROID)
     // Bionic logs which user was denied a property of the system.
     policy.allow_process_metadata();
+    policy.refuse_connections();
 #endif
     policy.allow_exit();
     return policy.install();

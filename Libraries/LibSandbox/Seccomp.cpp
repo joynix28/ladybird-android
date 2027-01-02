@@ -2401,7 +2401,8 @@ void SeccompPolicy::allow_ipc()
     static constexpr Array<u32, 2> buffer_sizes { SO_SNDBUF, SO_RCVBUF };
     append_allow_socket_options(__NR_setsockopt, SOL_SOCKET, buffer_sizes);
 
-    static constexpr Array<u32, 5> queries { SO_ERROR, SO_TYPE, SO_PEERCRED, SO_SNDBUF, SO_RCVBUF };
+    // NB: The C library of Android looks at the domain of each socket that it connects.
+    static constexpr Array<u32, 6> queries { SO_ERROR, SO_TYPE, SO_PEERCRED, SO_SNDBUF, SO_RCVBUF, SO_DOMAIN };
     append_allow_socket_options(__NR_getsockopt, SOL_SOCKET, queries);
 #endif
 }
@@ -2638,6 +2639,14 @@ void SeccompPolicy::allow_binding_sockets()
 void SeccompPolicy::allow_accepting_connections()
 {
     SECCOMP_APPEND_ALLOW_SYSCALL(*this, accept4);
+}
+
+// For the file broker on Android, whose C library writes to the log of the system through a socket. It does without the
+// log where it cannot connect to it.
+void SeccompPolicy::refuse_connections()
+{
+    append(BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_connect, 0, 1));
+    append(BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES));
 }
 
 // ICE only exchanges UDP datagrams, so unlike allow_network() this leaves out streams. Its mDNS responder shares the
