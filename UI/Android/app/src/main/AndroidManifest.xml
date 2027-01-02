@@ -216,6 +216,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notifications.PrivateTabsNotification$CloseReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".widget.NewTabWidget"
             android:exported="true"
             android:label="@string/widget_new_tab">

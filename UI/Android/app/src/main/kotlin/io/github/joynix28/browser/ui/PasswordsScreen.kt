@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -70,7 +69,7 @@ fun PasswordsScreen(browser: Browser, settings: BrowserSettings, onBack: () -> U
     BrowserPage(stringResource(R.string.passwords), onBack) { padding ->
         Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.passwords_locked), style = MaterialTheme.typography.bodyLarge)
-            Button(unlock) { Text(stringResource(R.string.passwords_open)) }
+            MainButton(unlock) { Text(stringResource(R.string.passwords_open)) }
         }
     }
 }
@@ -113,7 +112,7 @@ private fun PasswordList(browser: Browser, settings: BrowserSettings, onBack: ()
             val found = all.filter { it.origin.contains(query.trim(), ignoreCase = true) || it.userName.contains(query.trim(), ignoreCase = true) }
                 .sortedBy { PageAddress(it.origin).site }
             if (all.isNotEmpty()) {
-                free("search") {
+                item("search") {
                     SearchField(query, { query = it }, stringResource(R.string.passwords_search), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
             }
@@ -126,7 +125,7 @@ private fun PasswordList(browser: Browser, settings: BrowserSettings, onBack: ()
                 ) { shown = login }
             }
             if (all.isEmpty()) {
-                free("empty") {
+                item("empty") {
                     Text(
                         stringResource(R.string.passwords_empty),
                         Modifier.padding(16.dp),

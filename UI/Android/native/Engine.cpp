@@ -18,6 +18,7 @@
 #include <LibThreading/Thread.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/WebView/Utilities.h>
+#include <LibWebView/PasskeyTransferAndroid.h>
 #include <UI/Android/native/Engine.h>
 #include <UI/Android/native/JavaApplication.h>
 #include <UI/Android/native/PageSurface.h>
@@ -307,6 +308,29 @@ Tab* Engine::find_tab(u64 view_id)
     return m_hub ? m_hub->find_tab(view_id) : nullptr;
 }
 
+// NB: The Hub has no part in these. It reads the passkeys from their files whenever a site asks for one.
+static void export_passkeys(StringView secret)
+{
+    WebView::export_passkeys(MUST(String::from_utf8(secret)), [](Optional<JsonArray> passkeys) {
+        JsonObject event;
+        event.set("event"sv, "passkeysExported"sv);
+        if (passkeys.has_value())
+            event.set("passkeys"sv, passkeys.release_value());
+        JavaApplication::send(event);
+    });
+}
+
+static void import_passkeys(StringView secret, JsonArray passkeys)
+{
+    WebView::import_passkeys(MUST(String::from_utf8(secret)), move(passkeys), [](Optional<size_t> count) {
+        JsonObject event;
+        event.set("event"sv, "passkeysImported"sv);
+        if (count.has_value())
+            event.set("count"sv, *count);
+        JavaApplication::send(event);
+    });
+}
+
 void Engine::execute(StringView command_json)
 {
     auto command = JsonValue::from_string(command_json);
@@ -318,6 +342,10 @@ void Engine::execute(StringView command_json)
     auto name = text(object, "command"sv);
     if (name == "restart"sv)
         return restart(object);
+    if (name == "exportPasskeys"sv)
+        return export_passkeys(text(object, "secret"sv));
+    if (name == "importPasskeys"sv)
+        return import_passkeys(text(object, "secret"sv), object.get_array("passkeys"sv).copy().value_or({}));
     if (m_hub && m_hub->is_open())
         execute(name, object);
 }

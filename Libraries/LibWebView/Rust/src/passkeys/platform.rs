@@ -40,7 +40,9 @@ impl Default for PlatformAuthenticator {
                     // NB: The platform asks and verifies the user before each operation of this authenticator.
                     is_user_consenting: true,
                     is_user_verified: true,
-                    default_backup_eligibility: false,
+                    // NB: The application for Android moves passkeys to another device for the user, which sites have to
+                    //     know from the start.
+                    default_backup_eligibility: cfg!(target_os = "android"),
                     default_backup_state: false,
                 },
                 transport: "internal",

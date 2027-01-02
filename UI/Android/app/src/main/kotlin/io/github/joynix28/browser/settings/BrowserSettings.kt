@@ -2,6 +2,7 @@ package io.github.joynix28.browser.settings
 
 import io.github.joynix28.browser.BuildConfig
 import io.github.joynix28.browser.engine.Permission
+import io.github.joynix28.browser.privacy.PrivateLockSettings
 import io.github.joynix28.browser.reader.ReaderLook
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
@@ -31,6 +32,20 @@ enum class DownloadRemoval { Ask, DeleteFile, KeepFile }
 /** A search engine that the user added. */
 @Serializable
 data class OwnSearchEngine(val title: String, val url: String)
+
+/** What makes the pictures of pages. */
+enum class Painting {
+    Processor,
+
+    /** The graphics chip, until the user says whether the pictures get to the screen. */
+    Trying,
+
+    /** The graphics chip, which has pages follow the finger more closely. */
+    Graphics,
+}
+
+/** The number of the tour of the browser, which goes up when there is a new one. */
+const val WELCOME_VERSION = 2
 
 /** The choices of the user. */
 data class BrowserSettings(
@@ -80,9 +95,19 @@ data class BrowserSettings(
     /** Whether the browser looks for later versions of itself once a day. */
     val looksForUpdates: Boolean = true,
     /** Whether versions that are still being tried out count as well. */
-    val getsBetas: Boolean = BuildConfig.VERSION_NAME.contains("dev"),
-    val hasSeenWelcome: Boolean = false,
+    val getsBetas: Boolean = BuildConfig.IS_BETA,
+    /** The last tour of the browser that the user took. One that is new is shown once more. */
+    val seenWelcome: Int = 0,
+    val painting: Painting = Painting.Processor,
+    val proxy: ProxySettings = ProxySettings(),
+    /** Whether the extensions that others made for Firefox can be found in the browser. */
+    val hasExtensionCatalogue: Boolean = false,
+    val privateLock: PrivateLockSettings = PrivateLockSettings(),
+    /** What is kept of the code for private tabs, see [PinVault]. */
+    val privatePin: String? = null,
 ) {
+    val hasSeenWelcome: Boolean get() = seenWelcome >= WELCOME_VERSION
+
     /** Who looks up the addresses of sites, other than the device itself. */
     val dnsServer: DnsServer?
         get() = if (dnsProvider == DnsProvider.Own) DnsServer.parse(ownDnsUrl) else dnsProvider.server

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -71,6 +70,13 @@ fun UpdateScreen(
     }
 }
 
+/** What people call a version, such as "Beta 15". */
+@Composable
+fun versionTitle(name: String): String =
+    if (name.startsWith(BETA)) stringResource(R.string.version_beta, name.removePrefix(BETA)) else stringResource(R.string.version, name)
+
+private const val BETA = "beta-"
+
 interface UpdateActions {
     fun check()
 
@@ -91,7 +97,7 @@ fun UpdateStatus(state: UpdateState, actions: UpdateActions) = Column(
     Column {
         Text(stringResource(state.title), style = MaterialTheme.typography.titleLarge)
         Text(
-            stringResource(R.string.version, update?.versionName ?: BuildConfig.VERSION_NAME),
+            versionTitle(update?.versionName ?: BuildConfig.VERSION_NAME),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -108,19 +114,19 @@ private fun NextStep(state: UpdateState, actions: UpdateActions) {
     val context = LocalContext.current
     when (state) {
         UpdateState.Checking, is UpdateState.Installing -> {}
-        UpdateState.Current -> Button(onClick = actions::check, Modifier.fillMaxWidth().testTag("update_check")) {
+        UpdateState.Current -> MainButton(onClick = actions::check, Modifier.fillMaxWidth().testTag("update_check")) {
             Text(stringResource(R.string.updates_check))
         }
-        is UpdateState.Available -> Button(onClick = { actions.download(state.update) }, Modifier.fillMaxWidth()) {
+        is UpdateState.Available -> MainButton(onClick = { actions.download(state.update) }, Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.updates_download, Formatter.formatShortFileSize(context, state.update.file.size)))
         }
         is UpdateState.Downloading -> TextButton(onClick = actions::cancel, Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.action_cancel))
         }
-        is UpdateState.Ready -> Button(onClick = { actions.install(state) }, Modifier.fillMaxWidth()) {
+        is UpdateState.Ready -> MainButton(onClick = { actions.install(state) }, Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.updates_install))
         }
-        is UpdateState.Failed -> Button(
+        is UpdateState.Failed -> MainButton(
             onClick = { if (state.update != null) actions.download(state.update) else actions.check() },
             Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.action_retry)) }

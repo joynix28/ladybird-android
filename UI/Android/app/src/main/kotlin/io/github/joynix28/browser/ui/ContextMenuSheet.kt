@@ -47,7 +47,7 @@ fun ContextMenuSheet(browser: Browser, settings: BrowserSettings, tab: Tab, menu
                 )
             }
             menu.linkUrl?.let { url ->
-                RowGroup {
+                Column {
                     fun go(action: MenuAction) = choose { commands.navigateFromMenu(viewId, menu.id, MenuTarget.Link, action) }
                     MenuRow(R.drawable.ic_tab, R.string.menu_open_link, go(MenuAction.OpenInNewTab), tag = "link_new_tab")
                     MenuRow(R.drawable.ic_private, R.string.menu_open_link_private, go(MenuAction.OpenInPrivateTab))
@@ -62,7 +62,7 @@ fun ContextMenuSheet(browser: Browser, settings: BrowserSettings, tab: Tab, menu
                 }
             }
             menu.resourceUrl?.let {
-                RowGroup {
+                Column {
                     fun go(action: MenuAction) = choose { commands.navigateFromMenu(viewId, menu.id, MenuTarget.Resource, action) }
                     MenuRow(R.drawable.ic_image, R.string.menu_open_image, go(MenuAction.OpenInNewTab))
                     MenuRow(R.drawable.ic_download, R.string.menu_download_image, go(MenuAction.Download), tag = "image_download")
@@ -72,7 +72,7 @@ fun ContextMenuSheet(browser: Browser, settings: BrowserSettings, tab: Tab, menu
                 }
             }
             menu.media?.let { media ->
-                RowGroup {
+                Column {
                     fun control(action: MediaMenuAction) = choose { commands.controlMediaOfMenu(viewId, action) }
                     MenuRow(
                         if (media.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,

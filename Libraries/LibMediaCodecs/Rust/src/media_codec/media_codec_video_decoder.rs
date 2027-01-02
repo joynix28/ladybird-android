@@ -815,7 +815,7 @@ impl Drop for MediaCodecVideoDecoder {
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
-        self.frame_pool.set_slot_freed_callback(None);
+        // NB: The pool keeps its callback, as pictures can still be on the screen. All that it holds of ours is a weak reference.
         let outputs = std::mem::take(&mut self.shared.lock().outputs);
         drop(outputs);
         self.frame_pool.shed_storage();

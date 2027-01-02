@@ -19,7 +19,6 @@ import io.github.joynix28.browser.R
 import io.github.joynix28.browser.extensions.BundledExtension
 import io.github.joynix28.browser.settings.DnsProvider
 import io.github.joynix28.browser.settings.SearchEngine
-import io.github.joynix28.browser.settings.Tone
 
 /**
  * What a company or a project is known by.
@@ -31,8 +30,8 @@ class Logo(@param:DrawableRes val drawing: Int?, val color: Long, val isColored:
 
 /** The sign of someone whose service the browser uses, on a stone of their color. */
 @Composable
-fun BrandLogo(logo: Logo, name: String, modifier: Modifier = Modifier, size: Dp = 40.dp) = Box(
-    modifier.size(size).background(if (logo.isColored) Color.White else Color(logo.color), StoneShape),
+fun BrandLogo(logo: Logo, name: String, modifier: Modifier = Modifier, size: Dp = 32.dp) = Box(
+    modifier.size(size).background(if (logo.isColored) Color.White else Color(logo.color), tileShape(size)),
     contentAlignment = Alignment.Center,
 ) {
     if (logo.drawing != null) {
@@ -45,8 +44,8 @@ fun BrandLogo(logo: Logo, name: String, modifier: Modifier = Modifier, size: Dp 
 }
 
 @Composable
-fun EngineLogo(engine: SearchEngine, modifier: Modifier = Modifier, size: Dp = 40.dp) =
-    if (engine == SearchEngine.Own) StoneIcon(R.drawable.ic_search, Tone.Lagoon, modifier, size) else BrandLogo(engine.logo, engine.title, modifier, size)
+fun EngineLogo(engine: SearchEngine, modifier: Modifier = Modifier, size: Dp = 32.dp) =
+    if (engine == SearchEngine.Own) BrowserIcon(R.drawable.ic_search, null, modifier.size(size)) else BrandLogo(engine.logo, engine.title, modifier, size)
 
 val SearchEngine.logo: Logo
     get() = when (this) {

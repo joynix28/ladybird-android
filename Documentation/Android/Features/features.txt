@@ -906,7 +906,7 @@ f|xx--|Actions proposées par Android sur le contenu
 f|xxxx|Sauvegarde vers un nouveau téléphone, sans les secrets
 f|xxxx|Mode professionnel séparé
 f|xxx-|Réglages imposés par une entreprise
-e|xxxx|Android 12 au minimum
+e|xxxx|Android 13 au minimum
 e|xxxx|Puces ARM 64 bits
 e|xxx-|Puces x86 64 bits
 f|----|Progression en direct dans la barre d'état (Android 16 et plus)

@@ -18,7 +18,7 @@ vers Android. L'application autour est écrite en Kotlin, avec Jetpack Compose e
 2. Télécharger l'APK **universel** : il convient aux téléphones (ARM 64 bits) comme aux émulateurs (x86 64 bits).
 3. L'ouvrir sur le téléphone, et autoriser l'installation depuis cette source quand Android le demande.
 
-Il faut **Android 12 ou plus récent**.
+Il faut **Android 13 ou plus récent**.
 
 ## Ce qu'il fait
 

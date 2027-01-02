@@ -30,7 +30,7 @@ internal fun JsonObject.int(key: String): Int? = primitive(key)?.intOrNull
 
 internal fun JsonObject.double(key: String): Double? = primitive(key)?.doubleOrNull
 
-internal fun JsonObject.boolean(key: String): Boolean = primitive(key)?.booleanOrNull ?: false
+internal fun JsonObject.boolean(key: String, default: Boolean = false): Boolean = primitive(key)?.booleanOrNull ?: default
 
 internal fun JsonObject.objectAt(key: String): JsonObject? = this[key] as? JsonObject
 

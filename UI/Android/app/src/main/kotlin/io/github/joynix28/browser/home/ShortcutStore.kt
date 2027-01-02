@@ -1,6 +1,7 @@
 package io.github.joynix28.browser.home
 
 import android.util.Log
+import io.github.joynix28.browser.settings.Tone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,7 +20,14 @@ import java.io.IOException
 
 /** A page that the user wants on every new tab. */
 @Serializable
-data class Shortcut(val title: String, val url: String)
+data class Shortcut(
+    val title: String,
+    val url: String,
+    /** What to show in the place of the icon of the site, such as a letter or an emoji, or nothing. */
+    val sign: String = "",
+    /** The color of the stone that the sign is on. */
+    val tone: Tone = Tone.Lagoon,
+)
 
 /** Keeps the shortcuts of the user in a file. */
 class ShortcutStore(private val file: File, private val scope: CoroutineScope) {
@@ -32,7 +40,7 @@ class ShortcutStore(private val file: File, private val scope: CoroutineScope) {
         if (loading != null) return
         loading = scope.launch(Dispatchers.IO) {
             val kept = try {
-                if (file.exists()) Json.decodeFromString<List<Shortcut>>(file.readText()) else emptyList()
+                if (file.exists()) json.decodeFromString<List<Shortcut>>(file.readText()) else emptyList()
             } catch (error: IOException) {
                 Log.w(TAG, "The shortcuts could not be read", error)
                 emptyList()
@@ -55,14 +63,25 @@ class ShortcutStore(private val file: File, private val scope: CoroutineScope) {
 
     fun remove(shortcut: Shortcut) = change { shortcuts -> shortcuts.filter { it.url != shortcut.url } }
 
-    fun replace(shortcut: Shortcut, by: Shortcut) = change { shortcuts -> shortcuts.map { if (it.url == shortcut.url) by else it } }
+    /** Changes a shortcut, which can have another address then. */
+    fun replace(shortcut: Shortcut, by: Shortcut) = change { shortcuts ->
+        shortcuts.filter { it.url == shortcut.url || it.url != by.url }.map { if (it.url == shortcut.url) by else it }
+    }
+
+    /** Puts a shortcut one place closer to the first or to the last. */
+    fun move(shortcut: Shortcut, offset: Int) = change { shortcuts ->
+        val index = shortcuts.indexOfFirst { it.url == shortcut.url }
+        val target = index + offset
+        if (index < 0 || target !in shortcuts.indices) return@change shortcuts
+        shortcuts.toMutableList().apply { add(target, removeAt(index)) }
+    }
 
     private fun change(change: (List<Shortcut>) -> List<Shortcut>) {
         _all.update { change(it).take(MAXIMUM_COUNT) }
         scope.launch(Dispatchers.IO) {
             lock.withLock {
                 try {
-                    file.writeText(Json.encodeToString(_all.value))
+                    file.writeText(json.encodeToString(_all.value))
                 } catch (error: IOException) {
                     Log.w(TAG, "The shortcuts could not be written", error)
                 }
@@ -73,5 +92,9 @@ class ShortcutStore(private val file: File, private val scope: CoroutineScope) {
     private companion object {
         const val TAG = "ShortcutStore"
         const val MAXIMUM_COUNT = 24
+        val json = Json {
+            ignoreUnknownKeys = true
+            coerceInputValues = true
+        }
     }
 }

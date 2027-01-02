@@ -277,11 +277,6 @@ jobs:
         env:
           ANDROID_VERSION_CODE: ${{ github.run_number }}
         run: |
-          if [[ "${GITHUB_REF}" == refs/tags/android-v* ]]; then
-            export ANDROID_VERSION_NAME="${GITHUB_REF_NAME#android-v}"
-          else
-            export ANDROID_VERSION_NAME="0.1.0-dev.${GITHUB_RUN_NUMBER}"
-          fi
           ./gradlew :app:assembleRelease :app:assembleDebug
           python3 collect-apks.py app/build/outputs/apk/release "${RUNNER_TEMP}/apk"
           cd "${RUNNER_TEMP}/apk"

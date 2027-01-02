@@ -353,6 +353,9 @@ sealed interface EngineEvent {
 
     data object Stopped : EngineEvent
 
+    /** The pictures that the graphics chip makes of pages do not get to the screen of this device. */
+    data class DisplayFailed(val reason: String) : EngineEvent
+
     /** The view is missing if the engine could not make one. */
     data class TabCreated(val request: Long, val viewId: Long?, val state: PageState) : EngineEvent
 
@@ -455,6 +458,8 @@ sealed interface EngineEvent {
     /** A picture of all of the page was asked for. */
     data class PictureWritten(val viewId: Long, val path: String, val isComplete: Boolean) : EngineEvent
 
+    data class SourceWritten(val viewId: Long, val path: String, val isComplete: Boolean) : EngineEvent
+
     data class ClipboardSet(val text: String?, val html: String?, val image: String?) : EngineEvent
 
     data class DownloadChanged(val download: DownloadState) : EngineEvent
@@ -512,6 +517,7 @@ sealed interface EngineEvent {
                 )
                 "engineFailed" -> FailedToStart(json.text("reason").orEmpty())
                 "engineStopped" -> Stopped
+                "displayFailed" -> DisplayFailed(json.text("reason").orEmpty())
                 "tabCreated" -> TabCreated(json.long("request") ?: 0, json.long("view"), parsePageState(json))
                 "tabOpened" -> TabOpened(
                     viewId,
@@ -551,6 +557,7 @@ sealed interface EngineEvent {
                 "loadFinished" -> LoadFinished(viewId, json.text("url").orEmpty())
                 "navigationStarted" -> NavigationStarted(viewId, json.text("url") ?: return null)
                 "pictureWritten" -> PictureWritten(viewId, json.text("path") ?: return null, json.boolean("isComplete"))
+                "sourceWritten" -> SourceWritten(viewId, json.text("path") ?: return null, json.boolean("isComplete"))
                 "extensionPopupOpened" -> ExtensionPopupOpened(
                     viewId,
                     json.long("owner") ?: return null,

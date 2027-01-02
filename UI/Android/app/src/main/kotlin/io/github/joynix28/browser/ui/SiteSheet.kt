@@ -29,7 +29,6 @@ import io.github.joynix28.browser.engine.SitePermission
 import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.settings.Protection
-import io.github.joynix28.browser.settings.Tone
 import io.github.joynix28.browser.tabs.Tab
 
 /** Whether the connection to a site is secure, what the user is kept from there, and what the site may use of the device. */
@@ -58,7 +57,7 @@ fun SiteSheet(browser: Browser, settings: BrowserSettings, tab: Tab, actions: Br
                     )
                 }
             }
-            RowGroup {
+            Column {
                 Connection(address, isCertificateShown = address.connection == PageAddress.Connection.Secure && host != null) {
                     if (host != null) {
                         onDismiss()
@@ -67,7 +66,7 @@ fun SiteSheet(browser: Browser, settings: BrowserSettings, tab: Tab, actions: Br
                 }
             }
             if (host != null) {
-                RowGroup {
+                Column {
                     buttons.filter { !tab.isPrivate || it.runsInPrivateTabs }.forEach { extension ->
                         ExtensionButtonRow(extension, tab.viewId) {
                             onDismiss()
@@ -80,9 +79,8 @@ fun SiteSheet(browser: Browser, settings: BrowserSettings, tab: Tab, actions: Br
                         settings.protection.mayRunScripts(site),
                         { mayRun -> browser.changeProtection(tab) { it.withScripts(site, mayRun) } },
                         icon = R.drawable.ic_script,
-                        tone = Tone.Sea,
                     )
-                    ChoiceRow(stringResource(R.string.protection), icon = R.drawable.ic_shield, tone = Tone.Kelp) {
+                    ChoiceRow(stringResource(R.string.protection), icon = R.drawable.ic_shield) {
                         onDismiss()
                         actions.open(Screen.Protection)
                     }
@@ -93,7 +91,7 @@ fun SiteSheet(browser: Browser, settings: BrowserSettings, tab: Tab, actions: Br
             if (origin != null && viewId != null) {
                 Column {
                     SectionTitle(stringResource(R.string.site_permissions))
-                    RowGroup {
+                    Column {
                         SitePermissions(tab.page.permissions, settings.refusedPermissions) { permission, decision ->
                             browser.engine.commands.setPermission(viewId, origin, permission, decision)
                         }
@@ -101,11 +99,10 @@ fun SiteSheet(browser: Browser, settings: BrowserSettings, tab: Tab, actions: Br
                 }
             }
             if (host != null) {
-                RowGroup {
+                Column {
                     ChoiceRow(
                         stringResource(R.string.site_clear_data),
                         icon = R.drawable.ic_clean,
-                        tone = Tone.Coral,
                         detail = stringResource(R.string.site_clear_data_text),
                     ) {
                         onDismiss()
@@ -129,7 +126,6 @@ private fun Connection(address: PageAddress, isCertificateShown: Boolean, onShow
         stringResource(title),
         Modifier.testTag("connection"),
         icon,
-        if (address.connection == PageAddress.Connection.Insecure) Tone.Coral else Tone.Kelp,
         stringResource(text),
         trailing = if (isCertificateShown) {
             { BrowserIcon(R.drawable.ic_chevron_right, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -152,7 +148,6 @@ private fun SitePermissions(
         ChoiceRow(
             stringResource(permission.label),
             icon = permission.icon,
-            tone = permission.tone,
             detail = stringResource(labelOf(decisionOf(permission, permissions, refused))),
         ) { choosing = permission }
     }

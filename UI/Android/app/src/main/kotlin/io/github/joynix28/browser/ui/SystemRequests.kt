@@ -114,14 +114,9 @@ fun rememberPermissionRequester(): (Permission, () -> Unit) -> Unit {
             Permission.Location -> LocationSource.PERMISSIONS
             Permission.Camera -> arrayOf(Manifest.permission.CAMERA)
             Permission.Microphone -> arrayOf(Manifest.permission.RECORD_AUDIO)
-            Permission.Notifications ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    arrayOf(Manifest.permission.POST_NOTIFICATIONS)
-                } else {
-                    emptyArray()
-                }
+            Permission.Notifications -> arrayOf(Manifest.permission.POST_NOTIFICATIONS)
         }
-        if (needed.isEmpty() || needed.any(context::isGranted)) {
+        if (needed.any(context::isGranted)) {
             done()
             return@request
         }

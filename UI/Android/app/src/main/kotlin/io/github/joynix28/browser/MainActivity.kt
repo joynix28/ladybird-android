@@ -84,12 +84,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        browser.privateLock.comeBack()
         browser.tabs.setInForeground(true)
     }
 
     override fun onStop() {
         browser.tabs.takeSnapshotOfSelectedTab()
         browser.tabs.setInForeground(false)
+        browser.privateLock.leave()
         super.onStop()
     }
 
@@ -123,7 +125,7 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.let { openOrSearch(it.toString()) }
             Intent.ACTION_WEB_SEARCH -> intent.getStringExtra(SearchManager.QUERY)?.let(::openOrSearch)
             ACTION_NEW_TAB -> {
-                browser.tabs.open(url = null)
+                browser.openNewTab()
                 requestedScreens.trySend(Screen.Page)
             }
             ACTION_NEW_PRIVATE_TAB -> {

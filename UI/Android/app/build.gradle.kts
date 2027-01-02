@@ -11,6 +11,9 @@ plugins {
 val engineDirectory = rootProject.layout.projectDirectory.dir("engine")
 val engineAbis = listOf("arm64-v8a", "x86_64").filter { engineDirectory.dir(it).asFile.isDirectory }
 
+/** What the version is called, which the file says in one line: "beta-15", or "1.0". */
+val versionTitle = rootProject.file("version.txt").readText().trim()
+
 /** A setting of the build machine, which the release workflow gives. */
 fun environment(name: String): String? = providers.environmentVariable(name).orNull?.takeIf(String::isNotEmpty)
 
@@ -22,10 +25,11 @@ android {
 
     defaultConfig {
         applicationId = "io.github.joynix28.browser"
-        minSdk = 31
+        minSdk = 33
         targetSdk = 37
         versionCode = environment("ANDROID_VERSION_CODE")?.toInt() ?: 1
-        versionName = environment("ANDROID_VERSION_NAME") ?: "0.1.0"
+        versionName = versionTitle
+        buildConfigField("boolean", "IS_BETA", versionTitle.startsWith("beta-").toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -138,6 +142,7 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.zxing.core)
     ksp(libs.androidx.room.compiler)
 
     debugImplementation(libs.compose.ui.test.manifest)

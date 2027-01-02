@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.Build
 import android.os.PersistableBundle
 import android.view.textclassifier.TextClassifier
 import io.github.joynix28.browser.engine.EngineCommands
@@ -23,14 +22,7 @@ class BrowserClipboard(private val context: Context, private val commands: Engin
 
     fun copy(text: String, html: String? = null, isSensitive: Boolean = false) {
         val clip = if (html != null) ClipData.newHtmlText("", text, html) else ClipData.newPlainText("", text)
-        if (isSensitive) {
-            val key = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                ClipDescription.EXTRA_IS_SENSITIVE
-            } else {
-                "android.content.extra.IS_SENSITIVE"
-            }
-            clip.description.extras = PersistableBundle().apply { putBoolean(key, true) }
-        }
+        if (isSensitive) clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
         clipboard.setPrimaryClip(clip)
     }
 

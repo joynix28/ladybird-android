@@ -70,10 +70,6 @@ import kotlin.math.roundToInt
 interface BrowserActions : ToolbarActions {
     fun open(screen: Screen)
 
-    fun find()
-
-    fun goHome()
-
     /** Shows what there is to do with something on the page, such as a link. */
     fun showMenuOf(tab: Tab, menu: ContextMenu)
 
@@ -207,6 +203,7 @@ private fun PageDock(browser: Browser, settings: BrowserSettings, tabs: TabsStat
             canGoForward = tab?.page?.canGoForward == true,
             isBookmarked = isBookmarked,
             tabCount = if (isPrivate) tabs.private.size else tabs.regular.size,
+            canGoHome = hasPage || settings.look.home.address.isNotEmpty(),
         ),
         actions,
         Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),

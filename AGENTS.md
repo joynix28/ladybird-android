@@ -15,7 +15,7 @@ Tout est sur la branche `android` : le code, ce guide et l'état du projet. Rien
 - Un vrai navigateur Android, **sans Chromium, sans Gecko, sans WebView**, et sans code copié d'eux ni de Safari. Les
   bibliothèques externes (FFmpeg, Skia, ICU…) conviennent.
 - Le moteur est celui de Ladybird, porté depuis ses versions Linux et macOS. La version Windows n'est pas le modèle.
-- Kotlin, Compose et Material 3 Expressive pour l'application. Android 12 au minimum. L'ARM 64 bits est indispensable, le
+- Kotlin, Compose et Material 3 Expressive pour l'application. Android 13 au minimum. L'ARM 64 bits est indispensable, le
   x86 64 bits est un plus.
 - La sécurité passe avant le reste, puis la fluidité et le soin de l'interface.
 - Les textes français sont à la voix passive, sans s'adresser à l'utilisateur : « cette action n'a pas pu être faite » et

@@ -15,6 +15,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.settings.Corners
 import io.github.joynix28.browser.settings.Look
 import io.github.joynix28.browser.settings.Theme
 import io.github.joynix28.browser.settings.Water
@@ -35,16 +36,25 @@ val LocalLook = staticCompositionLocalOf { Look() }
 /** The water that the browser lies on. */
 val LocalWater = staticCompositionLocalOf { WaterColors(Water.Lagoon) }
 
-private val shapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    largeIncreased = RoundedCornerShape(26.dp),
-    extraLarge = RoundedCornerShape(30.dp),
-    extraLargeIncreased = RoundedCornerShape(36.dp),
-    extraExtraLarge = RoundedCornerShape(44.dp),
-)
+/** The corners that the user likes, which are rounder the larger something is. */
+private fun shapesOf(corners: Corners): Shapes {
+    val base = when (corners) {
+        Corners.Square -> 3f
+        Corners.Soft -> 12f
+        Corners.Round -> 22f
+    }
+    fun shape(factor: Float) = RoundedCornerShape((base * factor).dp)
+    return Shapes(
+        extraSmall = shape(0.5f),
+        small = shape(0.75f),
+        medium = shape(1f),
+        large = shape(1.25f),
+        largeIncreased = shape(1.5f),
+        extraLarge = shape(1.75f),
+        extraLargeIncreased = shape(2f),
+        extraExtraLarge = shape(2.5f),
+    )
+}
 
 @Composable
 fun BrowserTheme(settings: BrowserSettings, isPrivate: Boolean = false, content: @Composable () -> Unit) {
@@ -60,7 +70,7 @@ fun BrowserTheme(settings: BrowserSettings, isPrivate: Boolean = false, content:
         MaterialExpressiveTheme(
             colorScheme = colors,
             motionScheme = MotionScheme.expressive(),
-            shapes = shapes,
+            shapes = remember(look.corners) { shapesOf(look.corners) },
             typography = BrowserTypography,
         ) {
             // NB: What is not on a surface of its own would be black otherwise, in the dark too.

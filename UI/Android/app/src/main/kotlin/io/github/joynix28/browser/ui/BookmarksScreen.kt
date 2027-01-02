@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -57,7 +56,6 @@ import io.github.joynix28.browser.data.Bookmark
 import io.github.joynix28.browser.data.BookmarkFolder
 import io.github.joynix28.browser.pages.HomeScreen
 import io.github.joynix28.browser.pages.PageAddress
-import io.github.joynix28.browser.settings.Tone
 import kotlinx.coroutines.launch
 
 /** The pages that the user kept, in folders. */
@@ -145,7 +143,7 @@ fun BookmarksScreen(browser: Browser, onOpen: (String) -> Unit, onBack: () -> Un
     when (val shown = dialog) {
         null -> {}
         BookmarkDialog.More -> BrowserSheet(::close) {
-            RowGroup(Modifier.padding(bottom = 24.dp)) {
+            Column(Modifier.padding(bottom = 24.dp)) {
                 MenuRow(R.drawable.ic_download, R.string.bookmarks_import, {
                     close()
                     import.launch(arrayOf("text/html", "application/xhtml+xml", "application/octet-stream"))
@@ -261,7 +259,6 @@ private fun Library(
             folder.name,
             Modifier.animateItem(),
             R.drawable.ic_folder,
-            Tone.Sand,
             pluralStringResource(R.plurals.bookmarks_count, count, count),
             trailing = {
                 IconButton({ onEditFolder(folder) }) { BrowserIcon(R.drawable.ic_more, stringResource(R.string.bookmarks_edit_folder, folder.name)) }
@@ -340,11 +337,11 @@ private fun BookmarkSheet(
                     )
                 }
             }
-            RowGroup {
+            Column {
                 MenuRow(R.drawable.ic_tab, R.string.menu_open_link, choose { browser.tabs.open(bookmark.url) })
                 MenuRow(R.drawable.ic_private, R.string.menu_open_link_private, choose { browser.tabs.open(bookmark.url, isPrivate = true) })
             }
-            RowGroup {
+            Column {
                 MenuRow(
                     R.drawable.ic_pin,
                     if (bookmark.isPinned) R.string.bookmark_unpin else R.string.bookmark_pin,
@@ -358,7 +355,7 @@ private fun BookmarkSheet(
                 MenuRow(R.drawable.ic_edit, R.string.bookmark_edit, { onChoose(BookmarkDialog.Edit(bookmark)) })
                 MenuRow(R.drawable.ic_folder, R.string.bookmark_move, { onChoose(BookmarkDialog.Move(bookmark)) })
             }
-            RowGroup {
+            Column {
                 MenuRow(R.drawable.ic_link, R.string.menu_copy_link, choose { browser.clipboard.copy(bookmark.url) })
                 MenuRow(R.drawable.ic_share, R.string.action_share, choose { share(context, bookmark.url, bookmark.title) })
                 MenuRow(R.drawable.ic_delete, R.string.bookmark_remove, onRemove)
@@ -373,7 +370,7 @@ private fun NameDialog(title: Int, name: String, onDismiss: () -> Unit, onSave: 
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            Button(onClick = { onSave(text.trim()) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.action_save)) }
+            MainButton(onClick = { onSave(text.trim()) }, isEnabled = text.isNotBlank()) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
         title = { Text(stringResource(title)) },
@@ -396,7 +393,7 @@ private fun FolderDialog(folder: BookmarkFolder, onRename: (String) -> Unit, onR
     BrowserSheet(onDismiss) {
         Column(Modifier.padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(folder.name, Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.titleLargeEmphasized)
-            RowGroup {
+            Column {
                 MenuRow(R.drawable.ic_edit, R.string.bookmarks_rename_folder, { isRenaming = true })
                 MenuRow(R.drawable.ic_delete, R.string.bookmarks_remove_folder, onRemove)
             }
@@ -418,7 +415,7 @@ private fun EditBookmarkDialog(bookmark: Bookmark, onDismiss: () -> Unit, onSave
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            Button(onClick = { onSave(bookmark.copy(title = title.trim(), url = url.trim())) }, enabled = title.isNotBlank() && isUsable) {
+            MainButton(onClick = { onSave(bookmark.copy(title = title.trim(), url = url.trim())) }, isEnabled = title.isNotBlank() && isUsable) {
                 Text(stringResource(R.string.action_save))
             }
         },

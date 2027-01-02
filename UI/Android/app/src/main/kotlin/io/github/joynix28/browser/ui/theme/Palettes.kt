@@ -59,7 +59,10 @@ private class Shades(private val hue: Float, private val chroma: Float) {
     fun turned(degrees: Float): Shades = Shades((hue + degrees).mod(360f), chroma)
 }
 
-/** The colors of the browser, all of which come from its water. */
+/**
+ * The colors of the browser: paper and ink, with a trace of the water in them. The water itself is for what is chosen, for what is on,
+ * and for links.
+ */
 fun colorSchemeOf(water: WaterColors, isDark: Boolean, isBlack: Boolean = false): ColorScheme =
     if (isDark) darkColors(water, isBlack) else lightColors(water)
 
@@ -67,38 +70,39 @@ private fun lightColors(water: WaterColors): ColorScheme {
     val deep = Shades(water.deep)
     val middle = Shades(water.middle)
     val sand = Shades(water.sand)
+    fun paper(lightness: Int) = middle.at(lightness, 2.5f)
     return lightColorScheme(
-        primary = middle.at(40, 66f),
+        primary = middle.at(40, 60f),
         onPrimary = Color.White,
-        primaryContainer = Shades(water.shallow).at(91, 28f),
+        primaryContainer = Shades(water.shallow).at(92, 20f),
         onPrimaryContainer = deep.at(16, 36f),
         inversePrimary = middle.at(80, 40f),
-        secondary = deep.at(32, 30f),
+        secondary = deep.at(34, 16f),
         onSecondary = Color.White,
-        secondaryContainer = middle.at(92, 14f),
-        onSecondaryContainer = deep.at(18, 24f),
+        secondaryContainer = paper(91),
+        onSecondaryContainer = deep.at(12, 10f),
         tertiary = sand.at(38, 48f),
         onTertiary = Color.White,
-        tertiaryContainer = sand.at(91, 34f),
+        tertiaryContainer = sand.at(92, 24f),
         onTertiaryContainer = sand.at(18, 34f),
-        background = middle.at(97, 9f),
-        onBackground = deep.at(12, 14f),
-        surface = middle.at(97, 9f),
-        onSurface = deep.at(12, 14f),
-        surfaceVariant = middle.at(91, 9f),
-        onSurfaceVariant = deep.at(38, 12f),
-        surfaceTint = middle.at(97, 9f),
-        inverseSurface = deep.at(18, 16f),
-        inverseOnSurface = middle.at(95, 6f),
-        outline = deep.at(54, 10f),
-        outlineVariant = middle.at(85, 9f),
+        background = Color.White,
+        onBackground = deep.at(9, 8f),
+        surface = Color.White,
+        onSurface = deep.at(9, 8f),
+        surfaceVariant = paper(92),
+        onSurfaceVariant = deep.at(39, 6f),
+        surfaceTint = Color.White,
+        inverseSurface = deep.at(14, 10f),
+        inverseOnSurface = paper(97),
+        outline = deep.at(55, 5f),
+        outlineVariant = paper(88),
         surfaceBright = Color.White,
-        surfaceDim = middle.at(88, 9f),
+        surfaceDim = paper(90),
         surfaceContainerLowest = Color.White,
-        surfaceContainerLow = middle.at(96, 10f),
-        surfaceContainer = middle.at(94, 11f),
-        surfaceContainerHigh = middle.at(92, 12f),
-        surfaceContainerHighest = middle.at(90, 13f),
+        surfaceContainerLow = paper(98),
+        surfaceContainer = paper(96),
+        surfaceContainerHigh = paper(95),
+        surfaceContainerHighest = paper(92),
     )
 }
 
@@ -107,39 +111,40 @@ private fun darkColors(water: WaterColors, isBlack: Boolean): ColorScheme {
     val middle = Shades(water.middle)
     val shallow = Shades(water.shallow)
     val sand = Shades(water.sand)
-    val surface = if (isBlack) Color.Black else deep.at(7, 13f)
+    fun night(lightness: Int) = deep.at(if (isBlack) (lightness - 5).coerceAtLeast(0) else lightness, 5f)
+    val surface = if (isBlack) Color.Black else night(6)
     return darkColorScheme(
-        primary = shallow.at(82, 42f),
+        primary = shallow.at(82, 38f),
         onPrimary = deep.at(14, 36f),
-        primaryContainer = middle.at(30, 42f),
-        onPrimaryContainer = shallow.at(93, 24f),
-        inversePrimary = middle.at(40, 66f),
-        secondary = shallow.at(78, 16f),
-        onSecondary = deep.at(16, 18f),
-        secondaryContainer = deep.at(25, 18f),
-        onSecondaryContainer = shallow.at(92, 10f),
+        primaryContainer = middle.at(28, 30f),
+        onPrimaryContainer = shallow.at(93, 20f),
+        inversePrimary = middle.at(40, 60f),
+        secondary = shallow.at(78, 10f),
+        onSecondary = deep.at(16, 12f),
+        secondaryContainer = night(24),
+        onSecondaryContainer = shallow.at(93, 5f),
         tertiary = sand.at(84, 42f),
         onTertiary = sand.at(16, 30f),
-        tertiaryContainer = sand.at(28, 36f),
+        tertiaryContainer = sand.at(26, 28f),
         onTertiaryContainer = sand.at(92, 28f),
         background = surface,
-        onBackground = shallow.at(93, 6f),
+        onBackground = shallow.at(93, 4f),
         surface = surface,
-        onSurface = shallow.at(93, 6f),
-        surfaceVariant = deep.at(24, 14f),
-        onSurfaceVariant = shallow.at(75, 9f),
+        onSurface = shallow.at(93, 4f),
+        surfaceVariant = night(22),
+        onSurfaceVariant = shallow.at(72, 5f),
         surfaceTint = surface,
-        inverseSurface = shallow.at(92, 8f),
-        inverseOnSurface = deep.at(14, 14f),
-        outline = shallow.at(56, 9f),
-        outlineVariant = deep.at(26, 13f),
-        surfaceBright = deep.at(28, 16f),
+        inverseSurface = shallow.at(92, 6f),
+        inverseOnSurface = deep.at(14, 10f),
+        outline = shallow.at(56, 5f),
+        outlineVariant = night(22),
+        surfaceBright = night(26),
         surfaceDim = surface,
-        surfaceContainerLowest = if (isBlack) Color.Black else deep.at(4, 11f),
-        surfaceContainerLow = deep.at(if (isBlack) 6 else 11, 14f),
-        surfaceContainer = deep.at(if (isBlack) 9 else 14, 15f),
-        surfaceContainerHigh = deep.at(if (isBlack) 13 else 18, 16f),
-        surfaceContainerHighest = deep.at(if (isBlack) 17 else 23, 17f),
+        surfaceContainerLowest = if (isBlack) Color.Black else night(4),
+        surfaceContainerLow = night(10),
+        surfaceContainer = night(13),
+        surfaceContainerHigh = night(17),
+        surfaceContainerHighest = night(22),
     )
 }
 

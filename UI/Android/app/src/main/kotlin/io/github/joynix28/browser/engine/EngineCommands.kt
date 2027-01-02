@@ -130,7 +130,8 @@ class EngineCommands(private val send: (String) -> Unit) {
         command("pictureInPictureClosed", viewId) { put("keepsPlaying", keepsPlaying) }
 
     /** Starts the processes of the engine again once they are gone. */
-    fun restart() = command("restart")
+    /** @param arguments what the engine starts with from now on. */
+    fun restart(arguments: List<String>? = null) = command("restart") { if (arguments != null) put("arguments", jsonArrayOf(arguments)) }
 
     /** Shows a page in the window that it was opened for. */
     fun showTab(viewId: Long, window: Int = BROWSER_WINDOW) {
@@ -351,10 +352,13 @@ class EngineCommands(private val send: (String) -> Unit) {
             put("isClosing", isClosing)
         }
 
-    // --- Printing
+    // --- Pages as files
 
     /** The engine answers with [EngineEvent.PictureWritten]. */
     fun writePicture(viewId: Long, path: String) = command("writePicture", viewId) { put("path", path) }
+
+    /** The engine answers with [EngineEvent.SourceWritten]. */
+    fun writeSource(viewId: Long, path: String) = command("writeSource", viewId) { put("path", path) }
 
     // --- Answers
 

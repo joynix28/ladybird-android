@@ -1,12 +1,12 @@
 package io.github.joynix28.browser.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,23 +15,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -58,6 +54,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
@@ -66,10 +63,11 @@ import io.github.joynix28.browser.home.LauncherIcon
 import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.settings.AppIcon
 import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.settings.Command
+import io.github.joynix28.browser.settings.Corners
 import io.github.joynix28.browser.settings.Look
 import io.github.joynix28.browser.settings.SearchEngine
 import io.github.joynix28.browser.settings.Theme
-import io.github.joynix28.browser.settings.ToolbarButton
 import io.github.joynix28.browser.settings.ToolbarLayout
 import io.github.joynix28.browser.settings.ToolbarPosition
 import io.github.joynix28.browser.settings.Water
@@ -88,22 +86,11 @@ fun CustomizeScreen(settings: BrowserSettings, actions: SettingsActions) {
     fun change(change: (Look) -> Look) = actions.change { it.copy(look = change(it.look)) }
 
     ListPage(stringResource(R.string.settings_customize), actions::goBack, Modifier.testTag("customize")) {
-        free("preview") { LookPreview(look, settings.searchEngine) }
+        item("preview") { LookPreview(look, settings.searchEngine) }
         title(R.string.customize_water)
-        free("waters") {
+        item("waters") {
             Waters(look, onChoose = { water -> change { it.copy(water = water) } }, onPick = { isPickingColor = true })
         }
-        title(R.string.customize_theme)
-        item {
-            Segments(
-                Theme.entries,
-                settings.theme,
-                { theme -> actions.change { it.copy(theme = theme) } },
-                label = { stringResource(it.label) },
-                tag = { "theme_${it.name}" },
-            )
-        }
-        item { SwitchRow(stringResource(R.string.customize_black), look.isBlack, { isOn -> change { it.copy(isBlack = isOn) } }) }
         item {
             SwitchRow(
                 stringResource(R.string.customize_moving),
@@ -112,34 +99,44 @@ fun CustomizeScreen(settings: BrowserSettings, actions: SettingsActions) {
                 detail = stringResource(R.string.customize_moving_text),
             )
         }
+        title(R.string.customize_theme)
+        item { Segments(Theme.entries, settings.theme, { theme -> actions.change { it.copy(theme = theme) } }, { stringResource(it.label) }, { "theme_${it.name}" }) }
+        item { SwitchRow(stringResource(R.string.customize_black), look.isBlack, { isOn -> change { it.copy(isBlack = isOn) } }) }
+        item {
+            Setting(R.string.customize_corners) {
+                Segments(Corners.entries, look.corners, { corners -> change { it.copy(corners = corners) } }, { stringResource(it.label) }, { "corners_${it.name}" })
+            }
+        }
         title(R.string.customize_toolbar)
         item {
             Segments(
                 ToolbarPosition.entries,
                 look.toolbarPosition,
                 { position -> change { it.copy(toolbarPosition = position) } },
-                label = { stringResource(if (it == ToolbarPosition.Top) R.string.customize_top else R.string.customize_bottom) },
-                tag = { if (it == ToolbarPosition.Top) "toolbar_top" else "toolbar_bottom" },
+                { stringResource(if (it == ToolbarPosition.Top) R.string.customize_top else R.string.customize_bottom) },
+                { if (it == ToolbarPosition.Top) "toolbar_top" else "toolbar_bottom" },
             )
         }
         item {
-            Segments(
-                ToolbarLayout.entries,
-                look.toolbarLayout,
-                { layout -> change { it.copy(toolbarLayout = layout) } },
-                label = { stringResource(it.label) },
-                tag = { "layout_${it.name}" },
-            )
+            Segments(ToolbarLayout.entries, look.toolbarLayout, { layout -> change { it.copy(toolbarLayout = layout) } }, { stringResource(it.label) }, { "layout_${it.name}" })
         }
-        if (look.toolbarLayout == ToolbarLayout.Simple) {
-            item { ShortcutChoice(look.shortcut) { button -> change { it.copy(shortcut = button) } } }
+        item {
+            SwitchRow(stringResource(R.string.customize_floating), look.isToolbarFloating, { isOn -> change { it.copy(isToolbarFloating = isOn) } })
         }
         item {
             SwitchRow(stringResource(R.string.customize_whole_address), look.showsWholeAddress, { isOn ->
                 change { it.copy(showsWholeAddress = isOn) }
             })
         }
-        item { SwitchRow(stringResource(R.string.accessibility_buttons), look.hasLargeButtons, { isOn -> change { it.copy(hasLargeButtons = isOn) } }) }
+        item {
+            ChoiceRow(
+                stringResource(R.string.settings_buttons),
+                Modifier.testTag("customize_buttons"),
+                R.drawable.ic_sliders,
+                detail = stringResource(R.string.settings_buttons_text),
+                trailing = { BrowserIcon(R.drawable.ic_chevron_right, null) },
+            ) { actions.open(Screen.Settings(SettingsPage.Buttons)) }
+        }
         title(R.string.customize_gestures)
         item {
             SwitchRow(stringResource(R.string.gesture_reload), look.gestures.pullsToReload, { isOn ->
@@ -162,7 +159,7 @@ fun CustomizeScreen(settings: BrowserSettings, actions: SettingsActions) {
             })
         }
         title(R.string.customize_icon)
-        free("icons") {
+        item("icons") {
             Icons(look.icon) { icon ->
                 change { it.copy(icon = icon) }
                 LauncherIcon.use(context, icon)
@@ -202,14 +199,15 @@ fun LookPreview(look: Look, engine: SearchEngine, modifier: Modifier = Modifier)
     val water = rememberWaterState()
     val isAtTop = look.toolbarPosition == ToolbarPosition.Top
     Box(
-        modifier.padding(horizontal = 16.dp).fillMaxWidth().height(248.dp).clip(MaterialTheme.shapes.extraLarge).ripplesIn(water)
+        modifier.padding(horizontal = 20.dp).fillMaxWidth().height(232.dp).clip(MaterialTheme.shapes.large)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large).ripplesIn(water)
             .clearAndSetSemantics {},
     ) {
-        WaterSurface(Modifier.matchParentSize(), water, shore = if (isAtTop) 0.9f else 0.74f)
+        WaterSurface(Modifier.matchParentSize(), water, shore = if (isAtTop) 0.9f else 0.6f)
         Dock(
-            ToolbarState(address = PREVIEWED_PAGE, canGoBack = true, tabCount = 3),
+            ToolbarState(address = PREVIEWED_PAGE, canGoBack = true, tabCount = 3, canGoHome = true),
             NoActions,
-            Modifier.align(if (isAtTop) Alignment.TopCenter else Alignment.BottomCenter).padding(4.dp),
+            Modifier.align(if (isAtTop) Alignment.TopCenter else Alignment.BottomCenter),
             engine,
         )
         Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { } })
@@ -228,21 +226,13 @@ private object NoActions : ToolbarActions {
 
     override fun stop() = Unit
 
-    override fun goBack() = Unit
-
-    override fun goForward() = Unit
-
-    override fun showTabs() = Unit
-
-    override fun showMenu() = Unit
-
     override fun speak() = Unit
-
-    override fun scan() = Unit
 
     override fun goToNeighbor(offset: Int) = Unit
 
-    override fun press(button: ToolbarButton) = Unit
+    override fun showTabs() = Unit
+
+    override fun press(command: Command) = Unit
 }
 
 /** The waters to choose from, each as a stone that shows it. */
@@ -250,8 +240,8 @@ private object NoActions : ToolbarActions {
 fun Waters(look: Look, onChoose: (Water) -> Unit, onPick: (() -> Unit)?, modifier: Modifier = Modifier, labelColor: Color = Color.Unspecified) =
     LazyRow(
         modifier.fillMaxWidth().selectableGroup().testTag("waters"),
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items(Water.entries.filter { it != Water.Custom || onPick != null }) { water ->
             WaterStone(water, look, labelColor) { if (water == Water.Custom && onPick != null) onPick() else onChoose(water) }
@@ -271,8 +261,8 @@ private fun WaterStone(water: Water, look: Look, labelColor: Color, onClick: () 
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
-            Modifier.size(66.dp).border(ring, MaterialTheme.colorScheme.primary, StoneShape).padding(if (isSelected) 5.dp else 2.dp)
-                .clip(StoneShape).background(Brush.linearGradient(listOf(colors.deep, colors.middle, colors.shallow))),
+            Modifier.size(66.dp).border(ring, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.large).padding(if (isSelected) 5.dp else 2.dp)
+                .clip(MaterialTheme.shapes.large).background(Brush.linearGradient(listOf(colors.deep, colors.middle, colors.shallow))),
             contentAlignment = Alignment.Center,
         ) {
             if (water != Water.Wallpaper && water != Water.Custom) {
@@ -318,72 +308,57 @@ fun <T> Segments(
     label: @Composable (T) -> String,
     tag: (T) -> String,
     modifier: Modifier = Modifier,
-) = Row(
-    modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).selectableGroup(),
-    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
 ) {
-    choices.forEachIndexed { index, choice ->
-        ToggleButton(
-            checked = choice == selected,
-            onCheckedChange = { onSelect(choice) },
-            modifier = Modifier.weight(1f).semantics { role = Role.RadioButton }.testTag(tag(choice)),
-            shapes = when (index) {
-                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-            },
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
-        ) { Text(label(choice), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    }
-}
-
-private val SHORTCUTS = listOf(
-    null,
-    ToolbarButton.NewTab,
-    ToolbarButton.Share,
-    ToolbarButton.Bookmark,
-    ToolbarButton.Home,
-    ToolbarButton.Reload,
-    ToolbarButton.Find,
-    ToolbarButton.Reader,
-    ToolbarButton.Downloads,
-)
-
-/** The button that there is next to the address in the small toolbar. */
-@Composable
-private fun ShortcutChoice(selected: ToolbarButton?, onChoose: (ToolbarButton?) -> Unit) = Column(Modifier.padding(vertical = 10.dp)) {
-    Text(stringResource(R.string.customize_shortcut), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge)
+    val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).clip(MaterialTheme.shapes.medium)
+            .background(colors.surfaceContainerHigh).padding(3.dp).selectableGroup(),
     ) {
-        SHORTCUTS.forEach { button ->
-            val label = stringResource(button?.label ?: R.string.customize_shortcut_none)
-            IconToggleButton(
-                checked = button == selected,
-                onCheckedChange = { onChoose(button) },
-                modifier = Modifier.size(48.dp).semantics { contentDescription = label }.testTag("shortcut_${button?.name}"),
-                shapes = IconButtonDefaults.toggleableShapes(),
-                colors = IconButtonDefaults.iconToggleButtonColors(
-                    checkedContainerColor = MaterialTheme.colorScheme.primary,
-                    checkedContentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            ) { BrowserIcon(button?.icon ?: R.drawable.ic_block, null) }
+        choices.forEach { choice ->
+            val isSelected = choice == selected
+            val back by animateColorAsState(if (isSelected) colors.surfaceBright else Color.Transparent, label = "back")
+            Box(
+                Modifier.weight(1f).heightIn(min = 42.dp).clip(MaterialTheme.shapes.small).background(back)
+                    .selectable(isSelected, role = Role.RadioButton) { onSelect(choice) }.testTag(tag(choice)).padding(horizontal = 6.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label(choice),
+                    color = if (isSelected) colors.onSurface else colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
 
+/** Something to choose, with its name above it. */
+@Composable
+fun Setting(@StringRes title: Int, content: @Composable () -> Unit) = Column(Modifier.padding(vertical = 8.dp)) {
+    Text(stringResource(title), Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyLarge)
+    content()
+}
+
+@get:StringRes
+private val Corners.label: Int
+    get() = when (this) {
+        Corners.Square -> R.string.corners_square
+        Corners.Soft -> R.string.corners_soft
+        Corners.Round -> R.string.corners_round
+    }
+
 @Composable
 private fun Icons(selected: AppIcon, onChoose: (AppIcon) -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).selectableGroup(),
+    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp).selectableGroup(),
     horizontalArrangement = Arrangement.spacedBy(14.dp),
 ) {
     AppIcon.entries.forEach { icon ->
         val isSelected = icon == selected
         val label = stringResource(icon.label)
         Box(
-            Modifier.size(68.dp).border(if (isSelected) 3.dp else 0.dp, if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent, StoneShape)
-                .padding(5.dp).clip(StoneShape).selectable(isSelected, role = Role.RadioButton) { onChoose(icon) }
+            Modifier.size(68.dp).border(if (isSelected) 3.dp else 0.dp, if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent, MaterialTheme.shapes.large)
+                .padding(5.dp).clip(MaterialTheme.shapes.large).selectable(isSelected, role = Role.RadioButton) { onChoose(icon) }
                 .semantics { contentDescription = label }
                 .testTag("icon_${icon.name}"),
         ) { AppIconImage(icon) }

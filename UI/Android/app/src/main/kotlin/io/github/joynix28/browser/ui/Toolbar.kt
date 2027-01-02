@@ -1,20 +1,15 @@
 package io.github.joynix28.browser.ui
 
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,8 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,12 +37,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,11 +50,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.pages.PageAddress
+import io.github.joynix28.browser.settings.Command
+import io.github.joynix28.browser.settings.Labels
 import io.github.joynix28.browser.settings.Look
 import io.github.joynix28.browser.settings.SearchEngine
-import io.github.joynix28.browser.settings.Tone
-import io.github.joynix28.browser.settings.ToolbarButton
 import io.github.joynix28.browser.settings.ToolbarLayout
+import io.github.joynix28.browser.settings.ToolbarPosition
 import io.github.joynix28.browser.ui.theme.LocalIsPrivate
 import io.github.joynix28.browser.ui.theme.LocalLook
 import kotlin.math.PI
@@ -75,6 +71,8 @@ data class ToolbarState(
     val canGoForward: Boolean = false,
     val isBookmarked: Boolean = false,
     val tabCount: Int = 1,
+    /** Whether the home page is another than the new tab that is on the screen. */
+    val canGoHome: Boolean = false,
 )
 
 /** What the user does with the toolbar. */
@@ -87,130 +85,112 @@ interface ToolbarActions {
 
     fun stop()
 
-    fun goBack()
-
-    fun goForward()
-
-    fun showTabs()
-
-    fun showMenu()
-
     /** Listens to what there is to search for. */
     fun speak()
-
-    /** Reads a code with the camera, and opens what is in it. */
-    fun scan()
 
     /** Goes to the tab before or after this one. */
     fun goToNeighbor(offset: Int)
 
-    fun press(button: ToolbarButton)
+    fun showTabs()
+
+    fun press(command: Command)
 }
 
 /**
- * The toolbar: a card that floats above the page. In a new tab it has a large field to search with, which gets small once there is
- * a page.
+ * The toolbar: the address, and the buttons that the user wants there.
+ *
+ * @param isOnWater whether there is water behind it, as in a new tab that is all water.
  */
 @Composable
-fun Dock(state: ToolbarState, actions: ToolbarActions, modifier: Modifier = Modifier, engine: SearchEngine? = null) {
+fun Dock(
+    state: ToolbarState,
+    actions: ToolbarActions,
+    modifier: Modifier = Modifier,
+    engine: SearchEngine? = null,
+    isOnWater: Boolean = false,
+) {
     val look = LocalLook.current
+    val colors = MaterialTheme.colorScheme
     val isHome = state.address == null
-    val isExpanded = look.toolbarLayout == ToolbarLayout.Expanded || isHome
+    val isFloating = look.isToolbarFloating && !isOnWater
+    val isAtTop = look.toolbarPosition == ToolbarPosition.Top
     Surface(
-        modifier = modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().testTag("toolbar"),
-        shape = RoundedCornerShape(28.dp),
-        color = cardColor,
-        shadowElevation = 5.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = modifier.then(if (isFloating) Modifier.padding(horizontal = 10.dp, vertical = 6.dp) else Modifier).fillMaxWidth().testTag("toolbar"),
+        shape = if (isFloating) MaterialTheme.shapes.extraLarge else RectangleShape,
+        color = if (isOnWater) Color.Transparent else if (isFloating) colors.surfaceContainerLow else colors.surface,
+        contentColor = if (isOnWater) Color.White else colors.onSurface,
+        shadowElevation = if (isFloating) 4.dp else 0.dp,
     ) {
-        Column(Modifier.animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec()).padding(6.dp)) {
-            if (isExpanded) {
-                if (isHome) SearchField(engine, actions) else AddressField(state, look, actions, Modifier.fillMaxWidth())
-                Buttons(state, actions, Modifier.padding(top = 2.dp))
+        Column {
+            val hasLine = !isFloating && !isHome
+            if (hasLine && !isAtTop) HorizontalDivider(color = colors.outlineVariant)
+            if (look.toolbarLayout == ToolbarLayout.Simple && !isHome) {
+                OneRow(state, look, actions)
             } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BackButton(state, actions)
-                    if (state.canGoForward) ForwardButton(state, actions)
-                    AddressField(state, look, actions, Modifier.weight(1f).padding(horizontal = 2.dp))
-                    look.shortcut?.let { ShortcutButton(it, state, actions) }
-                    TabsButton(state.tabCount, actions::showTabs)
-                    MenuButton(actions)
+                Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    HomeButton(state, look, actions)
+                    if (isHome) SearchField(engine, actions, isOnWater, Modifier.weight(1f)) else AddressField(state, look, actions, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)) {
+                    look.toolbarButtons.forEach { ToolbarButton(it, state, look.toolbarLabels, actions, Modifier.weight(1f)) }
                 }
             }
+            if (hasLine && isAtTop) HorizontalDivider(color = colors.outlineVariant)
         }
     }
 }
 
-/** All buttons, each at the same place whatever the page is. */
+/** The address and the buttons next to each other. Those that cannot do anything for now are not there, to have room for the address. */
 @Composable
-private fun Buttons(state: ToolbarState, actions: ToolbarActions, modifier: Modifier) = Row(
-    modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.SpaceBetween,
+private fun OneRow(state: ToolbarState, look: Look, actions: ToolbarActions) = Row(
+    Modifier.padding(start = 6.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    BackButton(state, actions)
-    ForwardButton(state, actions)
-    ToolbarIcon(R.drawable.ic_add, stringResource(R.string.action_new_tab), "toolbar_new_tab") { actions.press(ToolbarButton.NewTab) }
-    TabsButton(state.tabCount, actions::showTabs)
-    MenuButton(actions)
+    HomeButton(state, look, actions)
+    val buttons = look.toolbarButtons.filter { state.canPress(it) }
+    // Back is where people look for it, which is before the address.
+    val (before, after) = buttons.partition { it == Command.Back }
+    before.forEach { ToolbarButton(it, state, Labels.Icons, actions) }
+    AddressField(state, look, actions, Modifier.weight(1f).padding(horizontal = 4.dp))
+    after.forEach { ToolbarButton(it, state, Labels.Icons, actions) }
 }
 
 @Composable
-private fun BackButton(state: ToolbarState, actions: ToolbarActions) =
-    ToolbarIcon(R.drawable.ic_arrow_left, stringResource(R.string.action_back), "toolbar_back", state.canGoBack, actions::goBack)
+private fun HomeButton(state: ToolbarState, look: Look, actions: ToolbarActions) {
+    if (!look.hasHomeButton || !state.canGoHome || Command.Home in look.toolbarButtons) return
+    ToolbarButton(Command.Home, state, Labels.Icons, actions, Modifier.padding(end = 4.dp))
+}
+
+private fun ToolbarState.canPress(command: Command): Boolean = when (command) {
+    Command.Back -> canGoBack
+    Command.Forward -> canGoForward
+    Command.Home -> canGoHome
+    else -> address != null || !command.needsPage
+}
 
 @Composable
-private fun ForwardButton(state: ToolbarState, actions: ToolbarActions) =
-    ToolbarIcon(R.drawable.ic_arrow_right, stringResource(R.string.action_forward), "toolbar_forward", state.canGoForward, actions::goForward)
-
-@Composable
-private fun MenuButton(actions: ToolbarActions) =
-    ToolbarIcon(R.drawable.ic_more, stringResource(R.string.action_menu), "toolbar_menu", onClick = actions::showMenu)
-
-/** The button that the user chose for the small toolbar. */
-@Composable
-private fun ShortcutButton(button: ToolbarButton, state: ToolbarState, actions: ToolbarActions) = ToolbarIcon(
-    icon = if (button == ToolbarButton.Bookmark && state.isBookmarked) R.drawable.ic_bookmark_filled else button.icon,
-    label = stringResource(button.label),
-    tag = "toolbar_shortcut",
-    isEnabled = !button.needsPage || state.address != null,
-) { actions.press(button) }
-
-@Composable
-private fun ToolbarIcon(
-    @DrawableRes icon: Int,
-    label: String,
-    tag: String,
-    isEnabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val isLarge = LocalLook.current.hasLargeButtons
-    IconButton(
-        onClick,
-        modifier = Modifier.size(if (isLarge) 56.dp else 46.dp).testTag(tag),
-        enabled = isEnabled,
-        shapes = IconButtonDefaults.shapes(),
-    ) {
-        BrowserIcon(icon, label, Modifier.size(if (isLarge) 28.dp else 24.dp))
+private fun ToolbarButton(command: Command, state: ToolbarState, labels: Labels, actions: ToolbarActions, modifier: Modifier = Modifier) {
+    val isBookmark = command == Command.Bookmark && state.isBookmarked
+    val isTabs = command == Command.Tabs
+    val name = stringResource(command.shortLabel)
+    LabeledButton(
+        name = if (isTabs && labels == Labels.Names) "$name ${state.tabCount}" else name,
+        description = if (isTabs) pluralStringResource(R.plurals.tabs_count, state.tabCount, state.tabCount) else stringResource(command.label),
+        labels = labels,
+        onClick = { actions.press(command) },
+        modifier = modifier.testTag("toolbar_${command.name}"),
+        isEnabled = state.canPress(command),
+        isOn = isBookmark,
+    ) { size ->
+        if (isTabs) TabCount(state.tabCount, LocalLook.current.buttonSize.icon) else BrowserIcon(if (isBookmark) R.drawable.ic_bookmark_filled else command.icon, null, size)
     }
 }
 
-@Composable
-private fun TabsButton(count: Int, onClick: () -> Unit) {
-    val description = pluralStringResource(R.plurals.tabs_count, count, count)
-    val isLarge = LocalLook.current.hasLargeButtons
-    IconButton(
-        onClick,
-        modifier = Modifier.size(if (isLarge) 56.dp else 46.dp).testTag("tabs").semantics { contentDescription = description },
-        shapes = IconButtonDefaults.shapes(),
-    ) { TabCount(count, if (isLarge) 28.dp else 24.dp) }
-}
-
-/** How many tabs there are, on a stone. */
+/** How many tabs there are. */
 @Composable
 fun TabCount(count: Int, size: Dp, modifier: Modifier = Modifier) {
     Box(
-        modifier.size(size).border(size * 0.085f, LocalContentColor.current, RoundedCornerShape(size * 0.32f)),
+        modifier.size(size).border(size * 0.085f, LocalContentColor.current, RoundedCornerShape(size * 0.26f)),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -226,32 +206,32 @@ private const val MAXIMUM_TAB_COUNT = 99
 
 /** The field of a new tab, with the search engine that it asks. */
 @Composable
-private fun SearchField(engine: SearchEngine?, actions: ToolbarActions) {
+private fun SearchField(engine: SearchEngine?, actions: ToolbarActions, isOnWater: Boolean, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
+    val hint = colors.onSurfaceVariant
     Row(
-        Modifier.fillMaxWidth().height(if (LocalLook.current.hasLargeButtons) 64.dp else 56.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(colors.surfaceContainerHigh)
+        modifier.height(LocalLook.current.buttonSize.target + 6.dp).clip(MaterialTheme.shapes.large)
+            .background(if (isOnWater) colors.surface.copy(alpha = 0.94f) else colors.surfaceContainerHigh)
             .clickable(onClickLabel = stringResource(R.string.address_edit), onClick = actions::editAddress)
             .testTag("address"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.padding(start = 10.dp, end = 12.dp)) {
-            if (engine != null) EngineLogo(engine, size = 36.dp) else StoneIcon(R.drawable.ic_search, Tone.Lagoon, size = 36.dp)
+        Box(Modifier.padding(start = 12.dp, end = 12.dp)) {
+            if (engine != null && engine != SearchEngine.Own) EngineLogo(engine, size = 28.dp) else BrowserIcon(R.drawable.ic_search, null, Modifier.size(24.dp), hint)
         }
         Text(
             stringResource(R.string.address_hint),
             Modifier.weight(1f),
-            color = colors.onSurfaceVariant,
+            color = hint,
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        IconButton(actions::speak, Modifier.size(46.dp).testTag("address_speak")) {
-            BrowserIcon(R.drawable.ic_mic, stringResource(R.string.widget_speak), Modifier.size(22.dp), colors.onSurfaceVariant)
+        IconButton(actions::speak, Modifier.testTag("address_speak")) {
+            BrowserIcon(R.drawable.ic_mic, stringResource(R.string.widget_speak), Modifier.size(22.dp), hint)
         }
-        IconButton(actions::scan, Modifier.padding(end = 4.dp).size(46.dp).testTag("address_scan")) {
-            BrowserIcon(R.drawable.ic_scan, stringResource(R.string.action_scan), Modifier.size(22.dp), colors.onSurfaceVariant)
+        IconButton({ actions.press(Command.Scan) }, Modifier.testTag("address_scan")) {
+            BrowserIcon(R.drawable.ic_scan, stringResource(R.string.action_scan), Modifier.size(22.dp), hint)
         }
     }
 }
@@ -265,9 +245,9 @@ private fun AddressField(state: ToolbarState, look: Look, actions: ToolbarAction
     val loadingLabel = stringResource(R.string.page_loading)
     Row(
         modifier
-            .height(if (look.hasLargeButtons) 54.dp else 46.dp)
+            .height(look.buttonSize.target - 2.dp)
             .swipes(look, actions)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(MaterialTheme.shapes.large)
             .background(colors.surfaceContainerHigh)
             .filling(state.isLoading, colors.primaryContainer)
             .clickable(onClickLabel = editLabel, onClick = actions::editAddress)
@@ -279,7 +259,7 @@ private fun AddressField(state: ToolbarState, look: Look, actions: ToolbarAction
         Text(
             text = if (look.showsWholeAddress) address.url.removePrefix("https://").removeSuffix("/") else address.site,
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLargeEmphasized,
+            style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -388,40 +368,3 @@ private fun Modifier.swipes(look: Look, actions: ToolbarActions): Modifier {
 }
 
 private val SWIPE_DISTANCE = 40.dp
-
-/** Whether a button is about the page, which a new tab has none of. */
-val ToolbarButton.needsPage: Boolean
-    get() = when (this) {
-        ToolbarButton.NewTab, ToolbarButton.Downloads -> false
-        else -> true
-    }
-
-@get:StringRes
-val ToolbarButton.label: Int
-    get() = when (this) {
-        ToolbarButton.NewTab -> R.string.action_new_tab
-        ToolbarButton.Share -> R.string.action_share
-        ToolbarButton.Bookmark -> R.string.bookmark_add
-        ToolbarButton.Home -> R.string.action_home
-        ToolbarButton.Back -> R.string.action_back
-        ToolbarButton.Forward -> R.string.action_forward
-        ToolbarButton.Reload -> R.string.action_reload
-        ToolbarButton.Find -> R.string.action_find
-        ToolbarButton.Reader -> R.string.action_reader
-        ToolbarButton.Downloads -> R.string.downloads
-    }
-
-@get:DrawableRes
-val ToolbarButton.icon: Int
-    get() = when (this) {
-        ToolbarButton.NewTab -> R.drawable.ic_add
-        ToolbarButton.Share -> R.drawable.ic_share
-        ToolbarButton.Bookmark -> R.drawable.ic_bookmark
-        ToolbarButton.Home -> R.drawable.ic_home
-        ToolbarButton.Back -> R.drawable.ic_arrow_left
-        ToolbarButton.Forward -> R.drawable.ic_arrow_right
-        ToolbarButton.Reload -> R.drawable.ic_refresh
-        ToolbarButton.Find -> R.drawable.ic_find
-        ToolbarButton.Reader -> R.drawable.ic_reader
-        ToolbarButton.Downloads -> R.drawable.ic_download
-    }

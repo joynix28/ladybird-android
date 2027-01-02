@@ -28,6 +28,8 @@ ByteBuffer PlatformAuthenticatorBackend::serialize_credential(PublicKeyCredentia
         object.set("userHandle"sv, MUST(encode_base64url(*credential.user_handle, AK::OmitPadding::Yes)));
     object.set("isResidentCredential"sv, credential.is_resident_credential);
     object.set("signCount"sv, credential.sign_count.value_or(0));
+    object.set("canBeBackedUp"sv, credential.backup_eligibility);
+    object.set("isBackedUp"sv, credential.backup_state);
     if (credential.user_name.has_value())
         object.set("userName"sv, credential.user_name->to_utf8());
     if (credential.user_display_name.has_value())
@@ -79,8 +81,8 @@ Optional<PublicKeyCredentialSource> PlatformAuthenticatorBackend::deserialize_cr
         .user_handle = decode_member("userHandle"sv),
         .is_resident_credential = object.get_bool("isResidentCredential"sv).value_or(false),
         .sign_count = object.get_u32("signCount"sv).value_or(0),
-        .backup_eligibility = false,
-        .backup_state = false,
+        .backup_eligibility = object.get_bool("canBeBackedUp"sv).value_or(false),
+        .backup_state = object.get_bool("isBackedUp"sv).value_or(false),
         .user_name = utf16_member("userName"sv),
         .user_display_name = utf16_member("userDisplayName"sv),
         .creation_time = time_member("creationTime"sv),

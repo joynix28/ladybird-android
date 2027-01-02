@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,10 +62,10 @@ fun ClearDataSheet(onClear: (Set<ClearableData>, Period) -> Unit, onDismiss: () 
                     trailing = { Checkbox(isChosen, onCheckedChange = null) },
                 )
             }
-            Button(
+            MainButton(
                 onClick = { onClear(choices, period) },
                 Modifier.padding(16.dp).fillMaxWidth().testTag("clear_now"),
-                enabled = choices.isNotEmpty(),
+                isEnabled = choices.isNotEmpty(),
             ) { Text(stringResource(R.string.clear_now)) }
         }
     }

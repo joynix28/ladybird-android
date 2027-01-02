@@ -62,13 +62,13 @@ fun Certificates(certificate: SiteCertificate, modifier: Modifier = Modifier, no
         val own = certificate.certificates.firstOrNull() ?: return@Column
         Validity(own, now)
         SectionTitle(stringResource(R.string.certificate_for))
-        RowGroup {
+        Column {
             Detail(R.string.certificate_name, own.name)
             own.organization?.let { Detail(R.string.certificate_organization, it) }
             if (own.names.isNotEmpty()) Detail(R.string.certificate_names, own.names.joinToString("\n"))
         }
         SectionTitle(stringResource(R.string.certificate_by))
-        RowGroup {
+        Column {
             Detail(R.string.certificate_name, own.issuer)
             own.issuerOrganization?.let { Detail(R.string.certificate_organization, it) }
             own.issuerCountry?.let {
@@ -76,21 +76,21 @@ fun Certificates(certificate: SiteCertificate, modifier: Modifier = Modifier, no
             }
         }
         SectionTitle(stringResource(R.string.certificate_connection))
-        RowGroup {
+        Column {
             Detail(R.string.certificate_protocol, certificate.protocol.replace("TLSv", "TLS "))
             Detail(R.string.certificate_cipher, certificate.cipher)
             Detail(R.string.certificate_key, own.key)
             Detail(R.string.certificate_signature, own.signature)
         }
         SectionTitle(stringResource(R.string.certificate_fingerprints))
-        RowGroup {
+        Column {
             Detail(R.string.certificate_sha256, own.sha256, isCode = true)
             Detail(R.string.certificate_sha1, own.sha1, isCode = true)
             Detail(R.string.certificate_serial, own.serialNumber, isCode = true)
         }
         if (certificate.certificates.size > 1) {
             SectionTitle(stringResource(R.string.certificate_chain))
-            RowGroup { certificate.certificates.forEachIndexed { index, link -> ChainLink(link, index, now) } }
+            Column { certificate.certificates.forEachIndexed { index, link -> ChainLink(link, index, now) } }
         }
         Text(
             stringResource(R.string.certificate_note),

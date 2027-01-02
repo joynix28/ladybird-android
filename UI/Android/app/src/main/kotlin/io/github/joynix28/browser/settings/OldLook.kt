@@ -38,7 +38,15 @@ internal object OldLook {
             look.putIfAbsent("tabsLayout", JsonPrimitive(if (layout == TabsLayout.List.name) layout else TabsLayout.Grid.name))
         }
         (saved["newTab"] as? JsonObject)?.let { newTab -> look.putIfAbsent("home", updateHome(newTab)) }
-        if (saved.text("buttonSize") in setOf("Large", "Huge")) look.putIfAbsent("hasLargeButtons", JsonPrimitive(true))
+        // In betas 14, each thing in a new tab was on or off.
+        (look["home"] as? JsonObject)?.let { look["home"] = updateBlocks(it) }
+        if (saved.boolean("hasLargeButtons") || saved.text("buttonSize") == "Huge") look["buttonSize"] = JsonPrimitive(ButtonSize.Large.name)
+        // Until then, there was one button to choose, next to those for the tabs and the menu.
+        if ("shortcut" in look && "toolbarButtons" !in look) {
+            val shortcut = (look["shortcut"] as? JsonPrimitive)?.contentOrNull
+            val buttons = listOfNotNull("Back", "Forward", shortcut, "Tabs", "Menu").distinct()
+            look["toolbarButtons"] = JsonArray(buttons.map(::JsonPrimitive))
+        }
         return JsonObject(look)
     }
 
@@ -50,8 +58,23 @@ internal object OldLook {
         if (buttons.isEmpty()) return
         look.putIfAbsent("toolbarLayout", JsonPrimitive(ToolbarLayout.Simple.name))
         // These have a place of their own now.
-        val shortcut = (buttons - listOf("Back", "Forward", "Tabs", "Menu")).firstOrNull { name -> ToolbarButton.entries.any { it.name == name } }
+        val shortcut = (buttons - listOf("Back", "Forward", "Tabs", "Menu")).firstOrNull { name -> Command.entries.any { it.name == name } }
         if (shortcut != null) look.putIfAbsent("shortcut", JsonPrimitive(shortcut))
+    }
+
+    private fun updateBlocks(home: JsonObject): JsonObject {
+        val isOn = mapOf(
+            HomeBlock.Shortcuts to "showsShortcuts",
+            HomeBlock.Library to "showsLibrary",
+            HomeBlock.LastPage to "showsLastPage",
+            HomeBlock.Bookmarks to "showsBookmarks",
+            HomeBlock.History to "showsHistory",
+        )
+        if ("blocks" in home || isOn.values.none(home::contains)) return home
+        val usual = setOf(HomeBlock.Shortcuts, HomeBlock.LastPage, HomeBlock.Bookmarks)
+        // Only what was not as usual is there.
+        val blocks = HomeBlock.entries.filter { block -> home.boolean(isOn.getValue(block), block in usual) }
+        return JsonObject(home - isOn.values.toSet() + ("blocks" to JsonArray(blocks.map { JsonPrimitive(it.name) })))
     }
 
     private fun updateHome(newTab: JsonObject): JsonObject = JsonObject(

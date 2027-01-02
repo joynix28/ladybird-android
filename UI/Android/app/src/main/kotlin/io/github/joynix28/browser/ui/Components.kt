@@ -2,6 +2,7 @@ package io.github.joynix28.browser.ui
 
 import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -12,22 +13,27 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
@@ -50,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -66,7 +73,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.joynix28.browser.R
-import io.github.joynix28.browser.settings.Tone
+import io.github.joynix28.browser.settings.Corners
+import io.github.joynix28.browser.ui.theme.LocalLook
 
 /** An icon that only goes along with the text next to it needs no [description]. */
 @Composable
@@ -95,7 +103,9 @@ fun BrowserPage(
         topBar = {
             MediumFlexibleTopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { RoundButton(R.drawable.ic_arrow_left, stringResource(R.string.action_back), onBack, Modifier.testTag("back")) },
+                navigationIcon = {
+                    IconButton(onBack, Modifier.testTag("back")) { BrowserIcon(R.drawable.ic_arrow_left, stringResource(R.string.action_back)) }
+                },
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -112,22 +122,31 @@ fun BrowserPage(
     )
 }
 
-/** A button that is only an icon, in a circle that says that it can be pressed. */
+/** The button for what the user most likely wants to do. */
 @Composable
-fun RoundButton(
-    @DrawableRes icon: Int,
-    description: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    color: Color = cardColor,
-    isEnabled: Boolean = true,
-) = FilledTonalIconButton(
+fun MainButton(onClick: () -> Unit, modifier: Modifier = Modifier, isEnabled: Boolean = true, content: @Composable RowScope.() -> Unit) = Button(
     onClick = onClick,
-    modifier = modifier.padding(horizontal = 4.dp),
+    modifier = modifier.heightIn(min = 50.dp),
     enabled = isEnabled,
-    shapes = IconButtonDefaults.shapes(),
-    colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = color, contentColor = MaterialTheme.colorScheme.onSurface),
-) { BrowserIcon(icon, description, Modifier.size(22.dp)) }
+    shape = MaterialTheme.shapes.medium,
+    colors = ButtonDefaults.buttonColors(
+        containerColor = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+    ),
+    content = content,
+)
+
+/** The button for something else that the user can do. */
+@Composable
+fun OtherButton(onClick: () -> Unit, modifier: Modifier = Modifier, isEnabled: Boolean = true, content: @Composable RowScope.() -> Unit) = OutlinedButton(
+    onClick = onClick,
+    modifier = modifier.heightIn(min = 50.dp),
+    enabled = isEnabled,
+    shape = MaterialTheme.shapes.medium,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+    content = content,
+)
 
 /** What there is to say where there is nothing to show. */
 @Composable
@@ -175,19 +194,26 @@ fun SiteIconImage(icon: ByteArray?, host: String?, modifier: Modifier = Modifier
     }
 }
 
-/** The icon of a site on a stone, or the first letter of its name on a stone of a color that the site always has. */
+/** The icon of a site on a tile, or the first letter of its name until there is one. */
 @Composable
-fun SiteTile(icon: ByteArray?, host: String?, size: Dp, modifier: Modifier = Modifier, color: Color = cardColor) {
+fun SiteTile(icon: ByteArray?, host: String?, size: Dp, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.surfaceContainerHigh) {
     val letter = host?.removePrefix("www.")?.firstOrNull { it.isLetterOrDigit() }?.uppercase()
-    if (icon == null && letter != null) {
-        val (back, front) = Tone.entries[host.hashCode().mod(Tone.entries.size)].stoneColors()
-        Box(modifier.size(size).background(back, StoneShape), contentAlignment = Alignment.Center) {
-            val textSize = with(LocalDensity.current) { (size * 0.46f).toSp() }
-            Text(letter, color = front, style = MaterialTheme.typography.titleLargeEmphasized.copy(fontSize = textSize, lineHeight = textSize))
+    Box(modifier.size(size).clip(tileShape(size)).background(color), contentAlignment = Alignment.Center) {
+        if (icon == null && letter != null) {
+            val textSize = with(LocalDensity.current) { (size * 0.44f).toSp() }
+            Text(letter, style = MaterialTheme.typography.titleLarge.copy(fontSize = textSize, lineHeight = textSize))
+        } else {
+            SiteIconImage(icon, host, size = size * 0.56f)
         }
-        return
     }
-    Box(modifier.size(size).clip(StoneShape).background(color), contentAlignment = Alignment.Center) { SiteIconImage(icon, host, size = size * 0.58f) }
+}
+
+/** The corners of a tile, which look alike on small and on large ones. */
+@Composable
+fun tileShape(size: Dp): Shape = when (LocalLook.current.corners) {
+    Corners.Square -> RoundedCornerShape(size * 0.06f)
+    Corners.Soft -> RoundedCornerShape(size * 0.24f)
+    Corners.Round -> CircleShape
 }
 
 @Composable
@@ -195,7 +221,7 @@ fun BrowserSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> U
     onDismissRequest = onDismiss,
     modifier = Modifier.semantics { testTagsAsResourceId = true },
     sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
-    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+    shape = MaterialTheme.shapes.extraLarge.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
     containerColor = MaterialTheme.colorScheme.surface,
     content = content,
 )

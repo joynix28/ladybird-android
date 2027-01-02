@@ -92,11 +92,12 @@ class Engine(
      *
      * @param environment what the engine has to know of the device and of its user, as [EngineCommands.updateEnvironment]
      *     takes it.
+     * @param setup what the engine starts with.
      * @param accent the color that the user chose, for light and for dark pages.
      */
     fun start(
         environment: suspend () -> JsonObject,
-        arguments: suspend () -> List<String>,
+        setup: suspend () -> EngineSetup,
         accent: suspend () -> Pair<Int, Int>,
     ) {
         if (hasStarted) return
@@ -111,15 +112,17 @@ class Engine(
         scope.launch {
             try {
                 val colors = accent()
+                val first = setup()
                 withContext(Dispatchers.IO) {
                     files.prepare(colors)
                     exportEnvironmentVariables()
+                    export(first.variables)
                     NativeEngine.load()
                 }
                 NativeEngine.listener = listener
                 // The window is there long before the engine.
                 surfaces.forEach(NativeEngine::setSurface)
-                NativeEngine.start(configuration(environment(), arguments()).toString())
+                NativeEngine.start(configuration(environment(), first.arguments).toString())
             } catch (error: IOException) {
                 fail("The files of the engine could not be unpacked", error)
             } catch (error: GeneralSecurityException) {
@@ -128,6 +131,18 @@ class Engine(
                 fail("The engine is not made for this device", error)
             }
         }
+    }
+
+    /** Starts the engine again with another setup. The tabs get their pages back. */
+    fun restart(setup: EngineSetup) {
+        if (NativeEngine.listener == null) return
+        export(setup.variables)
+        _status.value = Status.Starting
+        commands.restart(complete(setup.arguments))
+    }
+
+    private fun export(variables: Map<String, String?>) = variables.forEach { (name, value) ->
+        if (value != null) Os.setenv(name, value, true) else Os.unsetenv(name)
     }
 
     private fun fail(reason: String, error: Throwable) {
@@ -160,8 +175,10 @@ class Engine(
     private fun configuration(environment: JsonObject, arguments: List<String>) = buildJsonObject {
         environment.forEach { (key, value) -> put(key, value) }
         put("libraryDirectory", files.libraries)
-        put("arguments", jsonArrayOf(arguments + "--certificate=${files.certificates.path}"))
+        put("arguments", jsonArrayOf(complete(arguments)))
     }
+
+    private fun complete(arguments: List<String>) = arguments + "--certificate=${files.certificates.path}"
 
     /** The processes of the engine inherit these, and find their files through them. */
     private fun exportEnvironmentVariables() {

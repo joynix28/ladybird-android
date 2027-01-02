@@ -80,7 +80,12 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val restoreTabs = booleanPreferencesKey("restore_tabs")
         val clearHistoryOnExit = booleanPreferencesKey("clear_history_on_exit")
         val hidePrivateTabs = booleanPreferencesKey("hide_private_tabs")
-        val welcomeSeen = booleanPreferencesKey("welcome_seen")
+        val seenWelcome = intPreferencesKey("seen_welcome")
+        val painting = stringPreferencesKey("painting")
+        val proxy = stringPreferencesKey("proxy")
+        val extensionCatalogue = booleanPreferencesKey("extension_catalogue")
+        val privateLock = stringPreferencesKey("private_lock")
+        val privatePin = stringPreferencesKey("private_pin")
     }
 
     private fun read(preferences: Preferences): BrowserSettings {
@@ -121,7 +126,12 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             hidesPrivateTabsInRecents = preferences[Keys.hidePrivateTabs] ?: default.hidesPrivateTabsInRecents,
             looksForUpdates = preferences[Keys.lookForUpdates] ?: default.looksForUpdates,
             getsBetas = preferences[Keys.getBetas] ?: default.getsBetas,
-            hasSeenWelcome = preferences[Keys.welcomeSeen] ?: default.hasSeenWelcome,
+            seenWelcome = preferences[Keys.seenWelcome] ?: default.seenWelcome,
+            painting = preferences.choice(Keys.painting, default.painting),
+            proxy = preferences.json(Keys.proxy) ?: default.proxy,
+            hasExtensionCatalogue = preferences[Keys.extensionCatalogue] ?: default.hasExtensionCatalogue,
+            privateLock = preferences.json(Keys.privateLock) ?: default.privateLock,
+            privatePin = preferences[Keys.privatePin]?.ifEmpty { null },
         )
     }
 
@@ -161,7 +171,26 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         preferences[Keys.hidePrivateTabs] = settings.hidesPrivateTabsInRecents
         preferences[Keys.lookForUpdates] = settings.looksForUpdates
         preferences[Keys.getBetas] = settings.getsBetas
-        preferences[Keys.welcomeSeen] = settings.hasSeenWelcome
+        preferences[Keys.seenWelcome] = settings.seenWelcome
+        preferences[Keys.painting] = settings.painting.name
+        preferences[Keys.proxy] = json.encodeToString(settings.proxy)
+        preferences[Keys.extensionCatalogue] = settings.hasExtensionCatalogue
+        preferences[Keys.privateLock] = json.encodeToString(settings.privateLock)
+        preferences[Keys.privatePin] = settings.privatePin.orEmpty()
+    }
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
+
+    /** What was written down as JSON, or null if it is not there or cannot be read. */
+    private inline fun <reified T> Preferences.json(key: Preferences.Key<String>): T? = try {
+        this[key]?.let { json.decodeFromString<T>(it) }
+    } catch (_: SerializationException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
     }
 
     private fun readEngines(text: String): List<OwnSearchEngine>? = try {

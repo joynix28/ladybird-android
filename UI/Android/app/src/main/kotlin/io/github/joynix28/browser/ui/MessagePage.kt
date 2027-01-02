@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,7 +41,7 @@ fun MessagePage(
                 Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (action != null) Button(onAction, Modifier.padding(top = 12.dp).testTag("message_action")) { Text(action) }
+        if (action != null) MainButton(onAction, Modifier.padding(top = 12.dp).testTag("message_action")) { Text(action) }
         if (otherAction != null) TextButton(onOtherAction) { Text(otherAction) }
     }
 }

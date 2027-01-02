@@ -3,10 +3,8 @@ package io.github.joynix28.browser.ui.water
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.RuntimeShader
-import android.os.Build
 import android.os.PowerManager
 import androidx.annotation.DrawableRes
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -22,30 +20,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.settings.Water
-import io.github.joynix28.browser.ui.theme.LocalIsPrivate
 import io.github.joynix28.browser.ui.theme.LocalLook
 import io.github.joynix28.browser.ui.theme.LocalWater
 import io.github.joynix28.browser.ui.theme.WaterColors
 import kotlinx.coroutines.delay
-import kotlin.math.max
-import kotlin.math.sin
 
 /** For water that goes on below whatever it is in. */
 const val NO_SHORE = 3f
@@ -129,27 +120,23 @@ fun WaterSurface(
             }
         }
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val painter = rememberWaterPainter()
-        Canvas(modifier) {
-            size = this.size
-            painter.draw(this, state, colors, ground, shore)
-        }
-    } else {
-        val picture = painterResource(if (LocalIsPrivate.current) R.drawable.water_abyss else look.water.picture)
-        val hasPicture = look.water != Water.Wallpaper && look.water != Water.Custom || LocalIsPrivate.current
-        Canvas(modifier) { drawStillWater(picture.takeIf { hasPicture }, colors, ground, shore) }
+    val painter = rememberWaterPainter()
+    Canvas(modifier) {
+        size = this.size
+        painter.draw(this, state, colors, ground, shore)
     }
 }
 
 private const val CALM_FRAME = 30L
 private const val QUICK_FRAME = 16L
 
-/** Whether the user and the battery are fine with things that move by themselves. */
-private fun canMove(context: Context): Boolean =
-    ValueAnimator.areAnimatorsEnabled() && !context.getSystemService(PowerManager::class.java).isPowerSaveMode
+/** Whether the user, the battery and the heat of the device are fine with things that move by themselves. */
+private fun canMove(context: Context): Boolean {
+    val power = context.getSystemService(PowerManager::class.java)
+    return ValueAnimator.areAnimatorsEnabled() && !power.isPowerSaveMode && power.currentThermalStatus < PowerManager.THERMAL_STATUS_MODERATE
+}
 
-/** What the water looks like where it cannot move. */
+/** A small picture of the water, for where there are several to choose from. */
 @get:DrawableRes
 val Water.picture: Int
     get() = when (this) {
@@ -161,7 +148,6 @@ val Water.picture: Int
         Water.Abyss -> R.drawable.water_abyss
     }
 
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 private fun rememberWaterPainter(): WaterPainter {
     val resources = LocalResources.current
@@ -169,7 +155,6 @@ private fun rememberWaterPainter(): WaterPainter {
 }
 
 /** Has the graphics chip paint the water, with the program in res/raw/water.agsl. */
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class WaterPainter(program: String) {
     private val shader = RuntimeShader(program).apply { setInputShader("rayMask", RayShape.mask()) }
     private val brush = ShaderBrush(shader)
@@ -196,25 +181,3 @@ private class WaterPainter(program: String) {
         scope.drawRect(brush)
     }
 }
-
-/** The water of versions of Android that cannot run the program. */
-private fun DrawScope.drawStillWater(picture: Painter?, colors: WaterColors, ground: Color, shore: Float) {
-    drawRect(Brush.verticalGradient(listOf(colors.deep, colors.middle, colors.shallow), endY = size.height * shore.coerceAtMost(1.2f)))
-    if (picture != null) {
-        val side = max(size.width, size.height)
-        with(picture) { draw(Size(side, side)) }
-    }
-    if (shore >= 1f) return
-    val line = Path().apply {
-        moveTo(0f, size.height)
-        for (step in 0..SHORE_STEPS) {
-            val x = step / SHORE_STEPS.toFloat()
-            lineTo(x * size.width, size.height * (shore + 0.022f * sin(x * 6.4f + 0.6f) + 0.010f * sin(x * 13f)))
-        }
-        lineTo(size.width, size.height)
-        close()
-    }
-    drawPath(line, ground)
-}
-
-private const val SHORE_STEPS = 48

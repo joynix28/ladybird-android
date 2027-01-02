@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -17,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
@@ -30,12 +32,18 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.MainActivity
+import io.github.joynix28.browser.R
 import io.github.joynix28.browser.engine.ContextMenu
+import io.github.joynix28.browser.engine.Engine
 import io.github.joynix28.browser.engine.PermissionOutcome
 import io.github.joynix28.browser.engine.Question
+import io.github.joynix28.browser.home.Shortcut
+import io.github.joynix28.browser.pages.HomeScreen
 import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.settings.BrowserSettings
-import io.github.joynix28.browser.settings.ToolbarButton
+import io.github.joynix28.browser.settings.Command
+import io.github.joynix28.browser.settings.Painting
+import io.github.joynix28.browser.settings.WELCOME_VERSION
 import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.ui.theme.BrowserTheme
 import kotlinx.coroutines.flow.Flow
@@ -163,7 +171,17 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                     entry<Screen.Reader> { screen ->
                         if (selected != null) ReaderScreen(browser, selected, screen.isSpeaking, ::openPage, ::goBack)
                     }
-                    entry<Screen.Scan> { ScanScreen(::openPage, ::goBack) }
+                    entry<Screen.Scan> {
+                        ScanScreen(
+                            onOpen = ::openPage,
+                            onCopy = { text ->
+                                browser.clipboard.copy(text)
+                                browser.say(R.string.link_copied)
+                            },
+                            onSearch = { text -> openPage(settings.searchUrl(text, selected?.isPrivate == true)) },
+                            onBack = ::goBack,
+                        )
+                    }
                     entry<Screen.Welcome> {
                         val extensions by browser.extensions.installed.collectAsStateWithLifecycle()
                         WelcomeScreen(
@@ -172,12 +190,29 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                             browser::changeSettings,
                             browser.extensions::setEnabled,
                         ) {
-                            browser.changeSettings { it.copy(hasSeenWelcome = true) }
+                            browser.changeSettings { it.copy(seenWelcome = WELCOME_VERSION) }
                             goBack()
                         }
                     }
                 },
             )
+            val status by browser.engine.status.collectAsStateWithLifecycle()
+            if (settings.painting == Painting.Trying && (status as? Engine.Status.Running)?.paintsWithGpu == true) {
+                PaintingTrial(browser::endTrial, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+            }
+            val isLocked by browser.privateLock.isLocked.collectAsStateWithLifecycle()
+            if (isLocked && (selected?.isPrivate == true || top == Screen.Tabs && showsPrivateTabs)) {
+                PrivateLockScreen(
+                    settings.privateLock,
+                    browser.privateLock,
+                    onLeave = {
+                        showsPrivateTabs = false
+                        backStack.popToPage()
+                        browser.tabs.selectRegular()
+                    },
+                    onCloseTabs = browser::closePrivateTabs,
+                )
+            }
         }
     }
 }
@@ -201,16 +236,6 @@ private class WindowActions(
 
     override fun open(screen: Screen) {
         backStack.add(screen)
-    }
-
-    override fun find() {
-        isFinding = tab?.viewId != null
-    }
-
-    override fun goHome() {
-        val tab = tab ?: return
-        val home = browser.settings.value?.look?.home?.address.orEmpty()
-        browser.tabs.load(tab.id, home.ifEmpty { PageAddress.NEW_TAB })
     }
 
     override fun showMenuOf(tab: Tab, menu: ContextMenu) {
@@ -241,29 +266,15 @@ private class WindowActions(
         tab?.viewId?.let(commands::stop)
     }
 
-    override fun goBack() {
-        tab?.viewId?.let(commands::goBack)
-    }
-
-    override fun goForward() {
-        tab?.viewId?.let(commands::goForward)
-    }
-
     override fun showTabs() {
         onShowTabs()
         browser.tabs.takeSnapshotOfSelectedTab()
         open(Screen.Tabs)
     }
 
-    override fun showMenu() {
-        sheet = Sheet.Menu
-    }
-
     override fun speak() {
         context.startActivity(Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_SPEAK))
     }
-
-    override fun scan() = open(Screen.Scan)
 
     override fun goToNeighbor(offset: Int) {
         val state = browser.tabs.state.value
@@ -271,19 +282,52 @@ private class WindowActions(
         siblings.getOrNull(siblings.indexOfFirst { it.id == state.selectedId } + offset)?.let { browser.tabs.select(it.id) }
     }
 
-    override fun press(button: ToolbarButton) {
-        val tab = tab
-        when (button) {
-            ToolbarButton.NewTab -> browser.tabs.open(url = null, isPrivate = tab?.isPrivate == true)
-            ToolbarButton.Share -> if (tab != null) share(context, tab.url, tab.title)
-            ToolbarButton.Bookmark -> if (tab != null) browser.toggleBookmark(tab.url, tab.title)
-            ToolbarButton.Home -> goHome()
-            ToolbarButton.Back -> goBack()
-            ToolbarButton.Forward -> goForward()
-            ToolbarButton.Reload -> reload()
-            ToolbarButton.Find -> find()
-            ToolbarButton.Reader -> if (tab?.viewId != null) open(Screen.Reader())
-            ToolbarButton.Downloads -> open(Screen.Downloads)
+    override fun press(command: Command) {
+        when (command) {
+            Command.NewTab -> browser.openNewTab(tab?.isPrivate == true)
+            Command.NewPrivateTab -> browser.openNewTab(isPrivate = true)
+            Command.Tabs -> showTabs()
+            Command.Menu -> sheet = Sheet.Menu
+            Command.Scan -> open(Screen.Scan)
+            Command.Bookmarks -> open(Screen.Bookmarks)
+            Command.History -> open(Screen.History)
+            Command.Downloads -> open(Screen.Downloads)
+            Command.Passwords -> open(Screen.Passwords)
+            Command.Extensions -> open(Screen.Extensions)
+            Command.Settings -> open(Screen.Settings())
+            else -> tab?.let { press(command, it) }
+        }
+    }
+
+    /** Does what is about a page. */
+    private fun press(command: Command, tab: Tab) {
+        val viewId = tab.viewId
+        when (command) {
+            Command.Home -> browser.tabs.load(tab.id, browser.settings.value?.look?.home?.address.orEmpty().ifEmpty { PageAddress.NEW_TAB })
+            Command.Share -> sheet = Sheet.Share(tab.id)
+            Command.Bookmark -> browser.toggleBookmark(tab.url, tab.title)
+            Command.Desktop -> browser.tabs.setDesktop(tab.id, !tab.isDesktop)
+            Command.CopyText -> browser.copyPage(tab)
+            Command.AddShortcut -> {
+                browser.shortcuts.add(Shortcut(tab.title, tab.url))
+                browser.say(R.string.shortcut_added)
+            }
+            Command.AddToHomeScreen -> HomeScreen.pin(context, tab.url, tab.title, tab.address.host?.let(browser.icons.value::get))
+            else -> if (viewId != null) press(command, viewId)
+        }
+    }
+
+    /** Does what the engine takes part in. */
+    private fun press(command: Command, viewId: Long) {
+        when (command) {
+            Command.Back -> commands.goBack(viewId)
+            Command.Forward -> commands.goForward(viewId)
+            Command.Reload -> commands.reload(viewId)
+            Command.Find -> isFinding = true
+            Command.Reader -> open(Screen.Reader())
+            Command.Listen -> open(Screen.Reader(isSpeaking = true))
+            Command.Source -> commands.viewSource(viewId)
+            else -> {}
         }
     }
 }
@@ -292,6 +336,8 @@ private sealed interface Sheet {
     data object Menu : Sheet
 
     data object Site : Sheet
+
+    data class Share(val tabId: Long) : Sheet
 
     data class Context(val tabId: Long, val menu: ContextMenu) : Sheet
 }
@@ -322,6 +368,7 @@ private fun PageWithSheets(
     when (val sheet = actions.sheet) {
         Sheet.Menu -> MenuSheet(browser, tab, actions) { actions.sheet = null }
         Sheet.Site -> if (tab != null) SiteSheet(browser, settings, tab, actions) { actions.sheet = null }
+        is Sheet.Share -> if (tab?.id == sheet.tabId) ShareSheet(browser, tab, actions) { actions.sheet = null }
         is Sheet.Context -> if (tab?.id == sheet.tabId) {
             ContextMenuSheet(browser, settings, tab, sheet.menu) { actions.sheet = null }
         }

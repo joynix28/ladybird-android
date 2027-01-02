@@ -16,7 +16,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.HorizontalDivider
@@ -138,7 +137,7 @@ fun QuestionDialog(browser: Browser, question: Question) {
 private fun ExtensionDialog(title: String, text: String?, rights: List<ExtensionRights>, confirmLabel: String, onAnswer: (Boolean) -> Unit) =
     AlertDialog(
         onDismissRequest = { onAnswer(false) },
-        confirmButton = { Button({ onAnswer(true) }, Modifier.testTag("extension_confirm")) { Text(confirmLabel) } },
+        confirmButton = { MainButton({ onAnswer(true) }, Modifier.testTag("extension_confirm")) { Text(confirmLabel) } },
         dismissButton = { TextButton({ onAnswer(false) }) { Text(stringResource(R.string.action_cancel)) } },
         title = { Text(title) },
         text = {
@@ -179,7 +178,7 @@ private fun MessageDialog(
     dismissLabel: String = stringResource(R.string.action_cancel),
 ) = AlertDialog(
     onDismissRequest = onDismiss,
-    confirmButton = { Button(onClick = onConfirm) { Text(confirmLabel) } },
+    confirmButton = { MainButton(onClick = onConfirm) { Text(confirmLabel) } },
     modifier = Modifier.testTag("question"),
     dismissButton = if (canCancel) {
         { TextButton(onClick = onDismiss) { Text(dismissLabel) } }
@@ -195,7 +194,7 @@ private fun PromptDialog(question: Question.Prompt, onAnswer: (String?) -> Unit)
     var text by remember(question.id) { mutableStateOf(question.defaultValue) }
     AlertDialog(
         onDismissRequest = { onAnswer(null) },
-        confirmButton = { Button(onClick = { onAnswer(text) }) { Text(stringResource(R.string.action_ok)) } },
+        confirmButton = { MainButton(onClick = { onAnswer(text) }) { Text(stringResource(R.string.action_ok)) } },
         dismissButton = { TextButton(onClick = { onAnswer(null) }) { Text(stringResource(R.string.action_cancel)) } },
         title = { Text(stringResource(R.string.question_says, siteOf(question.origin))) },
         text = {
@@ -227,7 +226,7 @@ private fun SignInDialog(question: Question.SignIn, onAnswer: (userName: String?
     AlertDialog(
         onDismissRequest = { onAnswer(null, "") },
         confirmButton = {
-            Button(onClick = ::signIn, enabled = userName.isNotEmpty()) {
+            MainButton(onClick = ::signIn, isEnabled = userName.isNotEmpty()) {
                 Text(stringResource(R.string.question_sign_in))
             }
         },
@@ -278,12 +277,12 @@ fun PermissionSheet(question: Question.AskPermission, onAnswer: (PermissionOutco
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (question.isDeniedBySystem) {
-                Button(onClick = { onAnswer(PermissionOutcome.Dismissed) }, Modifier.fillMaxWidth()) {
+                MainButton(onClick = { onAnswer(PermissionOutcome.Dismissed) }, Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.action_ok))
                 }
                 return@Column
             }
-            Button(onClick = { onAnswer(PermissionOutcome.AllowAlways) }, Modifier.fillMaxWidth()) {
+            MainButton(onClick = { onAnswer(PermissionOutcome.AllowAlways) }, Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.permission_allow))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -102,10 +102,13 @@ class TabManager(
         when (event) {
             is EngineEvent.Started -> {
                 isEngineRunning = true
+                sentUserAgent = null
                 openPageOfSelectedTab()
+                _state.value.tabs.filter { it.window in shownWindows }.forEach(::openPage)
             }
             EngineEvent.Stopped -> {
                 isEngineRunning = false
+                requested.clear()
                 _state.update { state -> state.copy(tabs = state.tabs.map { it.copy(viewId = null) }) }
             }
             is EngineEvent.TabCreated -> attachView(event)
@@ -262,6 +265,12 @@ class TabManager(
         if (tab.viewId == null) previous?.viewId?.let(commands::hideTab)
         sendUserAgent()
         openPageOfSelectedTab()
+    }
+
+    /** Goes to the regular tab that the user was in last. */
+    fun selectRegular() {
+        val tab = _state.value.regular.maxByOrNull(Tab::lastUsed)
+        if (tab != null) select(tab.id) else open(url = null)
     }
 
     fun close(id: Long) {

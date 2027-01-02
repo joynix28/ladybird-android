@@ -62,4 +62,22 @@ sealed interface Screen : NavKey {
 
 /** The parts of the settings. */
 @Serializable
-enum class SettingsPage { Main, Search, Tabs, Home, Customize, Accessibility, Languages, Sites, Dns, Downloads, Links, Log, Licenses }
+enum class SettingsPage {
+    Main,
+    Search,
+    Tabs,
+    Home,
+    Customize,
+    Buttons,
+    Accessibility,
+    Languages,
+    Sites,
+    Dns,
+    Proxy,
+    PrivateTabs,
+    Downloads,
+    Links,
+    Trials,
+    Log,
+    Licenses,
+}

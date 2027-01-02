@@ -6,6 +6,7 @@
 
 #include <AK/Base64.h>
 #include <AK/HashMap.h>
+#include <AK/JsonObject.h>
 #include <AK/LexicalPath.h>
 #include <AK/Memory.h>
 #include <AK/RefCounted.h>
@@ -16,6 +17,7 @@
 #include <LibCore/File.h>
 #include <LibCore/System.h>
 #include <LibFileSystem/FileSystem.h>
+#include <LibWebView/PasskeyTransferAndroid.h>
 #include <LibWebView/PlatformAuthenticatorBackend.h>
 #include <RustFFI.h>
 #include <errno.h>
@@ -269,6 +271,111 @@ OwnPtr<PlatformAuthenticatorBackend> PlatformAuthenticatorBackend::create()
     if (!directory.has_value())
         return {};
     return make<PlatformAuthenticatorBackendAndroid>(ByteString { *directory });
+}
+
+// Gives the backend once its vault is open, or nothing if it does not open. The private keys can be used until the action returns.
+static void open_vault(String secret, Function<void(PlatformAuthenticatorBackend*)> action)
+{
+    auto backend = PlatformAuthenticatorBackend::create();
+    if (!backend) {
+        action(nullptr);
+        return;
+    }
+    auto& vault = *backend;
+    auto give_secret = [secret = move(secret)](PinPromptReason, Function<void(Optional<String>)> on_pin) { on_pin(secret); };
+    vault.verify_user({}, move(give_secret), [backend = move(backend), action = move(action)](bool is_open) mutable {
+        action(is_open ? backend.ptr() : nullptr);
+        // NB: The backend calls this, and has things to do after that.
+        Core::EventLoop::current().deferred_invoke([backend = move(backend)] { });
+    });
+}
+
+void export_passkeys(String secret, Function<void(Optional<JsonArray>)> on_complete)
+{
+    open_vault(move(secret), [on_complete = move(on_complete)](PlatformAuthenticatorBackend* backend) {
+        auto credentials = backend ? backend->load_credentials() : OptionalNone {};
+        if (!credentials.has_value()) {
+            on_complete({});
+            return;
+        }
+        auto encode = [](ReadonlyBytes bytes) { return MUST(encode_base64url(bytes, AK::OmitPadding::Yes)); };
+        JsonArray passkeys;
+        for (auto& credential : *credentials) {
+            if (!backend->unprotect_private_key(credential))
+                continue;
+            JsonObject passkey;
+            passkey.set("type"sv, "passkey"sv);
+            passkey.set("credentialId"sv, encode(credential.id));
+            passkey.set("rpId"sv, credential.rp_id);
+            passkey.set("username"sv, credential.user_name.map([](auto const& name) { return name.to_utf8(); }).value_or({}));
+            passkey.set("userDisplayName"sv, credential.user_display_name.map([](auto const& name) { return name.to_utf8(); }).value_or({}));
+            passkey.set("userHandle"sv, credential.user_handle.has_value() ? encode(*credential.user_handle) : String {});
+            passkey.set("key"sv, encode(credential.private_key));
+            passkeys.must_append(move(passkey));
+            secure_zero(credential.private_key.data(), credential.private_key.size());
+        }
+        on_complete(move(passkeys));
+    });
+}
+
+static Optional<PublicKeyCredentialSource> credential_from_exchange(JsonObject const& passkey)
+{
+    auto bytes = [&](StringView key) -> Optional<ByteBuffer> {
+        auto encoded = passkey.get_string(key);
+        if (!encoded.has_value() || encoded->is_empty())
+            return {};
+        auto decoded = decode_base64url(*encoded);
+        return decoded.is_error() ? Optional<ByteBuffer> {} : decoded.release_value();
+    };
+    auto name = [&](StringView key) -> Optional<Utf16String> {
+        auto text = passkey.get_string(key);
+        return text.has_value() && !text->is_empty() ? Utf16String::from_utf8(*text) : Optional<Utf16String> {};
+    };
+    auto id = bytes("credentialId"sv);
+    auto private_key = bytes("key"sv);
+    auto rp_id = passkey.get_string("rpId"sv);
+    if (!id.has_value() || !private_key.has_value() || !rp_id.has_value() || rp_id->is_empty())
+        return {};
+    // NB: Other managers of passkeys have keys of other algorithms too, which we cannot sign with.
+    if (!FFI::webview_authenticator_is_credential_private_key({ private_key->data(), private_key->size() }))
+        return {};
+    return PublicKeyCredentialSource {
+        .id = id.release_value(),
+        .private_key = private_key.release_value(),
+        .rp_id = *rp_id,
+        .user_handle = bytes("userHandle"sv),
+        .is_resident_credential = true,
+        .backup_eligibility = true,
+        .backup_state = true,
+        .user_name = name("username"sv),
+        .user_display_name = name("userDisplayName"sv),
+        .creation_time = UnixDateTime::now(),
+    };
+}
+
+void import_passkeys(String secret, JsonArray passkeys, Function<void(Optional<size_t>)> on_complete)
+{
+    open_vault(move(secret), [passkeys = move(passkeys), on_complete = move(on_complete)](PlatformAuthenticatorBackend* backend) {
+        if (!backend) {
+            on_complete({});
+            return;
+        }
+        size_t count = 0;
+        for (auto const& passkey : passkeys.values()) {
+            if (!passkey.is_object())
+                continue;
+            auto credential = credential_from_exchange(passkey.as_object());
+            if (!credential.has_value())
+                continue;
+            if (!backend->has_credential(credential->id).value_or(false)) {
+                backend->protect_private_key(*credential);
+                if (!backend->store_credential(*credential))
+                    continue;
+            }
+            ++count;
+        }
+        on_complete(count);
+    });
 }
 
 }

@@ -2,13 +2,14 @@ package io.github.joynix28.browser
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Proxy
 import android.net.Uri
 import android.os.Build
 import android.os.LocaleList
 import android.provider.Settings
-import android.system.Os
 import android.util.Base64
 import android.util.Log
 import android.view.accessibility.AccessibilityManager
@@ -29,6 +30,7 @@ import io.github.joynix28.browser.drm.SiteNames
 import io.github.joynix28.browser.engine.Engine
 import io.github.joynix28.browser.engine.EngineEvent
 import io.github.joynix28.browser.engine.EngineFiles
+import io.github.joynix28.browser.engine.EngineSetup
 import io.github.joynix28.browser.engine.Question
 import io.github.joynix28.browser.engine.jsonArrayOf
 import io.github.joynix28.browser.extensions.ExtensionUpdates
@@ -45,17 +47,23 @@ import io.github.joynix28.browser.logins.UserVerifier
 import io.github.joynix28.browser.media.MediaPlayback
 import io.github.joynix28.browser.media.PictureInPicture
 import io.github.joynix28.browser.notifications.Notifier
+import io.github.joynix28.browser.notifications.PrivateTabsNotification
 import io.github.joynix28.browser.notifications.WebNotifications
 import io.github.joynix28.browser.pages.AppLinks
 import io.github.joynix28.browser.pages.BrowserClipboard
 import io.github.joynix28.browser.pages.ExternalApplications
 import io.github.joynix28.browser.pages.LocalFiles
 import io.github.joynix28.browser.pages.PageAddress
+import io.github.joynix28.browser.pages.PageFiles
 import io.github.joynix28.browser.pages.PageText
 import io.github.joynix28.browser.pages.Questions
 import io.github.joynix28.browser.pages.SearchEngineIcons
+import io.github.joynix28.browser.pages.TrialPage
+import io.github.joynix28.browser.privacy.PrivateLock
+import io.github.joynix28.browser.privacy.PrivateLockSettings
 import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.settings.LinkOpening
+import io.github.joynix28.browser.settings.Painting
 import io.github.joynix28.browser.settings.Protection
 import io.github.joynix28.browser.settings.SettingsRepository
 import io.github.joynix28.browser.settings.Theme
@@ -77,10 +85,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -121,6 +132,7 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
     val mediaPlayback = MediaPlayback(context, engine.commands)
     val pictureInPicture = PictureInPicture(context, engine)
     val questions = Questions(::answerWithoutUser)
+    val pageFiles = PageFiles(context, engine, DownloadStore(context))
     private val localFiles = LocalFiles(context, File(context.filesDir, "opened"))
     private val webNotifications = WebNotifications(context, notifier, engine.commands)
     private val externalApplications = ExternalApplications(context, engine.commands)
@@ -172,6 +184,10 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
     )
 
     val updater = Updater(context, settingsRepository, scope)
+    /** Keeps private tabs out of sight. */
+    val privateLock = PrivateLock({ settings.value?.privateLock ?: PrivateLockSettings() }, { settings.value?.privatePin })
+    private val privateTabsNotification = PrivateTabsNotification(context, notifier)
+
     val searchEngineIcons = SearchEngineIcons(File(context.filesDir, "search-engines"))
     private val widgets = WidgetUpdater(context, this)
 
@@ -206,6 +222,10 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
             localFiles.removeUnused(tabs.state.value.tabs.map { it.url })
         }
         scope.launch { closeOldTabs() }
+        scope.launch { followPrivateTabs() }
+        scope.launch { context.broadcasts(Intent.ACTION_SCREEN_OFF).collect { privateLock.screenWentOff() } }
+        scope.launch { followSetup() }
+        scope.launch { followTrial() }
         extensions.follow(tabs.state, engine.status)
         extensions.start()
         shortcuts.start()
@@ -216,7 +236,11 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         scope.launch { widgets.follow() }
         engine.start(
             environment = { environment(settingsRepository.settings.first()) },
-            arguments = { engineOptions() ?: ENGINE_ARGUMENTS },
+            setup = {
+                // The user did not get to say whether the page is there.
+                settingsRepository.update { if (it.painting == Painting.Trying) it.copy(painting = Painting.Processor) else it }
+                testSetup() ?: EngineSetup.of(context, settingsRepository.settings.first())
+            },
             accent = {
                 val water = settingsRepository.settings.first().look.waterColors(context)
                 colorSchemeOf(water, isDark = false).primary.toArgb() to colorSchemeOf(water, isDark = true).primary.toArgb()
@@ -224,20 +248,61 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         )
     }
 
+    /** Starts the engine again once the user or the network wants it set up in another way. */
+    private suspend fun followSetup() {
+        if (testSetup() != null) return
+        val changes = merge(settingsRepository.settings, context.broadcasts(Proxy.PROXY_CHANGE_ACTION).map { settingsRepository.settings.first() })
+        changes.map { EngineSetup.of(context, it) }.distinctUntilChanged().drop(1).collect(engine::restart)
+    }
+
+    /** Shows a page to look at once the graphics chip makes the pictures of pages for the first time. */
+    private suspend fun followTrial() = engine.status.filterIsInstance<Engine.Status.Running>().collect { status ->
+        if (settingsRepository.settings.first().painting != Painting.Trying) return@collect
+        if (status.paintsWithGpu) tabs.open(TrialPage.url(context.getString(R.string.trial_page))) else endTrial(isThere = false)
+    }
+
+    /** @param isThere whether the user saw the page. */
+    fun endTrial(isThere: Boolean) {
+        changeSettings { it.copy(painting = if (isThere) Painting.Graphics else Painting.Processor) }
+        tabs.state.value.tabs.filter { TrialPage.isOne(it.url) }.forEach { tabs.close(it.id) }
+        if (!isThere) say(R.string.trial_failed)
+    }
+
+    private suspend fun followPrivateTabs() = tabs.state.map { it.private.size }.distinctUntilChanged().collect { count ->
+        privateTabsNotification.update(count)
+        if (count == 0) privateLock.unlock()
+    }
+
+    /** Shows the notification about private tabs, now that the browser may. */
+    fun showPrivateTabsNotification() = privateTabsNotification.update(tabs.state.value.private.size)
+
+    /** Closes all private tabs, even if the browser only runs for that. */
+    fun closePrivateTabs() {
+        tabs.closeAll(isPrivate = true)
+        privateTabsNotification.update(0)
+    }
+
+    /** Opens a new tab, with the page of the home button in it if the user wants that. */
+    fun openNewTab(isPrivate: Boolean = false, group: Long? = null) {
+        val home = settings.value?.look?.home
+        val address = home?.address?.takeIf { home.opensInNewTabs && !isPrivate && it.isNotEmpty() }
+        tabs.open(address, isPrivate, group = group)
+    }
+
     /**
      * What a build for testing starts the engine with, if anything: options of the Hub, and environment variables.
      *
      *     adb shell setprop debug.browser.engine "--disable-zygote LADYBIRD_SANDBOX_DEBUG=1"
      */
-    private suspend fun engineOptions(): List<String>? {
+    private suspend fun testSetup(): EngineSetup? {
         if (!BuildConfig.DEBUG) return null
         val text = withContext(Dispatchers.IO) {
             ProcessBuilder("getprop", "debug.browser.engine").start().inputStream.bufferedReader().use { it.readText() }
         }
         val words = text.trim().split(' ').filter(String::isNotEmpty)
+        if (words.isEmpty()) return null
         val (options, variables) = words.partition { it.startsWith("--") }
-        variables.forEach { Os.setenv(it.substringBefore('='), it.substringAfter('=', ""), true) }
-        return options.takeIf { words.isNotEmpty() }
+        return EngineSetup(options, variables.associate { it.substringBefore('=') to it.substringAfter('=', "") })
     }
 
     private suspend fun applySettings() {
@@ -341,6 +406,11 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
             }
             is EngineEvent.PageTitleChanged ->
                 if (!isPrivate(event.viewId)) database.history().setTitle(event.url, event.title)
+            is EngineEvent.DisplayFailed -> {
+                Log.w(TAG, "The graphics chip cannot show pages: ${event.reason}")
+                settingsRepository.update { it.copy(painting = Painting.Processor) }
+                say(R.string.trial_failed)
+            }
             is EngineEvent.IconChanged -> {
                 val tab = tabs.state.value.findByView(event.viewId) ?: return
                 val host = tab.address.host ?: return
@@ -512,16 +582,5 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
 
         /** The engine hears of the settings a moment after they are kept. */
         const val ENGINE_SETTINGS_DELAY_IN_MILLISECONDS = 400L
-
-        val ENGINE_ARGUMENTS = listOf(
-            // A program that an application starts is not allowed what the zygote needs.
-            "--disable-zygote",
-            // NB: Android ends the programs of an application once there are more than 32, so the sites share the one that
-            //     speaks to the network.
-            "--max-site-request-servers=0",
-            // NB: The pictures that the graphics chip makes of pages do not get to the screen of every phone, such as of the
-            //     Xiaomi 15, which has an Adreno 830. The processor makes them until that is understood.
-            "--force-cpu-painting",
-        )
     }
 }
