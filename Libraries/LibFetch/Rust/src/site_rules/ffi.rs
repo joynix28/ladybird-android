@@ -137,20 +137,23 @@ pub extern "C" fn rust_content_blocker_check(
     })
 }
 
-/// None of the rules change what pages look like, so these have nothing to say.
 #[unsafe(no_mangle)]
-pub extern "C" fn rust_content_blocker_has_cosmetic_rules(_engine: Option<&ContentBlockerEngine>) -> bool {
-    false
+pub extern "C" fn rust_content_blocker_has_cosmetic_rules(engine: Option<&ContentBlockerEngine>) -> bool {
+    abort_on_panic(|| engine.is_some_and(|ContentBlockerEngine(rules)| rules.has_styles()))
 }
 
+/// NB: The style is for the whole page, so the classes and IDs in it make no difference.
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_content_blocker_cosmetic_css(
-    _engine: Option<&ContentBlockerEngine>,
-    _url: ak::Span<'_, u8>,
+    engine: Option<&ContentBlockerEngine>,
+    url: ak::Span<'_, u8>,
     _classes: ak::Span<'_, u8>,
     _ids: ak::Span<'_, u8>,
 ) -> ContentBlockerString {
-    ContentBlockerString::default()
+    abort_on_panic(|| match (engine, as_url(url)) {
+        (Some(ContentBlockerEngine(rules)), Some(url)) => string_to_ffi(rules.style(&url)),
+        _ => ContentBlockerString::default(),
+    })
 }
 
 #[unsafe(no_mangle)]

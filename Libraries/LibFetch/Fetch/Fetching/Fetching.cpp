@@ -1411,6 +1411,8 @@ static ContentBlocker::Result check_content_blocker(Infrastructure::FetchParams 
         return {};
 
     auto type = ContentBlocker::resource_type_from_fetch_metadata(request.destination(), request.initiator_type(), request.mode());
+    if (type == ContentBlocker::ResourceType::Document && fetch_params.engine_record()->network_loader().is_for_private_window())
+        type = ContentBlocker::ResourceType::PrivateDocument;
     return blocker.check_request(request.current_url(), content_blocker_source_url_for_request(request), type, request.method());
 }
 

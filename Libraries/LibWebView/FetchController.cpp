@@ -145,6 +145,7 @@ NonnullRefPtr<NetworkLoader> NetworkLoader::create(BrowsingSession& session, Vie
     if (view && view->disk_cache_enabled_for_navigations_for_testing())
         network_loader->set_disk_cache_enabled_for_testing();
     network_loader->set_sites_without_content_blocking(Application::the().sites_without_content_blocking());
+    network_loader->m_is_private = session.is_private();
     return network_loader;
 }
 

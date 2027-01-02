@@ -222,6 +222,15 @@ if(CMAKE_CXX_LINK_PIE_SUPPORTED)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
 
+if (ANDROID)
+    # NB: The toolchain defines _FORTIFY_SOURCE as 2, which checks the most there: Bionic takes any other value for 1.
+    add_cxx_compile_options(-fstack-clash-protection)
+    if (CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
+        # Processors since ARMv8.3 sign the addresses that functions return to, and older ones skip what this adds.
+        add_cxx_compile_options(-mbranch-protection=standard)
+    endif()
+endif()
+
 include(CheckCXXSourceCompiles)
 if (LINUX)
     # Some distributions' compilers define _FORTIFY_SOURCE themselves, and a different value than ours is an error.

@@ -29,6 +29,8 @@ public:
 
     enum class ResourceType : u8 {
         Document,
+        // A document in a private window, for which the rules can be stricter.
+        PrivateDocument,
         Font,
         Image,
         Media,

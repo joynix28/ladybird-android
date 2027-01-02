@@ -46,6 +46,18 @@ static StringView text(JsonObject const& object, StringView key)
     return value.has_value() ? value->bytes_as_string_view() : StringView {};
 }
 
+static Vector<String> texts(JsonObject const& object, StringView key)
+{
+    Vector<String> strings;
+    if (auto values = object.get_array(key); values.has_value()) {
+        values->for_each([&](JsonValue const& value) {
+            if (value.is_string())
+                strings.append(value.as_string());
+        });
+    }
+    return strings;
+}
+
 static Vector<ByteString> byte_strings(JsonObject const& object, StringView key)
 {
     Vector<ByteString> strings;
@@ -451,18 +463,12 @@ void Engine::execute(StringView name, JsonObject const& command)
             command.get_bool("cachedFiles"sv).value_or(false),
             command.get_bool("siteData"sv).value_or(false),
             command.get_bool("downloadHistory"sv).value_or(false),
-            command.get_i64("since"sv).value_or(0));
+            command.get_i64("since"sv).value_or(0),
+            texts(command, "keptSites"sv));
         return;
     }
     if (name == "clearDataOfHosts"sv) {
-        Vector<String> hosts;
-        if (auto values = command.get_array("hosts"sv); values.has_value()) {
-            values->for_each([&](JsonValue const& host) {
-                if (host.is_string())
-                    hosts.append(host.as_string());
-            });
-        }
-        m_hub->async_clear_data_of_hosts(move(hosts));
+        m_hub->async_clear_data_of_hosts(texts(command, "hosts"sv));
         return;
     }
     if (name == "captureAuthorizationChanged"sv) {

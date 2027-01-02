@@ -85,6 +85,34 @@ ErrorOr<void> remove_site_data(BrowsingSession& session, HashTable<String> const
     return clear_site_data(session, options, UnixDateTime::earliest(), hosts);
 }
 
+ErrorOr<void> remove_site_data_except(BrowsingSession& session, UnixDateTime since, Vector<String> const& kept_sites)
+{
+    auto is_kept = [&](StringView host) {
+        return any_of(kept_sites, [&](String const& site) {
+            return host == site || (host.ends_with(site) && host.substring_view(0, host.length() - site.bytes().size()).ends_with('.'));
+        });
+    };
+    // NB: The browser's own pages and extensions have storage keys too, which are not of the web.
+    Function<bool(String const&)> matches_key = [&](String const& key) {
+        auto url = URL::Parser::basic_parse(key);
+        return url.has_value() && url->scheme().is_one_of("http"sv, "https"sv, "file"sv) && !is_kept(url->serialized_host());
+    };
+    Function<bool(URL::Origin const&)> matches_origin = [&](URL::Origin const& origin) { return matches_key(origin.serialize()); };
+
+    if (!IndexedDBRegistry::the().clear_site_data_since(session, since, matches_key))
+        return Error::from_string_literal("Could not clear IndexedDB");
+    TRY(session.storage_jar->clear_matching(StorageEndpointType::LocalStorage, matches_key));
+    TRY(session.service_worker_registry->clear_registrations_since(since, matches_origin));
+    TRY(session.service_worker_registry->clear_caches_since(since, matches_origin));
+
+    HashTable<String> cookie_domains;
+    for (auto const& cookie : session.cookie_jar->get_all_cookies()) {
+        if (!is_kept(cookie.domain))
+            cookie_domains.set(cookie.domain);
+    }
+    return session.cookie_jar->remove_cookies_created_since(since, cookie_domains);
+}
+
 static ErrorOr<void> clear_site_data(JsonObject const& options, UnixDateTime since, BrowsingDataScope scope)
 {
     Optional<HashTable<String>> domains;

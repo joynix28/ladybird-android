@@ -794,7 +794,7 @@ void hub_window_did_report(Arguments::WindowDidReport& arguments)
     (void)WebView::ExtensionTabs::window_did_report(report);
 }
 
-void hub_clear_browsing_data(bool cached_files, bool site_data, bool download_history, i64 since_in_milliseconds)
+void hub_clear_browsing_data(bool cached_files, bool site_data, bool download_history, i64 since_in_milliseconds, Arguments::ClearBrowsingData& arguments)
 {
     using Delete = Application::ClearBrowsingDataOptions::Delete;
     (void)Application::the().clear_browsing_data({
@@ -802,6 +802,7 @@ void hub_clear_browsing_data(bool cached_files, bool site_data, bool download_hi
         .delete_cached_files = cached_files ? Delete::Yes : Delete::No,
         .delete_download_history = download_history ? Delete::Yes : Delete::No,
         .delete_site_data = site_data ? Delete::Yes : Delete::No,
+        .kept_sites = move(arguments.kept_sites),
     });
 }
 

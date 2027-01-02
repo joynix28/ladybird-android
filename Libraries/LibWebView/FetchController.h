@@ -123,6 +123,7 @@ private:
 
     virtual bool content_blocking_enabled_for_url(Optional<URL::URL> const&) const override;
     virtual bool allows_content_blocker_redirects() const override { return m_content_blocking == ContentBlocking::Enabled; }
+    virtual bool is_for_private_window() const override { return m_is_private == IsPrivate::Yes; }
     RefPtr<Web::Fetch::Engine::NetworkTransportHandle> load_over_the_network(Web::Fetch::Engine::NetworkLoadRequest&, OnHeadersReceived, OnDataReceived, OnCachedBodyAvailable, OnComplete, Requests::RequestClient::TransferLease);
     void load_local_file(Web::Fetch::Engine::NetworkLoadRequest&, OnHeadersReceived, OnDataReceived, OnComplete);
     void load_local_resource(Web::Fetch::Engine::NetworkLoadRequest&, OnHeadersReceived, OnDataReceived, OnComplete);
@@ -130,6 +131,7 @@ private:
 
     ClientProvider m_client_provider;
     ContentBlocking m_content_blocking { ContentBlocking::Disabled };
+    IsPrivate m_is_private { IsPrivate::No };
     MayReadLocalFile m_may_read_local_file { MayReadLocalFile::No };
     ExtensionNavigationAccess m_extension_access;
     ResourceRequesterID m_resource_requester_id { next_resource_requester_id() };

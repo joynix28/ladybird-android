@@ -4646,6 +4646,13 @@ NonnullRefPtr<Core::Promise<Empty>> Application::clear_browsing_data(ClearBrowsi
     if (options.delete_site_data == ClearBrowsingDataOptions::Delete::Yes) {
         // A failure in one store shouldn't prevent clearing the others.
         Function<void(BrowsingSession&)> clear_site_data = [&](BrowsingSession& session) {
+            if (!options.kept_sites.is_empty()) {
+                if (auto result = ExtensionBrowsingData::remove_site_data_except(session, options.since, options.kept_sites); result.is_error()) {
+                    dbgln("Unable to clear the data of sites: {}", result.error());
+                    failed = true;
+                }
+                return;
+            }
             if (auto result = session.cookie_jar->expire_cookies_accessed_since(options.since); result.is_error()) {
                 dbgln("Unable to clear cookies: {}", result.error());
                 failed = true;

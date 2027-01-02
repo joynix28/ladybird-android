@@ -31,6 +31,12 @@ static StringView resource_type_to_adblock_request_type(ContentBlocker::Resource
     switch (type) {
     case ContentBlocker::ResourceType::Document:
         return "document"sv;
+    case ContentBlocker::ResourceType::PrivateDocument:
+#ifdef AK_OS_ANDROID
+        return "private-document"sv;
+#else
+        return "document"sv;
+#endif
     case ContentBlocker::ResourceType::Font:
         return "font"sv;
     case ContentBlocker::ResourceType::Image:

@@ -585,6 +585,8 @@ public:
         Delete delete_history { Delete::No };
         Delete delete_download_history { Delete::No };
         Delete delete_site_data { Delete::No };
+        // The sites whose data stays, along with that of everything that is a part of them.
+        Vector<String> kept_sites {};
     };
     NonnullRefPtr<Core::Promise<Empty>> clear_browsing_data(ClearBrowsingDataOptions const&);
     void clear_data_of_hosts(HashTable<String> const& hosts);

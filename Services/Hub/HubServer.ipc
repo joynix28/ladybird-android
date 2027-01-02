@@ -172,8 +172,8 @@ endpoint HubServer
     crash_compositor_process() =|
     launch_devtools_client() =|
     reset_private_browsing_session() =|
-    // Removes what the browser keeps of the sites that it used since a time.
-    clear_browsing_data(bool cached_files, bool site_data, bool download_history, i64 since_in_milliseconds) =|
+    // Removes what the browser keeps of the sites that it used since a time, but for the site data of some.
+    clear_browsing_data(bool cached_files, bool site_data, bool download_history, i64 since_in_milliseconds, Vector<String> kept_sites) =|
     clear_data_of_hosts(Vector<String> hosts) =|
     ui_info_changed(Hub::UIInfo info) =|
 

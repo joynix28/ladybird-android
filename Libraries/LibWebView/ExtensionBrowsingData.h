@@ -19,4 +19,7 @@ void remove(Extension const&, StringView options_json, ExtensionAPIReply);
 // Removes everything that the sites with these hosts left in the session.
 ErrorOr<void> remove_site_data(BrowsingSession&, HashTable<String> const& hosts);
 
+// Removes what sites kept since a time, except for some sites and everything that is a part of them.
+ErrorOr<void> remove_site_data_except(BrowsingSession&, UnixDateTime since, Vector<String> const& kept_sites);
+
 }
