@@ -17,6 +17,11 @@ on:
 permissions:
   contents: read
 
+# NB: With the shell named, a step whose output goes through a pipe fails when what writes into the pipe fails.
+defaults:
+  run:
+    shell: bash
+
 env:
   NDK_VERSION: 29.0.14206865
 

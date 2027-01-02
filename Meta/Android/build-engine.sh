@@ -129,6 +129,11 @@ package() {
         [[ -f "${executable}" && -x "${executable}" ]] || continue
         "${strip}" --strip-unneeded -o "${libraries}/lib$(basename "${executable}").so" "${executable}"
     done
+    # An application without one of these starts, and then cannot open a page.
+    local program
+    for program in hub render net image media gpu; do
+        [[ -f "${libraries}/libladybird-${program}.so" ]] || { echo "The engine has no ladybird-${program}" >&2; exit 1; }
+    done
 
     cmake --install "${build_directory}" --component ladybird_AndroidResources --prefix "${build_directory}/resources"
     python3 "${script_directory}/package-resources.py" "${build_directory}/resources" "${package_directory}/assets/engine-resources.zip"
