@@ -23,7 +23,7 @@ enum class BundledExtension(val title: String, val id: String, val asset: String
     ),
     UBlockOriginLite(
         "uBlock Origin Lite",
-        "uBOLite@raymondhill.net",
+        "uBOLiteRedux@raymondhill.net",
         "extensions/ublock-origin-lite.xpi",
         "GNU General Public License 3.0",
         "https://github.com/uBlockOrigin/uBOL-home",

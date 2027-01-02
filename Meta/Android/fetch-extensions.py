@@ -54,7 +54,7 @@ def from_github(repository: str, pattern: str) -> tuple[str, str]:
 EXTENSIONS = {
     "ghostery.xpi": ("firefox@ghostery.com", lambda: from_mozilla("ghostery")),
     "ublock-origin-lite.xpi": (
-        "uBOLite@raymondhill.net",
+        "uBOLiteRedux@raymondhill.net",
         lambda: from_github("uBlockOrigin/uBOL-home", r"uBOLite_[\d.]+\.firefox\.signed\.xpi"),
     ),
 }

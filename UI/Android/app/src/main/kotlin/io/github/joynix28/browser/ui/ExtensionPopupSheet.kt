@@ -1,7 +1,6 @@
 package io.github.joynix28.browser.ui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,32 +40,31 @@ fun ExtensionPopupSheet(browser: Browser, popup: ExtensionPopup) {
         }
     }
     BrowserSheet(browser.extensions::closePopup) {
-        BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
-            // NB: Extensions measure their pages for a window next to their button, which a phone has no room for. The page gets
-            //     all of the width, and as much of the height as it asks for.
-            val tallest = LocalWindowInfo.current.containerDpSize.height * LARGEST_PART_OF_SCREEN
-            Box(
-                Modifier.fillMaxWidth().height(popup.height.dp.coerceIn(SMALLEST_HEIGHT, tallest)).testTag("extension_popup"),
-                contentAlignment = Alignment.Center,
-            ) {
-                AndroidView(
-                    factory = { context ->
-                        PageView(context, browser.engine, EXTENSION_WINDOW) { size -> browser.engine.commands.setViewport(popup.viewId, size) }
-                            .also { made ->
-                                made.keepsTouches = true
-                                view = made
-                            }
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                    update = { pageView ->
-                        pageView.viewId = popup.viewId
-                        pageView.pixelRatio = pageView.resources.displayMetrics.density
-                    },
-                )
-                if (!popup.isReady) {
-                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                        Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    }
+        // NB: Extensions measure their pages for a window next to their button, which a phone has no room for. The page gets all of
+        //     the width, and as much of the height as it asks for.
+        val tallest = LocalWindowInfo.current.containerDpSize.height * LARGEST_PART_OF_SCREEN
+        Box(
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().height(popup.height.dp.coerceIn(SMALLEST_HEIGHT, tallest))
+                .testTag("extension_popup"),
+            contentAlignment = Alignment.Center,
+        ) {
+            AndroidView(
+                factory = { context ->
+                    PageView(context, browser.engine, EXTENSION_WINDOW) { size -> browser.engine.commands.setViewport(popup.viewId, size) }
+                        .also { made ->
+                            made.keepsTouches = true
+                            view = made
+                        }
+                },
+                modifier = Modifier.fillMaxSize(),
+                update = { pageView ->
+                    pageView.viewId = popup.viewId
+                    pageView.pixelRatio = pageView.resources.displayMetrics.density
+                },
+            )
+            if (!popup.isReady) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                    Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 }
             }
         }

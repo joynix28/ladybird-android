@@ -31,7 +31,7 @@ PAGES = Path(__file__).resolve().parent / "pages"
 PORT = 8017
 
 # The extensions that the browser comes with, by what Mozilla knows them by.
-EXTENSIONS = {"ghostery": "firefox@ghostery.com", "ublock": "uBOLite@raymondhill.net"}
+EXTENSIONS = {"ghostery": "firefox@ghostery.com", "ublock": "uBOLiteRedux@raymondhill.net"}
 
 
 def adb(*arguments: str, check: bool = True, timeout: float = 120, binary: bool = False):

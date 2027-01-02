@@ -48,15 +48,16 @@ class EngineSettingsTest {
     @Test
     fun `privacy is on by default`() {
         val settings = BrowserSettings().toEngineSettings()
-        assertEquals("true", settings.textAt("contentBlockers", "enabled"))
         assertEquals("true", settings.textAt("globalPrivacyControl"))
         assertEquals("false", settings.textAt("searchEngine", "suggestions"))
         assertEquals("never", settings.textAt("crashReportSending"))
         assertEquals("block-audio", settings.textAt("autoplay", "policy"))
     }
 
-    private fun BrowserSettings.blocks(list: String): Boolean =
-        toEngineSettings().textAt("contentBlockers", "builtInLists", list).toBoolean()
+    /** The extensions that come with the browser do that. Two blockers at once only make pages slow. */
+    @Test
+    fun `the engine has no blocker of its own to run`() =
+        assertEquals("false", BrowserSettings().toEngineSettings().textAt("contentBlockers", "enabled"))
 
     @Test
     fun `the DNS of the system needs no server`() {
