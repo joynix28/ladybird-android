@@ -2401,8 +2401,7 @@ void SeccompPolicy::allow_ipc()
     static constexpr Array<u32, 2> buffer_sizes { SO_SNDBUF, SO_RCVBUF };
     append_allow_socket_options(__NR_setsockopt, SOL_SOCKET, buffer_sizes);
 
-    // NB: The C library of Android looks at the domain of each socket that it connects.
-    static constexpr Array<u32, 6> queries { SO_ERROR, SO_TYPE, SO_PEERCRED, SO_SNDBUF, SO_RCVBUF, SO_DOMAIN };
+    static constexpr Array<u32, 5> queries { SO_ERROR, SO_TYPE, SO_PEERCRED, SO_SNDBUF, SO_RCVBUF };
     append_allow_socket_options(__NR_getsockopt, SOL_SOCKET, queries);
 #endif
 }
@@ -2639,6 +2638,14 @@ void SeccompPolicy::allow_binding_sockets()
 void SeccompPolicy::allow_accepting_connections()
 {
     SECCOMP_APPEND_ALLOW_SYSCALL(*this, accept4);
+
+#ifdef AK_OS_ANDROID
+    // accept4() of bionic asks for the domain of the new socket, and closes the socket if it is not told. No other
+    // policy may allow this: where connect() learns that a socket is one of the Internet, it asks netd to mark it, which
+    // takes a socket of its own that no helper gets.
+    static constexpr Array<u32, 1> queries { SO_DOMAIN };
+    append_allow_socket_options(__NR_getsockopt, SOL_SOCKET, queries);
+#endif
 }
 
 // For the file broker on Android, whose C library writes to the log of the system through a socket. It does without the

@@ -1002,7 +1002,9 @@ ErrorOr<void> start_shared_file_broker(StringView runtime_directory)
         if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0ul, 0ul, 0ul) < 0 || getppid() != browser_pid)
             _exit(1);
         auto user = geteuid();
-        if (confine_broker(AcceptsHelpers::Yes).is_error())
+        // NB: The kernel refuses the filter of a process that could still gain privileges. Each helper gives them up before
+        //     it starts a broker of its own, but the Browser has not.
+        if (install_no_new_privileges().is_error() || confine_broker(AcceptsHelpers::Yes).is_error())
             _exit(1);
         serve_helpers(listening_socket, user);
     }

@@ -265,7 +265,13 @@ static ErrorOr<ChildIdentity> launch_helper_process(StringView server_name, Vect
         Core::Handle crash_report_child_handle;
 #endif
 #if defined(AK_OS_MACOS) || defined(AK_OS_LINUX) || defined(AK_OS_WINDOWS)
-        if (WebView::Application::web_content_options().is_test_mode == IsTestMode::No) {
+#    if defined(AK_OS_ANDROID)
+        // The system keeps its own reports of what crashes, and lets no application change the mode of an anonymous file.
+        static constexpr bool prepares_crash_report = false;
+#    else
+        static constexpr bool prepares_crash_report = true;
+#    endif
+        if (prepares_crash_report && WebView::Application::web_content_options().is_test_mode == IsTestMode::No) {
             auto report = CrashReport::create(process_type);
             if (report.is_error()) {
                 warnln("Could not prepare {} crash reporting: {}", server_name, report.error());
