@@ -3,6 +3,9 @@ package io.github.joynix28.browser.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,8 +42,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -58,11 +64,14 @@ import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.settings.Protection
 import io.github.joynix28.browser.settings.ToolbarPosition
+import io.github.joynix28.browser.settings.WaterHeight
 import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.tabs.TabsState
 import io.github.joynix28.browser.ui.page.Page
 import io.github.joynix28.browser.ui.page.PageActions
 import io.github.joynix28.browser.ui.theme.LocalWater
+import io.github.joynix28.browser.ui.water.WaterState
+import io.github.joynix28.browser.ui.water.rememberWaterState
 import kotlinx.coroutines.flow.flowOf
 import kotlin.math.roundToInt
 
@@ -108,14 +117,22 @@ fun BrowserScreen(
     val hasPage = tab != null && !tab.isNewTab && !tab.page.hasCrashed
     val top by animateColorAsState(tab?.edges?.takeIf { hasPage && !isAtTop }?.let { Color(it.top) } ?: colors.surface, label = "top")
     val water = LocalWater.current.deep
-    val isHomeOnTop = isOnTop && (tab == null || tab.isNewTab)
-    SystemBarIcons(if (isHomeOnTop || isUnderWater) water else if (isOnTop) top else colors.surface, colors.surface)
+    val isHome = tab == null || tab.isNewTab
+    val isAllWater = tab?.isPrivate == true || look.home.water == WaterHeight.Full
+    val isWaterAtTop = isUnderWater || isOnTop && isHome
+    SystemBarIcons(
+        top = if (isWaterAtTop) water else if (isOnTop) top else colors.surface,
+        bottom = if (isUnderWater || isOnTop && isHome && isAllWater) water else colors.surface,
+    )
 
     // NB: The page only makes room for the keyboard if the user types into the page itself. While the user types an address,
     //     the keyboard goes up and down without the page moving at all.
     val isTypingIntoPage = isOnTop && WindowInsets.isImeVisible
     var isToolbarAway by remember(tab?.id, tab?.url, look.gestures.hidesToolbar) { mutableStateOf(false) }
-    val isHome = tab == null || tab.isNewTab
+    // The water comes in from below when there is a new tab, and goes out again when a page opens.
+    val tide = remember { Animatable(if (isHome) 1f else 0f) }
+    val isWaterThere by remember { derivedStateOf { tide.value > 0f } }
+    LaunchedEffect(isHome) { tide.animateTo(if (isHome) 1f else 0f, tween(if (isHome) TIDE_IN else TIDE_OUT, easing = TIDE)) }
 
     Box(modifier.fillMaxSize().background(if (isFullscreen) Color.Black else colors.surface)) {
         Column(Modifier.fillMaxSize()) {
@@ -148,12 +165,16 @@ fun BrowserScreen(
                 }
             }
         }
-        if (isHome && !isFullscreen) {
+        if ((isHome || isWaterThere) && !isFullscreen) {
             // The water of a new tab goes up to the edges of the screen, below the clock as well.
-            Home(browser, settings, tabs, isOnTop, actions, isAtTop)
+            Home(browser, settings, tabs, isOnTop, actions, isAtTop) { tide.value }
         }
     }
 }
+
+private const val TIDE_IN = 680
+private const val TIDE_OUT = 560
+private val TIDE = CubicBezierEasing(0.45f, 0f, 0.2f, 1f)
 
 /** A new tab: what it shows, and the toolbar in front of that. */
 @Composable
@@ -164,9 +185,12 @@ private fun Home(
     isOnTop: Boolean,
     actions: BrowserActions,
     isAtTop: Boolean,
+    tide: () -> Float,
 ) = Box(Modifier.fillMaxSize()) {
     var dockHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+    val water = rememberWaterState()
+    val isAllWater = tabs.selected?.isPrivate == true || settings.look.home.water == WaterHeight.Full
     HomePage(
         browser,
         settings,
@@ -176,21 +200,25 @@ private fun Home(
             top = if (isAtTop) with(density) { dockHeight.toDp() } else 0.dp,
             bottom = if (isAtTop) 0.dp else with(density) { dockHeight.toDp() },
         ),
+        water,
+        tide,
     )
     Column(
         Modifier.align(if (isAtTop) Alignment.TopCenter else Alignment.BottomCenter).fillMaxWidth().onSizeChanged { dockHeight = it.height }
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(if (isAtTop) WindowInsetsSides.Top else WindowInsetsSides.Bottom)),
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(if (isAtTop) WindowInsetsSides.Top else WindowInsetsSides.Bottom))
+            .graphicsLayer { alpha = ((tide() - 0.7f) / 0.3f).coerceIn(0f, 1f) },
     ) {
         if (isOnTop) Notices(browser, tabs.selected, actions)
-        PageDock(browser, settings, tabs, actions)
+        PageDock(browser, settings, tabs, actions, water.takeIf { isAllWater })
     }
 }
 
 /** The toolbar with what there is to know of the selected tab. */
 @Composable
-private fun PageDock(browser: Browser, settings: BrowserSettings, tabs: TabsState, actions: BrowserActions) {
+private fun PageDock(browser: Browser, settings: BrowserSettings, tabs: TabsState, actions: BrowserActions, water: WaterState? = null) {
     val tab = tabs.selected
-    val hasPage = tab != null && !tab.isNewTab
+    // NB: While the water goes out, its toolbar is still that of a new tab.
+    val hasPage = tab != null && !tab.isNewTab && water == null
     val isBookmarked by remember(tab?.url) {
         if (hasPage) browser.database.bookmarks().contains(tab.url) else flowOf(false)
     }.collectAsStateWithLifecycle(false)
@@ -208,6 +236,7 @@ private fun PageDock(browser: Browser, settings: BrowserSettings, tabs: TabsStat
         actions,
         Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         engine = settings.privateSearchEngine?.takeIf { isPrivate } ?: settings.searchEngine,
+        water = water,
     )
 }
 

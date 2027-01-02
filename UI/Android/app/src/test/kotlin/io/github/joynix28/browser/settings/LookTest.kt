@@ -6,17 +6,24 @@ import org.junit.Test
 
 class LookTest {
     private val other = Look(
-        accent = Accent.Custom,
-        customAccent = 0xFF112233.toInt(),
-        icon = AppIcon.Dark,
+        water = Water.Custom,
+        customColor = 0xFF112233.toInt(),
+        isWaterMoving = false,
+        icon = AppIcon.Deep,
         isBlack = true,
         toolbarPosition = ToolbarPosition.Top,
         toolbarLayout = ToolbarLayout.Simple,
-        shortcut = null,
+        isToolbarFloating = true,
+        toolbarButtons = listOf(Command.Share, Command.Menu),
+        toolbarLabels = Labels.Names,
+        hasHomeButton = false,
         showsWholeAddress = true,
-        hasLargeButtons = true,
+        buttonSize = ButtonSize.Large,
+        corners = Corners.Square,
+        menuButtons = listOf(Command.Settings),
+        menuLabels = Labels.Icons,
         tabsLayout = TabsLayout.List,
-        home = HomeLook(showsShortcuts = false, showsClock = true, address = "https://example.org/"),
+        home = HomeLook(WaterHeight.Low, listOf(HomeBlock.History), ButtonSize.Small, showsClock = true, address = "https://example.org/"),
         gestures = Gestures(pullsToReload = false, hidesToolbar = true, swipesBetweenTabs = false, swipesUpToTabs = false),
     )
 
@@ -25,22 +32,15 @@ class LookTest {
 
     @Test
     fun `a look of a later version keeps what this one knows`() {
-        val look = Look.fromJson("""{"accent":"Pink","tabsLayout":"Spiral","gestures":{"hidesToolbar":true,"shakes":true},"sound":"loud"}""")
-        assertEquals(Look(accent = Accent.Pink, gestures = Gestures(hidesToolbar = true)), look)
+        val text = """{"water":"Coral","tabsLayout":"Spiral","toolbarButtons":["Back","Teleport","Menu"],"gestures":{"hidesToolbar":true,"shakes":true},"sound":"loud"}"""
+        val expected = Look(water = Water.Coral, toolbarButtons = listOf(Command.Back, Command.Menu), gestures = Gestures(hidesToolbar = true))
+        assertEquals(expected, Look.fromJson(text))
     }
 
     @Test
-    fun `a look of the first betas loses what is gone`() {
-        val look = Look.fromJson("""{"accent":"Teal","corners":"Round","toolbar":{"before":["Back"],"after":["Menu"]},"isBlack":true}""")
-        assertEquals(Look(isBlack = true), look)
-    }
-
-    @Test
-    fun `what is not a look is none`() = listOf("", "null", "[]", "{", "\"Pink\"", "{\"home\":4}").forEach {
-        assertNull(it, Look.fromJson(it))
-    }
+    fun `what is not a look is none`() = listOf("", "null", "[]", "{", "\"Coral\"", "{\"home\":4}").forEach { assertNull(it, Look.fromJson(it)) }
 
     @Test
     fun `a color of the user is never transparent`() =
-        assertEquals(0xFF112233.toInt(), Look.fromJson("""{"accent":"Custom","customAccent":1122867}""")?.accentColor)
+        assertEquals(0xFF112233.toInt(), Look.fromJson("""{"water":"Custom","customColor":1122867}""")?.customColor)
 }

@@ -114,9 +114,7 @@ fun PrivateLockScreen(settings: PrivateLockSettings, lock: PrivateLock, onLeave:
             }
             when (settings.kind) {
                 LockKind.Pin -> PinEntry(settings, lock, onGiveUp = onCloseTabs, onFingerprint = ::ask.takeIf { takesFingerprint })
-                else -> MainButton(::ask, modifier = Modifier.fillMaxWidth().height(58.dp).testTag("lock_open")) {
-                    Text(stringResource(R.string.lock_open), style = MaterialTheme.typography.titleMedium)
-                }
+                else -> DropButton(water, ::ask, Modifier.fillMaxWidth().testTag("lock_open")) { Text(stringResource(R.string.lock_open)) }
             }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 val colors = ButtonDefaults.textButtonColors(contentColor = Color.White)

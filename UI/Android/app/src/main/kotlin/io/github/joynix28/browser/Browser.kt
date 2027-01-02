@@ -33,16 +33,21 @@ import io.github.joynix28.browser.engine.EngineFiles
 import io.github.joynix28.browser.engine.EngineSetup
 import io.github.joynix28.browser.engine.Question
 import io.github.joynix28.browser.engine.jsonArrayOf
+import io.github.joynix28.browser.extensions.BundledExtension
+import io.github.joynix28.browser.extensions.Catalogue
 import io.github.joynix28.browser.extensions.ExtensionUpdates
 import io.github.joynix28.browser.extensions.Extensions
 import io.github.joynix28.browser.extensions.RemovedExtensions
 import io.github.joynix28.browser.home.HomePicture
 import io.github.joynix28.browser.home.ShortcutStore
 import io.github.joynix28.browser.location.LocationSource
+import io.github.joynix28.browser.logins.LeakedPasswords
 import io.github.joynix28.browser.logins.LoginCipher
 import io.github.joynix28.browser.logins.LoginFile
 import io.github.joynix28.browser.logins.Logins
 import io.github.joynix28.browser.logins.PasskeySecret
+import io.github.joynix28.browser.logins.Passkeys
+import io.github.joynix28.browser.logins.PasswordGate
 import io.github.joynix28.browser.logins.UserVerifier
 import io.github.joynix28.browser.media.MediaPlayback
 import io.github.joynix28.browser.media.PictureInPicture
@@ -67,9 +72,11 @@ import io.github.joynix28.browser.settings.Painting
 import io.github.joynix28.browser.settings.Protection
 import io.github.joynix28.browser.settings.SettingsRepository
 import io.github.joynix28.browser.settings.Theme
+import io.github.joynix28.browser.settings.WELCOME_VERSION
 import io.github.joynix28.browser.tabs.SessionStore
 import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.tabs.TabManager
+import io.github.joynix28.browser.transfer.Mover
 import io.github.joynix28.browser.ui.ClearableData
 import io.github.joynix28.browser.ui.Period
 import io.github.joynix28.browser.ui.theme.colorSchemeOf
@@ -154,7 +161,11 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         isPrivate = ::isPrivate,
         offersToKeep = { origin -> settings.value?.let { it.savesPasswords && origin !in it.sitesWithoutPasswords } == true },
     )
+    val passwordGate = PasswordGate(scope)
     val passkeySecret = PasskeySecret(files.passkeys)
+    val passkeys = Passkeys(files.passkeys, engine.commands)
+    val leakedPasswords = LeakedPasswords()
+    val mover = Mover(context, database, logins, passkeys, shortcuts, settingsRepository)
 
     private val siteNames = SiteNames(File(context.noBackupFilesDir, "key-systems"))
     private val keysDispatcher = Dispatchers.IO.limitedParallelism(1)
@@ -183,6 +194,8 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         removed = RemovedExtensions(File(context.filesDir, "extensions-removed")),
     )
 
+    val catalogue = Catalogue(File(context.cacheDir, "extensions"))
+
     val updater = Updater(context, settingsRepository, scope)
     /** Keeps private tabs out of sight. */
     val privateLock = PrivateLock({ settings.value?.privateLock ?: PrivateLockSettings() }, { settings.value?.privatePin })
@@ -208,6 +221,7 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
                 pictureInPicture.handle(event)
                 webNotifications.handle(event)
                 logins.handle(event)
+                passkeys.handle(event)
                 mediaKeys.handle(event)
                 extensions.handle(event)
                 record(event)
@@ -487,6 +501,18 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         }
     }
 
+    /** Shows the page where Ghostery asks whether it may start, which it opens by itself once it is there. */
+    fun finishGhostery() {
+        val page = tabs.state.value.tabs.find { it.url.startsWith("moz-extension://") && it.url.endsWith(GHOSTERY_PAGE) }
+        if (page != null) tabs.select(page.id) else openExtensionOptions(BundledExtension.Ghostery.id)
+    }
+
+    /** The user saw the introduction. What is left is the page of Ghostery, unless the user agreed before. */
+    fun endWelcome() {
+        changeSettings { it.copy(seenWelcome = WELCOME_VERSION) }
+        scope.launch { if (extensions.isGhosteryWaiting.first()) finishGhostery() }
+    }
+
     /** Opens a document of the device in a tab of its own. */
     fun openDocument(document: Uri) {
         scope.launch { localFiles.import(document)?.let { url -> tabs.open(url) } }
@@ -579,6 +605,7 @@ class Browser(private val context: Context, val scope: CoroutineScope) {
         const val STOP_TIMEOUT_IN_MILLISECONDS = 5_000L
         const val DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000L
         const val MAXIMUM_BOOKMARK_FILE_SIZE = 64 * 1024 * 1024
+        const val GHOSTERY_PAGE = "/pages/onboarding/index.html"
 
         /** The engine hears of the settings a moment after they are kept. */
         const val ENGINE_SETTINGS_DELAY_IN_MILLISECONDS = 400L

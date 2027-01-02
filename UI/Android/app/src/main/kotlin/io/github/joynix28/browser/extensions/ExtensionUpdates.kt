@@ -4,15 +4,14 @@ import android.util.Log
 import io.github.joynix28.browser.engine.jsonObjectOf
 import io.github.joynix28.browser.engine.objectAt
 import io.github.joynix28.browser.engine.text
-import io.github.joynix28.browser.readAtMost
+import io.github.joynix28.browser.web.openSecurely
+import io.github.joynix28.browser.web.readSecurely
+import io.github.joynix28.browser.web.sha256Of
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.net.URL
-import java.security.MessageDigest
-import javax.net.ssl.HttpsURLConnection
 import kotlin.time.Duration.Companion.hours
 
 /** Where a later version of an extension is. */
@@ -49,31 +48,14 @@ class ExtensionUpdates(private val directory: File, private val lastLook: File) 
     }
 
     private fun find(extension: BundledExtension): ExtensionRelease? = when (extension) {
-        BundledExtension.Ghostery -> releaseOfMozilla(read(URL("https://addons.mozilla.org/api/v5/addons/addon/ghostery/")))
+        BundledExtension.Ghostery -> releaseOfMozilla(readSecurely("https://addons.mozilla.org/api/v5/addons/addon/ghostery/", MAXIMUM_ANSWER_SIZE))
         BundledExtension.UBlockOriginLite -> releaseOfGitHub(
             addressOfLatest("https://github.com/uBlockOrigin/uBOL-home/releases/latest"),
         )
     }
 
-    private fun open(url: URL): HttpsURLConnection {
-        val connection = url.openConnection() as? HttpsURLConnection ?: throw IOException("The address is not secure")
-        connection.connectTimeout = TIMEOUT_IN_MILLISECONDS
-        connection.readTimeout = TIMEOUT_IN_MILLISECONDS
-        return connection
-    }
-
-    private fun read(url: URL, maximumSize: Int = 1024 * 1024): ByteArray {
-        val connection = open(url)
-        try {
-            if (connection.responseCode != HttpsURLConnection.HTTP_OK) throw IOException("The server answered ${connection.responseCode}")
-            return connection.inputStream.use { it.readAtMost(maximumSize) }
-        } finally {
-            connection.disconnect()
-        }
-    }
-
     private fun addressOfLatest(url: String): String? {
-        val connection = open(URL(url))
+        val connection = openSecurely(url)
         try {
             connection.instanceFollowRedirects = false
             connection.requestMethod = "HEAD"
@@ -84,16 +66,15 @@ class ExtensionUpdates(private val directory: File, private val lastLook: File) 
     }
 
     private fun download(extension: BundledExtension, release: ExtensionRelease): File {
-        val bytes = read(URL(release.url), MAXIMUM_PACKAGE_SIZE)
-        val sha256 = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-        if (release.sha256 != null && release.sha256 != sha256) throw IOException("The package was damaged on the way")
+        val bytes = readSecurely(release.url, MAXIMUM_PACKAGE_SIZE)
+        if (release.sha256 != null && release.sha256 != sha256Of(bytes)) throw IOException("The package was damaged on the way")
         directory.mkdirs()
         return File(directory, "update-${extension.name}.xpi").also { it.writeBytes(bytes) }
     }
 
     companion object {
         private const val TAG = "Extensions"
-        private const val TIMEOUT_IN_MILLISECONDS = 20_000
+        private const val MAXIMUM_ANSWER_SIZE = 1024 * 1024
         private const val MAXIMUM_PACKAGE_SIZE = 64 * 1024 * 1024
         private val INTERVAL = 24.hours
 

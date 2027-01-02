@@ -2,8 +2,8 @@ package io.github.joynix28.browser.ui
 
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -45,13 +45,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -66,9 +66,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -95,6 +100,13 @@ import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.tabs.TabGroup
 import io.github.joynix28.browser.tabs.TabsState
 import io.github.joynix28.browser.ui.theme.LocalLook
+import io.github.joynix28.browser.ui.theme.LocalWater
+import io.github.joynix28.browser.ui.theme.OnWater
+import io.github.joynix28.browser.ui.theme.PrivateWater
+import io.github.joynix28.browser.ui.water.Shore
+import io.github.joynix28.browser.ui.water.WaterSurface
+import io.github.joynix28.browser.ui.water.rememberWaterState
+import io.github.joynix28.browser.ui.water.ripplesIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -179,6 +191,7 @@ interface TabActions {
     fun leave()
 }
 
+/** All tabs, which float below the surface of the water. */
 @Composable
 fun TabsContent(
     state: TabsState,
@@ -194,35 +207,41 @@ fun TabsContent(
     val tabs = (if (showsPrivate) state.private else state.regular).filter { tab ->
         (group == null || showsPrivate || tab.group == group) && (query.isNullOrBlank() || tab.matches(query.orEmpty()))
     }
+    val water = rememberWaterState()
 
     BackHandler(enabled = query != null) { query = null }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.fillMaxSize()) {
-            TabsHeader(state, showsPrivate, onShowPrivate)
-            if (query != null) TabSearch(query.orEmpty()) { query = it }
-            if (!showsPrivate) Groups(state.groups, group, actions) { group = it }
-            // Each side of the browser starts at its own tab.
-            key(showsPrivate) {
-                when {
-                    tabs.isEmpty() -> EmptyPage(
-                        if (showsPrivate) R.drawable.ic_private else R.drawable.ic_tab,
-                        stringResource(if (showsPrivate) R.string.tabs_private_empty_title else R.string.tabs_empty_title),
-                        stringResource(if (showsPrivate) R.string.tabs_private_empty_text else R.string.tabs_empty_text),
-                    )
-                    LocalLook.current.tabsLayout == TabsLayout.List -> TabList(tabs, state, icons, actions) { grouped = it }
-                    else -> TabGrid(tabs, state, icons, actions) { grouped = it }
+    CompositionLocalProvider(LocalWater provides if (showsPrivate) PrivateWater else LocalWater.current) {
+        Box(Modifier.fillMaxSize().ripplesIn(water)) {
+            WaterSurface(Modifier.matchParentSize(), water, { Shore.FarAbove }, Color.Transparent, light = 0.6f, hasRay = false)
+            OnWater {
+                Column(Modifier.fillMaxSize()) {
+                    TabsHeader(state, showsPrivate, onShowPrivate)
+                    if (query != null) TabSearch(query.orEmpty()) { query = it }
+                    if (!showsPrivate) Groups(state.groups, group, actions) { group = it }
+                    // Each side of the browser starts at its own tab.
+                    key(showsPrivate) {
+                        when {
+                            tabs.isEmpty() -> EmptyPage(
+                                if (showsPrivate) R.drawable.ic_private else R.drawable.ic_tab,
+                                stringResource(if (showsPrivate) R.string.tabs_private_empty_title else R.string.tabs_empty_title),
+                                stringResource(if (showsPrivate) R.string.tabs_private_empty_text else R.string.tabs_empty_text),
+                            )
+                            LocalLook.current.tabsLayout == TabsLayout.List -> TabList(tabs, state, icons, actions) { grouped = it }
+                            else -> TabGrid(tabs, state, icons, actions) { grouped = it }
+                        }
+                    }
                 }
+                TabsDock(
+                    showsPrivate,
+                    canReopen,
+                    actions,
+                    tabs,
+                    onNewTab = { actions.open(showsPrivate, group) },
+                    onSearch = { query = if (query == null) "" else null },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
         }
-        TabsDock(
-            showsPrivate,
-            canReopen,
-            actions,
-            tabs,
-            onNewTab = { actions.open(showsPrivate, group) },
-            onSearch = { query = if (query == null) "" else null },
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
     }
     grouped?.let { tab -> GroupSheet(state.groups, tab, actions) { grouped = null } }
 }
@@ -241,15 +260,15 @@ private fun TabsHeader(state: TabsState, showsPrivate: Boolean, onShowPrivate: (
 /** One side of the browser: regular tabs or private ones. */
 @Composable
 private fun Side(title: String, count: Int, isSelected: Boolean, tag: String, onSelect: () -> Unit) {
-    val color by animateColorAsState(if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline, label = "side")
+    val strength by animateFloatAsState(if (isSelected) 1f else 0.55f, label = "side")
     Row(
         Modifier.height(64.dp).clip(MaterialTheme.shapes.medium).selectable(isSelected, role = Role.Tab, onClick = onSelect)
-            .padding(horizontal = 12.dp).testTag(tag),
+            .padding(horizontal = 12.dp).graphicsLayer { alpha = strength }.testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, color = color)
-        if (count > 0) Text(count.toString(), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.outline)
+        Text(title, style = MaterialTheme.typography.headlineMedium)
+        if (count > 0) Text(count.toString(), Modifier.alpha(0.7f), style = MaterialTheme.typography.headlineMedium)
     }
 }
 
@@ -322,9 +341,8 @@ private fun Groups(groups: List<TabGroup>, selected: Long?, actions: TabActions,
 
 @Composable
 private fun GroupChip(name: String, tone: Tone?, isSelected: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
-    val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.height(38.dp).clip(MaterialTheme.shapes.medium).background(if (isSelected) colors.surfaceContainerHighest else Color.Transparent)
+        Modifier.height(38.dp).clip(MaterialTheme.shapes.medium).background(if (isSelected) Color.White.copy(alpha = 0.22f) else Color.Transparent)
             .combinedClickable(onLongClick = onLongClick, onClick = onClick).semantics { this.selected = isSelected }.padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -434,18 +452,20 @@ private fun TabsDock(
     onNewTab: () -> Unit,
     onSearch: () -> Unit,
     modifier: Modifier,
-) = Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+) = Box(modifier.fillMaxWidth()) {
+    val water = rememberWaterState()
+    // There is water in front of the tabs here, so that they seem to go down into the deep.
+    WaterSurface(Modifier.matchParentSize().fadingIn(), water, { DEEP }, Color.Transparent, light = 0.6f, hasRay = false)
     Row(
-        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-            .fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+            .padding(start = 16.dp, end = 16.dp, top = 44.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         var hasMenu by remember { mutableStateOf(false) }
         IconButton(onSearch, Modifier.testTag("tabs_search")) { BrowserIcon(R.drawable.ic_search, stringResource(R.string.tabs_search)) }
-        MainButton(onNewTab, Modifier.testTag("new_tab")) {
-            BrowserIcon(if (showsPrivate) R.drawable.ic_private else R.drawable.ic_add, null, Modifier.padding(end = 8.dp).size(20.dp))
+        DropButton(water, onNewTab, Modifier.testTag("new_tab")) {
+            BrowserIcon(if (showsPrivate) R.drawable.ic_private else R.drawable.ic_add, null, Modifier.padding(end = 10.dp).size(22.dp))
             Text(stringResource(if (showsPrivate) R.string.tabs_new_private else R.string.action_new_tab))
         }
         Box {
@@ -454,6 +474,15 @@ private fun TabsDock(
         }
         IconButton(actions::leave, Modifier.testTag("tabs_done")) { BrowserIcon(R.drawable.ic_check, stringResource(R.string.action_done)) }
     }
+}
+
+/** As deep as the water is at the lower end of the tabs, for the little of it that is in front of them. */
+private val DEEP = Shore(-5f, isAbove = true)
+
+/** Has something begin without an edge at the top. */
+private fun Modifier.fadingIn(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Black), blendMode = BlendMode.DstIn)
 }
 
 /** What there is to do with all tabs. */
@@ -475,7 +504,7 @@ private fun TabsMenu(isOpen: Boolean, canReopen: Boolean, tabs: List<Tab>, actio
         item(R.string.tabs_settings, R.drawable.ic_settings, action = actions::customize)
     }
 /** What the buttons below the tabs cover. */
-private val DOCK_ROOM = 120.dp
+private val DOCK_ROOM = 136.dp
 
 @Composable
 private fun TabGrid(
@@ -488,9 +517,9 @@ private fun TabGrid(
     columns = GridCells.Adaptive(160.dp),
     modifier = Modifier.fillMaxSize().testTag("tab_grid"),
     state = rememberLazyGridState(tabs.indexOfFirst { it.id == state.selectedId }.coerceAtLeast(0)),
-    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = DOCK_ROOM),
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+    contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 8.dp, bottom = DOCK_ROOM),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
 ) {
     items(tabs, key = Tab::id) { tab ->
         TabCard(tab, state.groupOf(tab), icons[tab.address.host], tab.id == state.selectedId, actions, Modifier.animateItem(), { onGroup(tab) }) {
@@ -510,8 +539,7 @@ private fun TabCard(
     onGroup: () -> Unit,
     onCloseOthers: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.medium
+    val shape = MaterialTheme.shapes.large
     val closeLabel = stringResource(R.string.tab_close, tab.title)
     var hasMenu by remember { mutableStateOf(false) }
     SwipeToClose({ actions.close(listOf(tab)) }, modifier) {
@@ -519,18 +547,16 @@ private fun TabCard(
             Modifier.fillMaxWidth().clip(shape).combinedClickable(onLongClick = { hasMenu = true }) { actions.select(tab) }
                 .semantics { selected = isSelected }.testTag("tab"),
         ) {
-            TabPicture(
-                tab,
-                icon,
-                Modifier.fillMaxWidth().aspectRatio(PICTURE_RATIO).clip(shape)
-                    .border(if (isSelected) 3.dp else 1.dp, if (isSelected) colors.primary else colors.outlineVariant, shape),
-            )
-            Row(Modifier.height(40.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The page that the user comes from has a ring of light around it.
+            Box(Modifier.border(if (isSelected) 2.5.dp else 0.dp, if (isSelected) Color.White else Color.Transparent, shape).padding(5.dp)) {
+                TabPicture(tab, icon, Modifier.fillMaxWidth().aspectRatio(PICTURE_RATIO).shadow(10.dp, shape).clip(shape))
+            }
+            Row(Modifier.height(40.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (group != null) Box(Modifier.padding(end = 6.dp).size(9.dp).background(group.tone.color(), CircleShape))
                 SiteIconImage(icon, tab.address.host, Modifier.padding(end = 8.dp), size = 18.dp)
-                Text(tabTitle(tab), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(tabTitle(tab), Modifier.weight(1f), style = MaterialTheme.typography.bodyMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 IconButton({ actions.close(listOf(tab)) }, Modifier.size(40.dp).testTag("close_tab")) {
-                    BrowserIcon(R.drawable.ic_close, closeLabel, Modifier.size(18.dp), colors.onSurfaceVariant)
+                    BrowserIcon(R.drawable.ic_close, closeLabel, Modifier.size(18.dp))
                 }
             }
         }
@@ -577,13 +603,18 @@ private fun tabTitle(tab: Tab): String = if (tab.isNewTab) stringResource(R.stri
 @Composable
 private fun TabPicture(tab: Tab, icon: ByteArray?, modifier: Modifier) {
     val picture = rememberSnapshot(tab.snapshot, tab.snapshotTime)
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.Center) {
-        if (picture != null && !tab.isNewTab) {
-            Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-        } else {
-            SiteTile(icon, tab.address.host, 48.dp, color = MaterialTheme.colorScheme.surface)
-        }
+    if (picture != null && !tab.isNewTab) {
+        Image(picture, null, modifier, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+        return
     }
+    if (tab.isNewTab) {
+        val colors = LocalWater.current
+        Box(modifier.background(Brush.verticalGradient(listOf(colors.middle, colors.deep))), contentAlignment = Alignment.Center) {
+            BrowserIcon(R.drawable.ic_logo, null, Modifier.size(60.dp), Color.White)
+        }
+        return
+    }
+    Box(modifier.background(MaterialTheme.colorScheme.inverseSurface), contentAlignment = Alignment.Center) { SiteTile(icon, tab.address.host, 56.dp, color = Color.White) }
 }
 
 @Composable
@@ -606,7 +637,7 @@ private fun TabList(
                 title = tabTitle(tab),
                 url = tab.url,
                 icons = icons,
-                modifier = Modifier.background(if (tab.id == state.selectedId) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
+                modifier = Modifier.background(if (tab.id == state.selectedId) Color.White.copy(alpha = 0.16f) else Color.Transparent)
                     .testTag("tab"),
                 detail = state.groupOf(tab)?.let { stringResource(R.string.tab_in_group, tab.address.site, it.name) },
                 trailing = {

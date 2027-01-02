@@ -1,0 +1,50 @@
+{
+  "preferences": {
+    "theme": "System",
+    "look": "{\"water\":\"Coral\",\"isWaterMoving\":false,\"toolbarPosition\":\"Top\",\"isToolbarFloating\":true,\"toolbarButtons\":[\"Back\",\"Bookmark\",\"Tabs\",\"Menu\"],\"toolbarLabels\":\"Names\",\"hasHomeButton\":false,\"buttonSize\":\"Small\",\"corners\":\"Square\",\"menuButtons\":[\"NewTab\",\"Settings\"],\"menuLabels\":\"Icons\",\"home\":{\"water\":\"Low\",\"blocks\":[\"Bookmarks\",\"Shortcuts\"],\"siteSize\":\"Large\",\"greets\":true,\"name\":\"Ada\"}}",
+    "proxy": "{\"mode\":\"Own\",\"address\":\"socks5h://localhost:9050\"}",
+    "private_lock": "{\"kind\":\"Pin\",\"delay\":\"ScreenOff\",\"shufflesKeys\":true}",
+    "private_pin": "c2FsdA==.bWFyaw==",
+    "painting": "Graphics",
+    "extension_catalogue": true,
+    "seen_welcome": 2
+  },
+  "expected": {
+    "theme": "System",
+    "painting": "Graphics",
+    "hasExtensionCatalogue": true,
+    "privatePin": "c2FsdA==.bWFyaw==",
+    "seenWelcome": 2,
+    "look": {
+      "water": "Coral",
+      "isWaterMoving": false,
+      "toolbarPosition": "Top",
+      "isToolbarFloating": true,
+      "toolbarButtons": [
+        "Back",
+        "Bookmark",
+        "Tabs",
+        "Menu"
+      ],
+      "toolbarLabels": "Names",
+      "hasHomeButton": false,
+      "buttonSize": "Small",
+      "corners": "Square",
+      "menuButtons": [
+        "NewTab",
+        "Settings"
+      ],
+      "menuLabels": "Icons",
+      "home": {
+        "water": "Low",
+        "blocks": [
+          "Bookmarks",
+          "Shortcuts"
+        ],
+        "siteSize": "Large",
+        "greets": true,
+        "name": "Ada"
+      }
+    }
+  }
+}

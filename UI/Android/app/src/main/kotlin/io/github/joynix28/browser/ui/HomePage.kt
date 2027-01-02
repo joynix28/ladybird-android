@@ -4,7 +4,6 @@ import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,13 +21,11 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -42,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -54,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joynix28.browser.Browser
 import io.github.joynix28.browser.R
@@ -69,8 +68,8 @@ import io.github.joynix28.browser.settings.WaterHeight
 import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.ui.theme.LocalLook
 import io.github.joynix28.browser.ui.theme.LocalWater
-import io.github.joynix28.browser.ui.theme.colorSchemeOf
-import io.github.joynix28.browser.ui.water.NO_SHORE
+import io.github.joynix28.browser.ui.theme.OnWater
+import io.github.joynix28.browser.ui.water.Shore
 import io.github.joynix28.browser.ui.water.WaterState
 import io.github.joynix28.browser.ui.water.WaterSurface
 import io.github.joynix28.browser.ui.water.rememberWaterState
@@ -92,6 +91,7 @@ data class HomeState(
     val icons: Map<String, ByteArray> = emptyMap(),
     val picture: ImageBitmap? = null,
     val update: Update? = null,
+    val isGhosteryWaiting: Boolean = false,
 )
 
 /** What the user does in a new tab. */
@@ -109,6 +109,8 @@ interface HomeActions {
     fun remove(shortcut: Shortcut)
 
     fun move(shortcut: Shortcut, offset: Int)
+
+    fun finishGhostery()
 }
 
 /**
@@ -123,9 +125,11 @@ fun HomePage(
     tab: Tab?,
     actions: BrowserActions,
     padding: PaddingValues,
+    water: WaterState,
+    tide: () -> Float,
     modifier: Modifier = Modifier,
 ) {
-    if (tab?.isPrivate == true) return PrivateHomePage(browser.notifier, browser::showPrivateTabsNotification, padding, modifier)
+    if (tab?.isPrivate == true) return PrivateHomePage(browser.notifier, browser::showPrivateTabsNotification, padding, water, tide, modifier)
     val icons by browser.icons.collectAsStateWithLifecycle()
     val bookmarks by browser.database.bookmarks().all().collectAsStateWithLifecycle(emptyList())
     val visited by remember { browser.database.history().mostVisited(MAXIMUM_SHORTCUTS) }.collectAsStateWithLifecycle(emptyList())
@@ -133,9 +137,10 @@ fun HomePage(
     val shortcuts by browser.shortcuts.all.collectAsStateWithLifecycle()
     val picture by browser.homePicture.image.collectAsStateWithLifecycle()
     val update by browser.updater.state.collectAsStateWithLifecycle()
+    val isGhosteryWaiting by browser.extensions.isGhosteryWaiting.collectAsStateWithLifecycle(false)
     HomeContent(
         settings.look.home,
-        HomeState(shortcuts, visited, latest, bookmarks, icons, picture, update.offered),
+        HomeState(shortcuts, visited, latest, bookmarks, icons, picture, update.offered, isGhosteryWaiting),
         remember(browser, actions, tab?.id) {
             object : HomeActions {
                 override fun open(url: String) {
@@ -155,47 +160,90 @@ fun HomePage(
                 override fun remove(shortcut: Shortcut) = browser.shortcuts.remove(shortcut)
 
                 override fun move(shortcut: Shortcut, offset: Int) = browser.shortcuts.move(shortcut, offset)
+
+                override fun finishGhostery() = browser.finishGhostery()
             }
         },
         padding,
         modifier,
+        water,
+        tide,
     )
 }
 
-/** The lagoon, and on its shore the sites that the user goes to. */
+/**
+ * The lagoon, and the sites that the user goes to.
+ *
+ * @param water what moves, which the toolbar is a part of.
+ * @param tide how far the water is in, from 0 for not at all to 1.
+ */
 @Composable
-fun HomeContent(home: HomeLook, state: HomeState, actions: HomeActions, padding: PaddingValues, modifier: Modifier = Modifier) {
-    val list = rememberLazyListState()
-    val water = rememberWaterState()
+fun HomeContent(
+    home: HomeLook,
+    state: HomeState,
+    actions: HomeActions,
+    padding: PaddingValues,
+    modifier: Modifier = Modifier,
+    water: WaterState = rememberWaterState(),
+    tide: () -> Float = { 1f },
+) {
     val isAllWater = home.water == WaterHeight.Full
     val picture = state.picture?.takeIf { home.hasPicture }
-    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).ripplesIn(water).testTag("home")) {
-        if (isAllWater) Backdrop(picture, water, NO_SHORE, Modifier.matchParentSize())
-        OnWater(isAllWater) {
-            LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = padding.calculateBottomPadding() + 12.dp)) {
-                item("water") {
-                    HomeHeader(
-                        home,
-                        padding.calculateTopPadding(),
-                        onCustomize = { actions.show(Screen.Settings(SettingsPage.Home)) },
-                        // The water goes away more slowly than what is on the shore.
-                        offset = { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset * 0.45f else 0f },
-                    ) { scrolling -> if (!isAllWater) Backdrop(picture, water, 0.90f, scrolling) }
-                }
-                state.update?.let { update -> item("update") { UpdateNotice(update) { actions.show(Screen.Updates) } } }
-                home.blocks.forEach { block -> homeBlock(block, home, state, actions) }
-            }
+    Box(modifier.fillMaxSize().ripplesIn(water).testTag("home")) {
+        if (!isAllWater) {
+            Box(Modifier.matchParentSize().graphicsLayer { alpha = tide() }.background(MaterialTheme.colorScheme.surface))
+            HomeList(home, state, actions, padding, { tide() }) { Backdrop(picture, water, { HALF_SHORE }, it) }
+            return@Box
         }
+        Backdrop(picture, water, { Shore(lerp(LOW_TIDE, Shore.AboveAll.line, tide()), isAbove = true) }, Modifier.matchParentSize(), tide)
+        // What lies on the water comes once the water is there.
+        OnWater { HomeList(home, state, actions, padding, { ((tide() - 0.7f) / 0.3f).coerceIn(0f, 1f) }) {} }
     }
 }
 
-/** Has what is on dark water be light. */
+private val HALF_SHORE = Shore(0.90f)
+
+/** Where the line of the water is once all of it is gone. */
+private const val LOW_TIDE = 1.16f
+
 @Composable
-private fun OnWater(isOnWater: Boolean, content: @Composable () -> Unit) {
-    if (!isOnWater) return content()
-    val water = LocalWater.current
-    MaterialTheme(colorScheme = remember(water) { colorSchemeOf(water, isDark = true) }) {
-        CompositionLocalProvider(LocalContentColor provides Color.White, content = content)
+private fun HomeList(
+    home: HomeLook,
+    state: HomeState,
+    actions: HomeActions,
+    padding: PaddingValues,
+    strength: () -> Float,
+    backdrop: @Composable (Modifier) -> Unit,
+) {
+    val list = rememberLazyListState()
+    LazyColumn(
+        Modifier.fillMaxSize().graphicsLayer { alpha = strength() },
+        list,
+        PaddingValues(bottom = padding.calculateBottomPadding() + 12.dp),
+    ) {
+        item("water") {
+            HomeHeader(
+                home,
+                padding.calculateTopPadding(),
+                onCustomize = { actions.show(Screen.Settings(SettingsPage.Home)) },
+                // The water goes away more slowly than what is on the shore.
+                offset = { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset * 0.45f else 0f },
+                backdrop = backdrop,
+            )
+        }
+        state.update?.let { update ->
+            item("update") {
+                val text = stringResource(R.string.update_available, update.title)
+                NoticeRow(text, stringResource(R.string.updates_get), R.drawable.ic_update, "home_update") { actions.show(Screen.Updates) }
+            }
+        }
+        if (state.isGhosteryWaiting) {
+            item("ghostery") {
+                val text = stringResource(R.string.ghostery_waits)
+                NoticeRow(text, stringResource(R.string.ghostery_start), R.drawable.ic_extension, "home_ghostery", actions::finishGhostery)
+            }
+        }
+        home.blocks.forEach { block -> homeBlock(block, home, state, actions) }
     }
 }
 
@@ -228,9 +276,10 @@ private fun LazyListScope.homeBlock(block: HomeBlock, home: HomeLook, state: Hom
 
 /** The water, or the picture that the user chose instead. */
 @Composable
-private fun Backdrop(picture: ImageBitmap?, water: WaterState, shore: Float, modifier: Modifier) {
-    if (picture == null) return WaterSurface(modifier, water, shore)
-    Image(picture, null, modifier, contentScale = ContentScale.Crop)
+private fun Backdrop(picture: ImageBitmap?, water: WaterState, shore: () -> Shore, modifier: Modifier, tide: () -> Float = { 1f }) {
+    val ground = if (shore().isAbove) Color.Transparent else MaterialTheme.colorScheme.surface
+    if (picture == null) return WaterSurface(modifier, water, shore, ground)
+    Image(picture, null, modifier.graphicsLayer { alpha = tide() }, contentScale = ContentScale.Crop)
 }
 
 /** As much room as the water has, with the time and the greeting for whoever wants them. */
@@ -243,7 +292,7 @@ private fun HomeHeader(
     backdrop: @Composable (Modifier) -> Unit,
 ) {
     val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
-    val height = window * if (home.water == WaterHeight.Low) 0.24f else 0.42f
+    val height = window * if (home.water == WaterHeight.Low) 0.24f else 0.44f
     Box(Modifier.fillMaxWidth().heightIn(min = height).clipToBounds()) {
         backdrop(Modifier.matchParentSize().graphicsLayer { translationY = offset() })
         val top = if (topPadding > 0.dp) Modifier.padding(top = topPadding) else Modifier.statusBarsPadding()
@@ -308,18 +357,6 @@ private fun currentMinute(): State<LocalDateTime> = produceState(LocalDateTime.n
         value = LocalDateTime.now()
         delay((60 - value.second) * 1000L)
     }
-}
-
-/** A later version of the browser, which the user can have with one press. */
-@Composable
-private fun UpdateNotice(update: Update, onOpen: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 20.dp, vertical = 12.dp).testTag("home_update"),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(20.dp),
-) {
-    BrowserIcon(R.drawable.ic_update, null)
-    Text(stringResource(R.string.update_available, update.title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-    Text(stringResource(R.string.updates_get), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
 }
 
 /** The ways to what the browser keeps. */

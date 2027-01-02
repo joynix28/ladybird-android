@@ -432,13 +432,11 @@
     <string name="passwords_offer">Offer to save passwords</string>
     <string name="passwords_fill">Fill in passwords</string>
     <string name="passkeys">Passkeys</string>
-    <string name="passkeys_text">Kept on this phone, behind its screen lock</string>
-    <string name="passkeys_need_lock">A screen lock is needed</string>
+    <string name="passkeys_text">Passkeys stay on this phone, encrypted. They sign in after a fingerprint, a face or the code of the phone.</string>
+    <string name="passkeys_need_lock">Passkeys need a screen lock on this phone.</string>
     <string name="passkeys_for">Passkey for %1$s</string>
     <string name="passkeys_again">The passkey was not read.</string>
-    <string name="passwords_import">Import</string>
-    <string name="passwords_import_text">CSV file of Firefox, Chrome, Edge or Safari</string>
-    <string name="passwords_export">Export</string>
+    <string name="passwords_export">Passwords as text (CSV)</string>
     <string name="passwords_export_warning">The passwords are readable by anyone who opens this file. It is best deleted after use.</string>
     <string name="passwords_export_confirm">Export anyway</string>
     <string name="passwords_removed">Password deleted</string>
@@ -633,7 +631,7 @@
     <string name="welcome_toolbar">The toolbar</string>
     <string name="welcome_toolbar_text">Near the thumb or at the top.</string>
     <string name="welcome_blockers">Fewer ads, fewer trackers</string>
-    <string name="welcome_blockers_text">Two extensions come with the browser, as their authors made them.</string>
+    <string name="welcome_blockers_text">Two extensions come with the browser, as their authors made them. Ghostery asks for an agreement at the end, and blocks nothing without it.</string>
     <string name="welcome_ready">The water is fine</string>
     <string name="blocker_ghostery">Ads, trackers and cookie banners</string>
     <string name="blocker_ublock">Ads and trackers, with little power</string>
@@ -776,6 +774,73 @@
     <string name="scan_failed">The camera is in use elsewhere</string>
     <string name="scan_light">Light</string>
     <string name="scan_again">Scan again</string>
+    <string name="catalogue">Extensions by others</string>
+    <string name="catalogue_text">Made for Firefox on Android</string>
+    <string name="catalogue_note">Beta. This catalogue is run by Mozilla, which signs each extension. Some expect parts of Firefox that Lagon does not have, and do not work.</string>
+    <string name="catalogue_allow">Show the catalogue</string>
+    <string name="catalogue_search">Find an extension</string>
+    <string name="catalogue_failed">No answer. Try again</string>
+    <string name="catalogue_more">More</string>
+    <string name="catalogue_rating">%1$.1f of 5</string>
+    <string name="catalogue_recommended">checked by Mozilla</string>
+    <string name="catalogue_not_added">It could not be had</string>
+    <string name="catalogue_there">Added</string>
+    <string name="catalogue_add">Add %1$s</string>
+    <string name="ghostery_waits">Ghostery waits for an agreement and blocks nothing yet</string>
+    <string name="ghostery_start">Open</string>
+    <string name="passwords_and_passkeys">Passwords and passkeys</string>
+    <string name="passwords_check">Password check</string>
+    <string name="passwords_check_text">Reused, easy to guess or leaked</string>
+    <string name="passwords_bring">Bring them from elsewhere</string>
+    <string name="passwords_bring_text">Another browser, a password manager, another phone</string>
+    <string name="passwords_password_weak">Password, easy to guess</string>
+    <string name="passwords_share">Share with someone</string>
+    <string name="passwords_shared">Site: %1$s
+User name: %2$s
+Password: %3$s</string>
+    <string name="passwords_share_text">The camera of another phone reads this code. As a message, the password stays in the conversation.</string>
+    <string name="passwords_share_send">Send as text</string>
+    <string name="passwords_export_text">For a browser or a manager that does not read the file of Lagon</string>
+    <string name="passwords_leaked">Found in a leak</string>
+    <string name="passwords_reused">Used on several sites</string>
+    <string name="passwords_weak">Easy to guess</string>
+    <string name="passwords_all_good">No password is reused or easy to guess.</string>
+    <string name="leaks_text">Have I Been Pwned keeps the passwords that were stolen from sites. Five characters of a digest go there; the password stays on the phone.</string>
+    <string name="leaks_search">Look in known leaks</string>
+    <string name="leaks_failed">Have I Been Pwned did not answer.</string>
+    <string name="leaks_none">None of the passwords is in a known leak.</string>
+    <string name="leaks_some">Passwords in a leak are tried on every site. They need to be changed.</string>
+    <string name="passkey">Passkey</string>
+    <string name="passkey_created">Created</string>
+    <string name="passkey_used">Last used</string>
+    <string name="passkey_remove">Delete this passkey?</string>
+    <string name="passkey_remove_text">%1$s will ask for another way to sign in. A deleted passkey cannot be brought back.</string>
+    <string name="transfer">Transfer</string>
+    <string name="transfer_out">To another phone</string>
+    <string name="transfer_out_text">Everything switched on goes into one encrypted file. Lagon opens it on the other phone with a code.</string>
+    <string name="transfer_pack">Make the file</string>
+    <string name="transfer_passkeys_for">To put them into the file</string>
+    <string name="transfer_code">Code of the file</string>
+    <string name="transfer_code_text">The other phone asks for this code. It is not in the file, so it is better not sent along with it.</string>
+    <string name="transfer_code_where">16 characters, shown where the file was made</string>
+    <string name="transfer_code_wrong">This code does not open the file</string>
+    <string name="transfer_code_scan">Scan the code</string>
+    <string name="transfer_send">Send the file</string>
+    <string name="transfer_keep">Save it</string>
+    <string name="transfer_kept">Saved</string>
+    <string name="transfer_failed">The file could not be written</string>
+    <string name="transfer_in">From a file</string>
+    <string name="transfer_in_text">A file of Lagon, passwords of Chrome, Edge, Firefox, Safari, Bitwarden, 1Password, LastPass, Dashlane or KeePass (CSV or JSON), or bookmarks (HTML).</string>
+    <string name="transfer_pick">Choose a file</string>
+    <string name="transfer_pick_other">Choose another file</string>
+    <string name="transfer_unpack">Add all of this</string>
+    <string name="transfer_done">Added:</string>
+    <string name="transfer_nothing_new">Everything in this file was there already.</string>
+    <string name="transfer_unknown">Nothing in this file is known.</string>
+    <string name="transfer_other">For another browser</string>
+    <string name="transfer_bookmarks">Bookmarks (HTML)</string>
+    <string name="transfer_bookmarks_text">Every browser reads this file</string>
+    <string name="shortcuts">Shortcuts</string>
     <plurals name="tabs_count">
         <item quantity="one">%1$d open tab</item>
         <item quantity="other">%1$d open tabs</item>
@@ -796,10 +861,6 @@
         <item quantity="one">%1$d minute to read</item>
         <item quantity="other">%1$d minutes to read</item>
     </plurals>
-    <plurals name="passwords_imported">
-        <item quantity="one">%1$d password added</item>
-        <item quantity="other">%1$d passwords added</item>
-    </plurals>
     <plurals name="private_tabs_open">
         <item quantity="one">%1$d private tab</item>
         <item quantity="other">%1$d private tabs</item>
@@ -807,5 +868,9 @@
     <plurals name="lock_digits">
         <item quantity="one">%1$d digit</item>
         <item quantity="other">%1$d digits</item>
+    </plurals>
+    <plurals name="catalogue_users">
+        <item quantity="one">%1$s user</item>
+        <item quantity="other">%1$s users</item>
     </plurals>
 </resources>

@@ -13,13 +13,16 @@ import io.github.joynix28.browser.tabs.TabsState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -45,6 +48,14 @@ class Extensions(
 
     private val mutableButtons = MutableStateFlow<List<ExtensionButton>>(emptyList())
     val buttons: StateFlow<List<ExtensionButton>> = mutableButtons.asStateFlow()
+
+    /**
+     * Whether Ghostery is on and blocks nothing yet, as the mark on its button says. It starts once the user agrees to its terms,
+     * which it asks for on a page of its own. That is between the user and Ghostery, so the browser only shows the way there.
+     */
+    val isGhosteryWaiting: Flow<Boolean> = buttons.map { all ->
+        all.any { it.id == BundledExtension.Ghostery.id && it.stateIn(null).badge == MARK_OF_WAITING }
+    }.distinctUntilChanged()
 
     private val mutablePopup = MutableStateFlow<ExtensionPopup?>(null)
     val popup: StateFlow<ExtensionPopup?> = mutablePopup.asStateFlow()
@@ -163,6 +174,11 @@ class Extensions(
         return true
     }
 
+    /** Installs a package that the browser got, which the engine asks the user about. */
+    fun installFrom(file: File) {
+        scope.launch { lock.withLock { commands.installExtension(file.path) } }
+    }
+
     /** Installs the package that the user picked, which the engine asks the user about. */
     fun installFrom(uri: Uri) {
         scope.launch {
@@ -212,6 +228,9 @@ class Extensions(
 
     private companion object {
         const val TAG = "Extensions"
+
+        /** What Ghostery puts on its button until the user agreed, see its src/background/action.js. */
+        const val MARK_OF_WAITING = "!"
         val TIME_TO_INSTALL = 60.seconds
     }
 }

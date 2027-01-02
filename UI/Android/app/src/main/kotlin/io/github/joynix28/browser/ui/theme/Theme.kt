@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.joynix28.browser.settings.BrowserSettings
@@ -80,5 +81,14 @@ fun BrowserTheme(settings: BrowserSettings, isPrivate: Boolean = false, content:
                 content = content,
             )
         }
+    }
+}
+
+/** Has what lies on the water be light, whatever the theme is. */
+@Composable
+fun OnWater(content: @Composable () -> Unit) {
+    val water = LocalWater.current
+    MaterialTheme(colorScheme = remember(water) { colorSchemeOf(water, isDark = true) }) {
+        CompositionLocalProvider(LocalContentColor provides Color.White, content = content)
     }
 }

@@ -1,21 +1,26 @@
 package io.github.joynix28.browser.ui
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
@@ -30,6 +35,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.ModalBottomSheet
@@ -44,6 +50,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +72,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -72,9 +80,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.get
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.settings.Corners
 import io.github.joynix28.browser.ui.theme.LocalLook
+import io.github.joynix28.browser.ui.water.WaterState
+import io.github.joynix28.browser.ui.water.dropOn
 
 /** An icon that only goes along with the text next to it needs no [description]. */
 @Composable
@@ -135,6 +146,21 @@ fun MainButton(onClick: () -> Unit, modifier: Modifier = Modifier, isEnabled: Bo
     ),
     content = content,
 )
+
+/** The button for what the user most likely wants to do, as a drop on the water. */
+@Composable
+fun DropButton(water: WaterState, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) = CompositionLocalProvider(
+    LocalContentColor provides Color.White,
+    LocalTextStyle provides MaterialTheme.typography.titleMedium,
+) {
+    Row(
+        modifier.heightIn(min = 54.dp).dropOn(water).clip(if (LocalLook.current.corners == Corners.Square) MaterialTheme.shapes.large else CircleShape)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 24.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
 
 /** The button for something else that the user can do. */
 @Composable
@@ -197,16 +223,31 @@ fun SiteIconImage(icon: ByteArray?, host: String?, modifier: Modifier = Modifier
 /** The icon of a site on a tile, or the first letter of its name until there is one. */
 @Composable
 fun SiteTile(icon: ByteArray?, host: String?, size: Dp, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-    val letter = host?.removePrefix("www.")?.firstOrNull { it.isLetterOrDigit() }?.uppercase()
+    val bitmap = remember(icon) { icon?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }
     Box(modifier.size(size).clip(tileShape(size)).background(color), contentAlignment = Alignment.Center) {
-        if (icon == null && letter != null) {
-            val textSize = with(LocalDensity.current) { (size * 0.44f).toSp() }
-            Text(letter, style = MaterialTheme.typography.titleLarge.copy(fontSize = textSize, lineHeight = textSize))
-        } else {
-            SiteIconImage(icon, host, size = size * 0.56f)
+        val letter = host?.removePrefix("www.")?.firstOrNull { it.isLetterOrDigit() }?.uppercase()
+        when {
+            bitmap != null -> {
+                val fills = remember(bitmap) { bitmap.fillsTile() }
+                Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize(if (fills) 1f else 0.58f), contentScale = ContentScale.Fit)
+            }
+            letter != null -> {
+                val textSize = with(LocalDensity.current) { (size * 0.44f).toSp() }
+                Text(letter, style = MaterialTheme.typography.titleLarge.copy(fontSize = textSize, lineHeight = textSize))
+            }
+            else -> BrowserIcon(R.drawable.ic_globe, null, Modifier.size(size * 0.5f), MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
+
+/** Whether an icon has a background of its own up to its edges, and is large enough to look good without one of ours. */
+private fun Bitmap.fillsTile(): Boolean {
+    if (width < LARGE_ICON || height < LARGE_ICON) return false
+    val edge = width / 12
+    return listOf(edge to height / 2, width - 1 - edge to height / 2, width / 2 to edge, width / 2 to height - 1 - edge).all { (x, y) -> Color(this[x, y]).alpha > 0.95f }
+}
+
+private const val LARGE_ICON = 48
 
 /** The corners of a tile, which look alike on small and on large ones. */
 @Composable

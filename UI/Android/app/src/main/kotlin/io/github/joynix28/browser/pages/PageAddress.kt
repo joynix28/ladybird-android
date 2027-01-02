@@ -13,6 +13,9 @@ data class PageAddress(val url: String) {
 
     val scheme: String = url.substringBefore(':', "").lowercase()
 
+    /** Whether this is a page that a site has, rather than one of the device or of the browser. */
+    val isOfWeb: Boolean get() = scheme == "https" || scheme == "http"
+
     /** The host as the engine writes it: in lowercase, and in ASCII, so that no letter passes for another. */
     val host: String? = uri?.host ?: authority(url)
 

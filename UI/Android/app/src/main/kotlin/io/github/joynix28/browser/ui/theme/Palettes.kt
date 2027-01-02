@@ -23,9 +23,9 @@ data class WaterColors(val deep: Color, val middle: Color, val shallow: Color, v
         this
     } else {
         copy(
-            deep = Shades(deep).at(6, 24f),
-            middle = Shades(middle).at(20, 30f),
-            shallow = Shades(shallow).at(52, 40f),
+            deep = Shades(deep).at(7, 30f),
+            middle = Shades(middle).at(25, 42f),
+            shallow = Shades(shallow).at(58, 46f),
         )
     }
 

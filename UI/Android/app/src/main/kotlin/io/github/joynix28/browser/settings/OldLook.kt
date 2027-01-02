@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 
 /**
  * What earlier versions wrote down about the look of the browser, in the way that this one reads it.
@@ -26,25 +27,27 @@ internal object OldLook {
     )
     private val icons = mapOf("Green" to AppIcon.Lagoon, "Light" to AppIcon.Sand, "Dark" to AppIcon.Deep, "Orange" to AppIcon.Night)
 
+    private val corners = mapOf("Slight" to Corners.Soft, "VeryRound" to Corners.Round)
+
     fun update(saved: JsonObject): JsonObject {
         val look = saved.toMutableMap()
+        fun put(key: String, value: Enum<*>?) {
+            if (value != null) look[key] = JsonPrimitive(value.name)
+        }
         // Until beta 14, there was one color instead of a water.
-        saved.text("accent")?.let(waters::get)?.let { look.putIfAbsent("water", JsonPrimitive(it.name)) }
+        if ("water" !in saved) put("water", waters[saved.text("accent")])
         saved["customAccent"]?.let { look.putIfAbsent("customColor", it) }
-        saved.text("icon")?.let(icons::get)?.let { look["icon"] = JsonPrimitive(it.name) }
+        put("icon", icons[saved.text("icon")])
+        put("corners", corners[saved.text("corners")])
+        if (saved.boolean("hasLargeButtons") || saved.text("buttonSize") == "Huge") put("buttonSize", ButtonSize.Large)
         // Until beta 13, the toolbar, the tabs and the new tab each had a part of their own.
         (saved["toolbar"] as? JsonObject)?.let { updateToolbar(it, look) }
-        (saved["tabs"] as? JsonObject)?.text("layout")?.let { layout ->
-            look.putIfAbsent("tabsLayout", JsonPrimitive(if (layout == TabsLayout.List.name) layout else TabsLayout.Grid.name))
-        }
+        if ((saved["tabs"] as? JsonObject)?.text("layout") == TabsLayout.List.name) put("tabsLayout", TabsLayout.List)
         (saved["newTab"] as? JsonObject)?.let { newTab -> look.putIfAbsent("home", updateHome(newTab)) }
-        // In betas 14, each thing in a new tab was on or off.
+        // In beta 14, each thing in a new tab was on or off, and there was one button to choose.
         (look["home"] as? JsonObject)?.let { look["home"] = updateBlocks(it) }
-        if (saved.boolean("hasLargeButtons") || saved.text("buttonSize") == "Huge") look["buttonSize"] = JsonPrimitive(ButtonSize.Large.name)
-        // Until then, there was one button to choose, next to those for the tabs and the menu.
-        if ("shortcut" in look && "toolbarButtons" !in look) {
-            val shortcut = (look["shortcut"] as? JsonPrimitive)?.contentOrNull
-            val buttons = listOfNotNull("Back", "Forward", shortcut, "Tabs", "Menu").distinct()
+        if ("shortcut" in saved && "toolbarButtons" !in saved) {
+            val buttons = listOfNotNull("Back", "Forward", (saved["shortcut"] as? JsonPrimitive)?.contentOrNull, "Tabs", "Menu")
             look["toolbarButtons"] = JsonArray(buttons.map(::JsonPrimitive))
         }
         return JsonObject(look)
@@ -53,13 +56,11 @@ internal object OldLook {
     private fun updateToolbar(toolbar: JsonObject, look: MutableMap<String, JsonElement>) {
         toolbar["position"]?.let { look.putIfAbsent("toolbarPosition", it) }
         toolbar["showsWholeAddress"]?.let { look.putIfAbsent("showsWholeAddress", it) }
-        val buttons = listOf("before", "after").flatMap { (toolbar[it] as? JsonArray).orEmpty() }
-            .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-        if (buttons.isEmpty()) return
+        val before = toolbar["before"] as? JsonArray ?: JsonArray(listOf(JsonPrimitive("Back")))
+        val after = toolbar["after"] as? JsonArray ?: JsonArray(listOf(JsonPrimitive("Tabs"), JsonPrimitive("Menu")))
+        if ("before" !in toolbar && "after" !in toolbar) return
         look.putIfAbsent("toolbarLayout", JsonPrimitive(ToolbarLayout.Simple.name))
-        // These have a place of their own now.
-        val shortcut = (buttons - listOf("Back", "Forward", "Tabs", "Menu")).firstOrNull { name -> Command.entries.any { it.name == name } }
-        if (shortcut != null) look.putIfAbsent("shortcut", JsonPrimitive(shortcut))
+        look.putIfAbsent("toolbarButtons", JsonArray(before + after))
     }
 
     private fun updateBlocks(home: JsonObject): JsonObject {
@@ -79,9 +80,15 @@ internal object OldLook {
 
     private fun updateHome(newTab: JsonObject): JsonObject = JsonObject(
         buildMap {
-            put("showsClock", JsonPrimitive(newTab.boolean("showsClock")))
-            newTab["showsBookmarks"]?.let { put("showsBookmarks", it) }
+            listOf("showsClock", "showsBookmarks").forEach { key -> newTab[key]?.let { put(key, it) } }
             newTab["showsMostVisited"]?.let { put("showsShortcuts", it) }
+            newTab["showsIconTitles"]?.let { put("showsSiteNames", it) }
+            val size = when ((newTab["iconSize"] as? JsonPrimitive)?.intOrNull ?: return@buildMap) {
+                in 0..49 -> ButtonSize.Small
+                in 50..63 -> ButtonSize.Normal
+                else -> ButtonSize.Large
+            }
+            put("siteSize", JsonPrimitive(size.name))
         },
     )
 }

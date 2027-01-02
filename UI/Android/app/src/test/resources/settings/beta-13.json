@@ -1,0 +1,52 @@
+{
+  "preferences": {
+    "theme": "Dark",
+    "look": "{\"accent\":\"Violet\",\"corners\":\"VeryRound\",\"buttonSize\":\"Huge\",\"toolbar\":{\"position\":\"Top\",\"showsWholeAddress\":true,\"before\":[\"Back\",\"Home\"],\"after\":[\"Share\",\"Tabs\",\"Menu\"]},\"tabs\":{\"layout\":\"List\",\"columns\":2},\"newTab\":{\"showsClock\":true,\"iconSize\":72,\"showsMostVisited\":false,\"showsIconTitles\":false},\"menu\":\"Grid\"}",
+    "search_engine": "Qwant",
+    "search_suggestions": true,
+    "open_applications": false,
+    "prefer_https": true,
+    "dns_provider": "Quad9",
+    "block_pop_ups": false,
+    "block_autoplay": false,
+    "zoom_percent": 120,
+    "restore_tabs": false,
+    "welcome_seen": true
+  },
+  "expected": {
+    "theme": "Dark",
+    "searchEngine": "Qwant",
+    "showsSearchSuggestions": true,
+    "linkOpening": "Never",
+    "autoplay": "Allow",
+    "dnsProvider": "Quad9",
+    "blocksPopUps": false,
+    "zoomPercent": 120,
+    "restoresTabs": false,
+    "look": {
+      "water": "Dusk",
+      "corners": "Round",
+      "buttonSize": "Large",
+      "toolbarPosition": "Top",
+      "toolbarLayout": "Simple",
+      "showsWholeAddress": true,
+      "tabsLayout": "List",
+      "toolbarButtons": [
+        "Back",
+        "Home",
+        "Share",
+        "Tabs",
+        "Menu"
+      ],
+      "home": {
+        "blocks": [
+          "LastPage",
+          "Bookmarks"
+        ],
+        "showsClock": true,
+        "siteSize": "Large",
+        "showsSiteNames": false
+      }
+    }
+  }
+}

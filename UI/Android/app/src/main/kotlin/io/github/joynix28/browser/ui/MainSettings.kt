@@ -42,13 +42,13 @@ private class Place(
 
 private val GENERAL = listOf(
     Place(
-        R.string.settings_customize, R.drawable.ic_brush, Screen.Settings(SettingsPage.Customize), "customize",
+        R.string.settings_customize, R.drawable.ic_palette, Screen.Settings(SettingsPage.Customize), "customize",
         R.string.customize_water, R.string.customize_theme, R.string.customize_black, R.string.customize_moving, R.string.customize_toolbar,
         R.string.customize_corners, R.string.customize_floating, R.string.customize_whole_address, R.string.customize_gestures, R.string.gesture_reload, R.string.gesture_hide,
         R.string.gesture_tabs, R.string.customize_icon,
     ),
     Place(
-        R.string.settings_buttons, R.drawable.ic_sliders, Screen.Settings(SettingsPage.Buttons), "buttons",
+        R.string.settings_buttons, R.drawable.ic_buttons, Screen.Settings(SettingsPage.Buttons), "buttons",
         R.string.buttons_size, R.string.labels_names, R.string.home_button, R.string.action_menu,
     ),
     Place(
@@ -85,7 +85,8 @@ private val PRIVACY = listOf(
         R.string.permission_camera, R.string.permission_microphone, R.string.permission_location, R.string.permission_notifications,
         R.string.sites_autoplay, R.string.sites_cookies, R.string.sites_popups, R.string.sites_protected, R.string.sites_desktop,
     ),
-    Place(R.string.passwords, R.drawable.ic_key, Screen.Passwords, "passwords"),
+    Place(R.string.passwords_and_passkeys, R.drawable.ic_key, Screen.Passwords, "passwords"),
+    Place(R.string.transfer, R.drawable.ic_transfer, Screen.Transfer, "transfer"),
     Place(
         R.string.settings_private, R.drawable.ic_private, Screen.Settings(SettingsPage.PrivateTabs), "private",
         R.string.lock_kind, R.string.lock_pin, R.string.lock_takes_fingerprint, R.string.tabs_hide_private, R.string.private_notification,
@@ -155,7 +156,7 @@ fun MainSettings(settings: BrowserSettings, update: Update?, actions: SettingsAc
         item {
             ChoiceRow(
                 stringResource(R.string.settings_default_browser),
-                icon = R.drawable.ic_globe,
+                icon = R.drawable.ic_default_browser,
                 detail = stringResource(if (isDefault) R.string.is_on else R.string.is_off),
             ) { context.openSettings(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS) }
         }

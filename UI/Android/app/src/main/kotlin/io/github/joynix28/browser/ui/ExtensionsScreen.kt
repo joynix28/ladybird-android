@@ -36,11 +36,12 @@ import io.github.joynix28.browser.engine.ExtensionRights
 import io.github.joynix28.browser.engine.InstalledExtension
 import io.github.joynix28.browser.engine.PngImage
 import io.github.joynix28.browser.extensions.BundledExtension
+import io.github.joynix28.browser.settings.BrowserSettings
 import kotlinx.coroutines.flow.stateIn
 
 /** The extensions that are there, each with a switch. */
 @Composable
-fun ExtensionsScreen(browser: Browser, onOpen: (String) -> Unit, onBack: () -> Unit) {
+fun ExtensionsScreen(browser: Browser, settings: BrowserSettings, onOpen: (String) -> Unit, onFind: () -> Unit, onBack: () -> Unit) {
     val extensions = browser.extensions
     val installed by extensions.installed.collectAsStateWithLifecycle()
     val buttons by extensions.buttons.collectAsStateWithLifecycle()
@@ -68,6 +69,17 @@ fun ExtensionsScreen(browser: Browser, onOpen: (String) -> Unit, onBack: () -> U
             }
         }
         gap()
+        if (settings.hasExtensionCatalogue) {
+            item {
+                ChoiceRow(
+                    stringResource(R.string.catalogue),
+                    Modifier.testTag("extensions_find"),
+                    R.drawable.ic_search,
+                    detail = stringResource(R.string.catalogue_text),
+                    onClick = onFind,
+                )
+            }
+        }
         item {
             ChoiceRow(stringResource(R.string.extension_add), icon = R.drawable.ic_file_open, detail = stringResource(R.string.extension_add_text)) {
                 pickPackage.launch(PACKAGE_TYPES)

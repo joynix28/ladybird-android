@@ -57,14 +57,24 @@ import kotlinx.coroutines.launch
 /** Reads a code with the camera, and shows what is in it before anything opens. */
 @Composable
 fun ScanScreen(onOpen: (String) -> Unit, onCopy: (String) -> Unit, onSearch: (String) -> Unit, onBack: () -> Unit) {
+    var found by rememberSaveable { mutableStateOf<String?>(null) }
+    CodeReader(isLooking = found == null, onFound = { found = it }, onBack) {
+        found?.let { text ->
+            CodeCard(text, Modifier.align(Alignment.BottomCenter), onOpen, onCopy, onSearch, onAgain = { found = null })
+        }
+    }
+}
+
+/** Looks for a code with the camera, once the browser may use it. */
+@Composable
+fun CodeReader(isLooking: Boolean, onFound: (String) -> Unit, onBack: () -> Unit, content: @Composable BoxScope.() -> Unit = {}) {
     val context = LocalContext.current
     var isAllowed by remember { mutableStateOf(context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { isAllowed = it }
-    var found by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { if (!isAllowed) ask.launch(Manifest.permission.CAMERA) }
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("scan")) {
         if (isAllowed) {
-            Camera(isLooking = found == null, onFound = { found = it })
+            Camera(isLooking, onFound)
         } else {
             Column(Modifier.align(Alignment.Center).padding(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(stringResource(R.string.scan_needs_camera), color = Color.White, style = MaterialTheme.typography.titleLarge)
@@ -74,9 +84,7 @@ fun ScanScreen(onOpen: (String) -> Unit, onCopy: (String) -> Unit, onSearch: (St
         IconButton(onBack, Modifier.statusBarsPadding().padding(8.dp).testTag("back")) {
             BrowserIcon(R.drawable.ic_arrow_left, stringResource(R.string.action_back), tint = Color.White)
         }
-        found?.let { text ->
-            CodeCard(text, Modifier.align(Alignment.BottomCenter), onOpen, onCopy, onSearch, onAgain = { found = null })
-        }
+        content()
     }
 }
 

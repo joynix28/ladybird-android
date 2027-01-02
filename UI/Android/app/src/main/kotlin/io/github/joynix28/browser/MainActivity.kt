@@ -86,11 +86,13 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         browser.privateLock.comeBack()
         browser.tabs.setInForeground(true)
+        browser.passwordGate.handleForeground()
     }
 
     override fun onStop() {
         browser.tabs.takeSnapshotOfSelectedTab()
         browser.tabs.setInForeground(false)
+        browser.passwordGate.handleBackground()
         browser.privateLock.leave()
         super.onStop()
     }

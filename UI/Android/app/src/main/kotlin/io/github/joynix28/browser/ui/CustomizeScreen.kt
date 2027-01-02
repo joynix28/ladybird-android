@@ -72,6 +72,7 @@ import io.github.joynix28.browser.settings.ToolbarLayout
 import io.github.joynix28.browser.settings.ToolbarPosition
 import io.github.joynix28.browser.settings.Water
 import io.github.joynix28.browser.ui.theme.waterColors
+import io.github.joynix28.browser.ui.water.Shore
 import io.github.joynix28.browser.ui.water.WaterSurface
 import io.github.joynix28.browser.ui.water.picture
 import io.github.joynix28.browser.ui.water.rememberWaterState
@@ -132,7 +133,7 @@ fun CustomizeScreen(settings: BrowserSettings, actions: SettingsActions) {
             ChoiceRow(
                 stringResource(R.string.settings_buttons),
                 Modifier.testTag("customize_buttons"),
-                R.drawable.ic_sliders,
+                R.drawable.ic_buttons,
                 detail = stringResource(R.string.settings_buttons_text),
                 trailing = { BrowserIcon(R.drawable.ic_chevron_right, null) },
             ) { actions.open(Screen.Settings(SettingsPage.Buttons)) }
@@ -203,7 +204,7 @@ fun LookPreview(look: Look, engine: SearchEngine, modifier: Modifier = Modifier)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large).ripplesIn(water)
             .clearAndSetSemantics {},
     ) {
-        WaterSurface(Modifier.matchParentSize(), water, shore = if (isAtTop) 0.9f else 0.6f)
+        WaterSurface(Modifier.matchParentSize(), water, { Shore(if (isAtTop) 0.9f else 0.6f) })
         Dock(
             ToolbarState(address = PREVIEWED_PAGE, canGoBack = true, tabCount = 3, canGoHome = true),
             NoActions,

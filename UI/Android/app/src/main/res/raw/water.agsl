@@ -1,17 +1,22 @@
 // The water of the browser: a lagoon from above, with the light that its surface throws on the ground.
 uniform float2 size;
 uniform float time;
-// Where the ground comes out of the water, from 0 at the top to 1 at the bottom.
-uniform float shore;
+// Where the ground comes out of the water, from 0 at the top to 1 at the bottom. The water is above that line, or below it if the
+// second number is negative.
+uniform float2 shore;
+// How strong the light is.
+uniform float light;
 uniform float night;
 uniform float density;
-uniform float2 tilt;
 // Where a finger touched the water, and how long ago, or a negative time.
 uniform float3 touch;
 // Where the manta ray is, where it swims to as an angle, and how far its wings are spread. It has no size while it is away.
 uniform float3 ray;
 uniform float2 rayShape;
 uniform shader rayMask;
+// Drops that lie on the water, by their left, top, right and bottom edges. One without a width is not there.
+uniform float4 drops[2];
+uniform float corner;
 layout(color) uniform half4 deep;
 layout(color) uniform half4 middle;
 layout(color) uniform half4 shallow;
@@ -86,11 +91,62 @@ half2 rayAt(float2 way) {
     return rayMask.eval((at + 0.5) * 256.0).rg;
 }
 
-half4 main(float2 coordinate) {
+// How far a place is from the edge of a drop, which is negative inside of it.
+float toDrop(float2 at, float4 drop) {
+    float2 middleOfDrop = (drop.xy + drop.zw) * 0.5;
+    float2 half_ = (drop.zw - drop.xy) * 0.5;
+    float round_ = min(corner, min(half_.x, half_.y));
+    float2 way = abs(at - middleOfDrop) - half_ + round_;
+    return length(max(way, float2(0.0))) + min(max(way.x, way.y), 0.0) - round_;
+}
+
+// A soft line of light around nothing.
+float bump(float x) {
+    return exp(-x * x);
+}
+
+// What a drop does to the light at a place: where the water behind it is seen, and how much of the drop there is.
+struct Lens {
+    float2 seen;
+    float inside;
+    float glare;
+    float glow;
+    float shadow;
+};
+
+Lens lensAt(float2 at, float4 drop) {
+    Lens lens = Lens(at, 0.0, 0.0, 0.0, 0.0);
+    float unit = density;
+    float away = toDrop(at, drop);
+    if (drop.z <= drop.x || away > 26.0 * unit) return lens;
+    float2 slope = float2(toDrop(at + float2(1.0, 0.0), drop), toDrop(at + float2(0.0, 1.0), drop)) - away;
+    // The sun is at the upper left.
+    float sunny = dot(slope, float2(-0.55, -0.83));
+    lens.shadow = smoothstep(20.0 * unit, -2.0 * unit, toDrop(at - float2(3.0, 7.0) * unit, drop));
+    // A drop gathers the light, which falls out of it on the other side.
+    lens.glow = bump((away - 5.0 * unit) / (5.5 * unit)) * smoothstep(0.25, 1.0, -sunny);
+    if (away >= 0.0) return lens;
+    float rise = min(24.0 * unit, 0.5 * min(drop.z - drop.x, drop.w - drop.y));
+    float flat_ = clamp(-away / rise, 0.0, 1.0);
+    float steep = (1.0 - flat_) * (1.0 - flat_);
+    lens.seen = at - slope * steep * 46.0 * unit + ((drop.xy + drop.zw) * 0.5 - at) * float2(0.06, 0.34) * (1.0 - steep);
+    lens.inside = smoothstep(0.0, -1.4 * unit, away);
+    float along = clamp((at.x - drop.x) / (drop.z - drop.x), 0.0, 1.0);
+    lens.glare = bump((away + 2.8 * unit) / (1.2 * unit)) * smoothstep(0.30, 1.0, sunny) * (1.0 - 0.78 * smoothstep(0.05, 0.75, along))
+        + 0.22 * bump((away + 0.9 * unit) / (0.9 * unit));
+    lens.glow += 0.8 * smoothstep(0.35, 1.0, -sunny) * smoothstep(-12.0 * unit, -1.0 * unit, away) * lens.inside * mix(0.45, 1.0, along);
+    return lens;
+}
+
+half4 main(float2 place) {
+    Lens lens = lensAt(place, drops[0]);
+    Lens other = lensAt(place, drops[1]);
+    if (other.inside > lens.inside || other.shadow > lens.shadow) lens = other;
+    float2 coordinate = lens.seen;
     float2 uv = coordinate / size.x;
     float height = size.y / size.x;
     float down = coordinate.y / size.y;
-    float2 p = uv * 3.4 + tilt * 0.25;
+    float2 p = uv * 3.4;
     p.y *= 1.0 + 0.55 * (1.0 - down);
 
     float ring = 0.0;
@@ -104,10 +160,10 @@ half4 main(float2 coordinate) {
     float swell = waves(p * 0.55 + float2(time * 0.035, -time * 0.05));
     float bank = waves(float2(uv.x * 1.35 + 3.1, 2.7)) - 0.5;
     float breath = 0.014 * sin(time * 0.55) + 0.010 * sin(time * 0.9 + uv.x * 5.0);
-    float edge = shore + bank * 0.20 + breath + 0.018 * (swellAt(float2(uv.x * 9.0, time * 0.25)) - 0.5);
-    float depth = (edge - down) * height;
-    // However low the water is on the screen, it gets deep on the way up.
-    float reach = clamp(0.95 / max(edge * height, 0.05), 1.0, 3.2);
+    float edge = shore.x + bank * 0.20 + breath + 0.018 * (swellAt(float2(uv.x * 9.0, time * 0.25)) - 0.5);
+    float depth = (edge - down) * height * shore.y;
+    // However little water there is on the screen, it gets deep away from the shore.
+    float reach = shore.y > 0.0 ? clamp(0.95 / max(edge * height, 0.05), 1.0, 3.2) : 0.62;
     float reef = depth * reach + 0.34 * (swell - 0.5);
 
     half3 color = mix(shallow.rgb, middle.rgb, half(smoothstep(0.02, 0.46, reef)));
@@ -131,7 +187,12 @@ half4 main(float2 coordinate) {
         }
     }
 
+    // In a drop, the net of light is large and soft, so that there is something to read on it.
+    shine *= mix(1.0, 0.42, lens.inside) * light;
+    color = mix(color, color * 0.72 + deep.rgb * 0.18, half(lens.inside * 0.75));
+    color *= half(1.0 - 0.34 * lens.shadow * (1.0 - lens.inside));
     color += half3(shine * (0.13 + 0.42 * clarity)) * mix(half3(1.0), shallow.rgb, 0.55) * half(1.0 - 0.72 * night);
+    color += half3(lens.glow * (0.34 - 0.2 * night)) * mix(half3(1.0), shallow.rgb, 0.5);
     color += half3(ring * 0.20);
 
     // A few glints where the swell faces the sun.
@@ -146,11 +207,14 @@ half4 main(float2 coordinate) {
     color += shallow.rgb * half(night * glow * disc * smoothstep(0.42, 0.62, swell + ring));
 
     // The ground, and the foam where the water runs up to it.
-    color = mix(sand.rgb, color, half(smoothstep(-0.02, 0.16, depth)));
+    color = mix(mix(color, sand.rgb, sand.a), color, half(smoothstep(-0.02, 0.16, depth)));
     float lace = swellAt(uv * 46.0 + float2(time * 0.2, 0.0)) * 0.6 + swellAt(uv * 95.0) * 0.4;
     float foam = smoothstep(0.030, 0.0, abs(depth - 0.006)) * smoothstep(0.10, 0.55, lace + 0.15);
     foam += 0.55 * smoothstep(0.022, 0.0, abs(depth - 0.075 - 0.02 * sin(time * 0.55))) * smoothstep(0.42, 0.7, lace);
     color = mix(color, spray.rgb, half(clamp(foam, 0.0, 1.0)) * spray.a);
 
-    return half4(clamp(color, half3(0.0), half3(1.0)), 1.0);
+    color += half3(lens.glare * (0.75 - 0.35 * night));
+    // Without a ground, whatever is behind the water shows there.
+    half there = mix(half(max(smoothstep(-0.02, 0.16, depth), clamp(foam, 0.0, 1.0) * spray.a)), 1.0, sand.a);
+    return half4(clamp(color, half3(0.0), half3(1.0)) * there, there);
 }

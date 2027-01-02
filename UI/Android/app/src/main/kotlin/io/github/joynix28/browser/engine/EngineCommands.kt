@@ -360,6 +360,16 @@ class EngineCommands(private val send: (String) -> Unit) {
     /** The engine answers with [EngineEvent.SourceWritten]. */
     fun writeSource(viewId: Long, path: String) = command("writeSource", viewId) { put("path", path) }
 
+    // --- Passkeys
+
+    /** Asks for all passkeys with what signs with them, which the secret of the user opens. */
+    fun exportPasskeys(secret: String) = command("exportPasskeys") { put("secret", secret) }
+
+    fun importPasskeys(secret: String, passkeys: List<JsonObject>) = command("importPasskeys") {
+        put("secret", secret)
+        put("passkeys", JsonArray(passkeys))
+    }
+
     // --- Answers
 
     private fun answer(question: Question, build: JsonObjectBuilder.() -> Unit = {}) = command("answer") {

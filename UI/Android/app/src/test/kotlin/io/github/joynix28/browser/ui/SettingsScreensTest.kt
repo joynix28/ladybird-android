@@ -1,6 +1,7 @@
 package io.github.joynix28.browser.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isToggleable
@@ -13,14 +14,17 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.joynix28.browser.engine.InstalledExtension
 import io.github.joynix28.browser.extensions.BundledExtension
-import io.github.joynix28.browser.settings.Accent
 import io.github.joynix28.browser.settings.BrowserSettings
+import io.github.joynix28.browser.settings.Command
 import io.github.joynix28.browser.settings.DownloadRemoval
+import io.github.joynix28.browser.settings.Labels
 import io.github.joynix28.browser.settings.LinkOpening
+import io.github.joynix28.browser.settings.Look
 import io.github.joynix28.browser.settings.Technology
 import io.github.joynix28.browser.settings.Theme
 import io.github.joynix28.browser.settings.ToolbarLayout
 import io.github.joynix28.browser.settings.ToolbarPosition
+import io.github.joynix28.browser.settings.Water
 import io.github.joynix28.browser.ui.theme.BrowserTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,7 +41,7 @@ class SettingsScreensTest {
     val compose = createComposeRule()
 
     /** What the user has chosen by the end of a test. */
-    private var settings = BrowserSettings()
+    private var settings = BrowserSettings(look = Look(isWaterMoving = false))
 
     private val actions = object : SettingsActions {
         override fun open(screen: Screen) {}
@@ -85,11 +89,38 @@ class SettingsScreensTest {
     }
 
     @Test
-    fun `a color is chosen by its dot`() {
+    fun `a water is chosen by its picture`() {
         showCustomize()
-        scrollTo("accent_Purple")
-        compose.onNodeWithTag("accent_Purple").performClick()
-        assertEquals(Accent.Purple, settings.look.accent)
+        compose.onNodeWithTag("water_Dusk").performClick()
+        assertEquals(Water.Dusk, settings.look.water)
+    }
+
+    private fun showButtons() = compose.setContent { BrowserTheme(settings) { ButtonSettings(settings, actions) } }
+
+    @Test
+    fun `a button can be taken out of the toolbar and its place changed`() {
+        showButtons()
+        scrollTo("toolbar_button_Forward")
+        compose.onNodeWithTag("toolbar_button_Forward").performClick()
+        assertFalse(Command.Forward in settings.look.toolbarButtons)
+        settings = BrowserSettings(look = Look(isWaterMoving = false))
+        scrollTo("toolbar_button_NewTab_up")
+        compose.onNodeWithTag("toolbar_button_NewTab_up").performClick()
+        assertEquals(listOf(Command.Back, Command.NewTab, Command.Forward, Command.Tabs, Command.Menu), settings.look.toolbarButtons)
+    }
+
+    @Test
+    fun `the button of the menu stays`() {
+        showButtons()
+        scrollTo("toolbar_button_Menu")
+        compose.onNodeWithTag("toolbar_button_Menu").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `buttons can have names`() {
+        showButtons()
+        compose.onNodeWithTag("toolbar_labels_Names").performClick()
+        assertEquals(Labels.Names, settings.look.toolbarLabels)
     }
 
     private fun extension(id: String, name: String) = InstalledExtension(
@@ -108,11 +139,13 @@ class SettingsScreensTest {
     fun `a blocker can be turned off or opened from the protection`() {
         val changes = mutableListOf<Pair<String, Boolean>>()
         var opened: String? = null
+        var isFinished = false
         compose.setContent {
             BrowserTheme(settings) {
                 ProtectionScreen(
                     settings,
                     extensions = listOf(extension(BundledExtension.Ghostery.id, "Ghostery"), extension("notes@example.com", "Notes")),
+                    isGhosteryWaiting = true,
                     actions = object : ProtectionActions {
                         override fun change(change: (BrowserSettings) -> BrowserSettings) = actions.change(change)
 
@@ -122,6 +155,10 @@ class SettingsScreensTest {
 
                         override fun openExtension(id: String) {
                             opened = id
+                        }
+
+                        override fun finishGhostery() {
+                            isFinished = true
                         }
 
                         override fun clearSiteData() {}
@@ -135,6 +172,8 @@ class SettingsScreensTest {
         assertEquals(BundledExtension.Ghostery.id, opened)
         compose.onAllNodes(isToggleable()).onFirst().performClick()
         assertEquals(listOf(BundledExtension.Ghostery.id to false), changes)
+        compose.onNodeWithTag("ghostery_start").performClick()
+        assertTrue(isFinished)
         scrollTo("refuse_unencrypted")
         compose.onNodeWithTag("refuse_unencrypted").performClick()
         assertTrue(Technology.UnencryptedPages in settings.protection.blocked)

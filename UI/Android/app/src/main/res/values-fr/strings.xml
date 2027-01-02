@@ -431,13 +431,11 @@
     <string name="passwords_offer">Proposer d’enregistrer les mots de passe</string>
     <string name="passwords_fill">Remplir les mots de passe</string>
     <string name="passkeys">Clés d’accès</string>
-    <string name="passkeys_text">Gardées sur ce téléphone, derrière son verrouillage</string>
-    <string name="passkeys_need_lock">Un verrouillage de l’écran est nécessaire</string>
+    <string name="passkeys_text">Les clés d’accès restent sur ce téléphone, chiffrées. Elles servent après une empreinte, un visage ou le code du téléphone.</string>
+    <string name="passkeys_need_lock">Les clés d’accès demandent un verrouillage de l’écran sur ce téléphone.</string>
     <string name="passkeys_for">Clé d’accès pour %1$s</string>
     <string name="passkeys_again">La clé d’accès n’a pas été lue.</string>
-    <string name="passwords_import">Importer</string>
-    <string name="passwords_import_text">Fichier CSV de Firefox, Chrome, Edge ou Safari</string>
-    <string name="passwords_export">Exporter</string>
+    <string name="passwords_export">Mots de passe en texte (CSV)</string>
     <string name="passwords_export_warning">Les mots de passe sont lisibles par toute personne qui ouvre ce fichier. Mieux vaut le supprimer après usage.</string>
     <string name="passwords_export_confirm">Exporter</string>
     <string name="passwords_removed">Mot de passe supprimé</string>
@@ -632,7 +630,7 @@
     <string name="welcome_toolbar">La barre</string>
     <string name="welcome_toolbar_text">Près du pouce ou en haut.</string>
     <string name="welcome_blockers">Moins de pubs, moins de pistage</string>
-    <string name="welcome_blockers_text">Deux extensions sont fournies, telles que leurs auteurs les ont faites.</string>
+    <string name="welcome_blockers_text">Deux extensions sont fournies, telles que leurs auteurs les ont faites. Ghostery demande un accord à la fin ; sans lui, rien n’est bloqué.</string>
     <string name="welcome_ready">L’eau est bonne</string>
     <string name="blocker_ghostery">Pubs, traqueurs et bannières de cookies</string>
     <string name="blocker_ublock">Pubs et traqueurs, sans ralentir</string>
@@ -775,6 +773,73 @@
     <string name="scan_failed">L’appareil photo est déjà utilisé</string>
     <string name="scan_light">Lumière</string>
     <string name="scan_again">Scanner encore</string>
+    <string name="catalogue">Extensions des autres</string>
+    <string name="catalogue_text">Créées pour Firefox sur Android</string>
+    <string name="catalogue_note">Bêta. Ce catalogue est tenu par Mozilla, qui signe chaque extension. Certaines comptent sur des parties de Firefox absentes de Lagon et ne marchent pas.</string>
+    <string name="catalogue_allow">Afficher le catalogue</string>
+    <string name="catalogue_search">Chercher une extension</string>
+    <string name="catalogue_failed">Pas de réponse. Réessayer</string>
+    <string name="catalogue_more">Voir plus</string>
+    <string name="catalogue_rating">%1$.1f sur 5</string>
+    <string name="catalogue_recommended">vérifiée par Mozilla</string>
+    <string name="catalogue_not_added">Téléchargement impossible</string>
+    <string name="catalogue_there">Ajoutée</string>
+    <string name="catalogue_add">Ajouter %1$s</string>
+    <string name="ghostery_waits">Ghostery attend un accord et ne bloque encore rien</string>
+    <string name="ghostery_start">Voir</string>
+    <string name="passwords_and_passkeys">Mots de passe et clés d’accès</string>
+    <string name="passwords_check">Vérification des mots de passe</string>
+    <string name="passwords_check_text">Réutilisés, faciles à deviner ou divulgués</string>
+    <string name="passwords_bring">Les apporter d’ailleurs</string>
+    <string name="passwords_bring_text">Autre navigateur, gestionnaire de mots de passe, autre téléphone</string>
+    <string name="passwords_password_weak">Mot de passe, facile à deviner</string>
+    <string name="passwords_share">Partager avec quelqu’un</string>
+    <string name="passwords_shared">Site : %1$s
+Identifiant : %2$s
+Mot de passe : %3$s</string>
+    <string name="passwords_share_text">L’appareil photo d’un autre téléphone lit ce code. En message, le mot de passe reste dans la conversation.</string>
+    <string name="passwords_share_send">Envoyer en texte</string>
+    <string name="passwords_export_text">Pour un navigateur ou un gestionnaire qui ne lit pas le fichier de Lagon</string>
+    <string name="passwords_leaked">Trouvés dans une fuite</string>
+    <string name="passwords_reused">Utilisés sur plusieurs sites</string>
+    <string name="passwords_weak">Faciles à deviner</string>
+    <string name="passwords_all_good">Aucun mot de passe réutilisé ou facile à deviner.</string>
+    <string name="leaks_text">Have I Been Pwned recense les mots de passe volés aux sites. Cinq caractères d’une empreinte y sont envoyés ; le mot de passe reste sur le téléphone.</string>
+    <string name="leaks_search">Chercher dans les fuites connues</string>
+    <string name="leaks_failed">Have I Been Pwned n’a pas répondu.</string>
+    <string name="leaks_none">Aucun des mots de passe ne figure dans une fuite connue.</string>
+    <string name="leaks_some">Un mot de passe divulgué est essayé partout. Il est à changer sur chaque site.</string>
+    <string name="passkey">Clé d’accès</string>
+    <string name="passkey_created">Création</string>
+    <string name="passkey_used">Dernière utilisation</string>
+    <string name="passkey_remove">Supprimer cette clé d’accès ?</string>
+    <string name="passkey_remove_text">Une autre façon de se connecter sera demandée par %1$s. Une clé supprimée ne revient pas.</string>
+    <string name="transfer">Transfert</string>
+    <string name="transfer_out">Vers un autre téléphone</string>
+    <string name="transfer_out_text">Tout ce qui est activé part dans un fichier chiffré. Lagon l’ouvre sur l’autre téléphone avec un code.</string>
+    <string name="transfer_pack">Créer le fichier</string>
+    <string name="transfer_passkeys_for">Pour les mettre dans le fichier</string>
+    <string name="transfer_code">Code du fichier</string>
+    <string name="transfer_code_text">L’autre téléphone demande ce code. Il n’est pas dans le fichier ; mieux vaut ne pas les envoyer ensemble.</string>
+    <string name="transfer_code_where">16 caractères, affichés là où le fichier a été créé</string>
+    <string name="transfer_code_wrong">Ce code n’ouvre pas le fichier</string>
+    <string name="transfer_code_scan">Scanner le code</string>
+    <string name="transfer_send">Envoyer le fichier</string>
+    <string name="transfer_keep">L’enregistrer</string>
+    <string name="transfer_kept">Fichier enregistré</string>
+    <string name="transfer_failed">Le fichier n’a pas pu être écrit</string>
+    <string name="transfer_in">Depuis un fichier</string>
+    <string name="transfer_in_text">Fichier de Lagon, mots de passe de Chrome, Edge, Firefox, Safari, Bitwarden, 1Password, LastPass, Dashlane ou KeePass (CSV ou JSON), ou favoris (HTML).</string>
+    <string name="transfer_pick">Choisir un fichier</string>
+    <string name="transfer_pick_other">Choisir un autre fichier</string>
+    <string name="transfer_unpack">Tout ajouter</string>
+    <string name="transfer_done">Ajouts :</string>
+    <string name="transfer_nothing_new">Tout ce que contient ce fichier était déjà là.</string>
+    <string name="transfer_unknown">Rien n’a été reconnu dans ce fichier.</string>
+    <string name="transfer_other">Pour un autre navigateur</string>
+    <string name="transfer_bookmarks">Favoris (HTML)</string>
+    <string name="transfer_bookmarks_text">Fichier lu par tous les navigateurs</string>
+    <string name="shortcuts">Raccourcis</string>
     <plurals name="tabs_count">
         <item quantity="one">%1$d onglet ouvert</item>
         <item quantity="many">%1$d onglets ouverts</item>
@@ -800,11 +865,6 @@
         <item quantity="many">%1$d minutes de lecture</item>
         <item quantity="other">%1$d minutes de lecture</item>
     </plurals>
-    <plurals name="passwords_imported">
-        <item quantity="one">%1$d mot de passe ajouté</item>
-        <item quantity="many">%1$d mots de passe ajoutés</item>
-        <item quantity="other">%1$d mots de passe ajoutés</item>
-    </plurals>
     <plurals name="private_tabs_open">
         <item quantity="one">%1$d onglet privé</item>
         <item quantity="many">%1$d onglets privés</item>
@@ -814,5 +874,10 @@
         <item quantity="one">%1$d chiffre</item>
         <item quantity="many">%1$d chiffres</item>
         <item quantity="other">%1$d chiffres</item>
+    </plurals>
+    <plurals name="catalogue_users">
+        <item quantity="one">%1$s utilisateur</item>
+        <item quantity="many">%1$s utilisateurs</item>
+        <item quantity="other">%1$s utilisateurs</item>
     </plurals>
 </resources>

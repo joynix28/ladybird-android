@@ -460,6 +460,15 @@ sealed interface EngineEvent {
 
     data class SourceWritten(val viewId: Long, val path: String, val isComplete: Boolean) : EngineEvent
 
+    /** The passkeys with what signs with them, or null if the secret did not open them. */
+    data class PasskeysExported(val passkeys: List<JsonObject>?) : EngineEvent {
+        /** NB: Passkeys stay out of logs. */
+        override fun toString() = "PasskeysExported(${passkeys?.size})"
+    }
+
+    /** How many of the passkeys that the application gave the engine has now, or null if the secret did not open the others. */
+    data class PasskeysImported(val count: Int?) : EngineEvent
+
     data class ClipboardSet(val text: String?, val html: String?, val image: String?) : EngineEvent
 
     data class DownloadChanged(val download: DownloadState) : EngineEvent
@@ -558,6 +567,8 @@ sealed interface EngineEvent {
                 "navigationStarted" -> NavigationStarted(viewId, json.text("url") ?: return null)
                 "pictureWritten" -> PictureWritten(viewId, json.text("path") ?: return null, json.boolean("isComplete"))
                 "sourceWritten" -> SourceWritten(viewId, json.text("path") ?: return null, json.boolean("isComplete"))
+                "passkeysExported" -> PasskeysExported(if ("passkeys" in json) json.objects("passkeys") else null)
+                "passkeysImported" -> PasskeysImported(json.int("count"))
                 "extensionPopupOpened" -> ExtensionPopupOpened(
                     viewId,
                     json.long("owner") ?: return null,

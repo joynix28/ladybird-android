@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="captures" path="captures/" />
     <cache-path name="pages" path="pages/" />
+    <cache-path name="transfer" path="transfer/" />
 </paths>

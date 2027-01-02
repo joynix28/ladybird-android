@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.settings.Command
+import io.github.joynix28.browser.settings.Corners
 import io.github.joynix28.browser.settings.Labels
 import io.github.joynix28.browser.settings.Look
 import io.github.joynix28.browser.settings.SearchEngine
@@ -58,6 +60,8 @@ import io.github.joynix28.browser.settings.ToolbarLayout
 import io.github.joynix28.browser.settings.ToolbarPosition
 import io.github.joynix28.browser.ui.theme.LocalIsPrivate
 import io.github.joynix28.browser.ui.theme.LocalLook
+import io.github.joynix28.browser.ui.water.WaterState
+import io.github.joynix28.browser.ui.water.dropOn
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -99,7 +103,7 @@ interface ToolbarActions {
 /**
  * The toolbar: the address, and the buttons that the user wants there.
  *
- * @param isOnWater whether there is water behind it, as in a new tab that is all water.
+ * @param water the water that it lies on, as in a new tab that is all water. The field is a drop there.
  */
 @Composable
 fun Dock(
@@ -107,9 +111,10 @@ fun Dock(
     actions: ToolbarActions,
     modifier: Modifier = Modifier,
     engine: SearchEngine? = null,
-    isOnWater: Boolean = false,
+    water: WaterState? = null,
 ) {
     val look = LocalLook.current
+    val isOnWater = water != null
     val colors = MaterialTheme.colorScheme
     val isHome = state.address == null
     val isFloating = look.isToolbarFloating && !isOnWater
@@ -129,7 +134,7 @@ fun Dock(
             } else {
                 Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     HomeButton(state, look, actions)
-                    if (isHome) SearchField(engine, actions, isOnWater, Modifier.weight(1f)) else AddressField(state, look, actions, Modifier.weight(1f))
+                    if (isHome) SearchField(engine, actions, water, Modifier.weight(1f)) else AddressField(state, look, actions, Modifier.weight(1f))
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)) {
                     look.toolbarButtons.forEach { ToolbarButton(it, state, look.toolbarLabels, actions, Modifier.weight(1f)) }
@@ -204,19 +209,21 @@ fun TabCount(count: Int, size: Dp, modifier: Modifier = Modifier) {
 
 private const val MAXIMUM_TAB_COUNT = 99
 
-/** The field of a new tab, with the search engine that it asks. */
+/** The field of a new tab, with the search engine that it asks. On the water, it is a drop. */
 @Composable
-private fun SearchField(engine: SearchEngine?, actions: ToolbarActions, isOnWater: Boolean, modifier: Modifier) {
+private fun SearchField(engine: SearchEngine?, actions: ToolbarActions, water: WaterState?, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
-    val hint = colors.onSurfaceVariant
+    val hint = if (water != null) Color.White else colors.onSurfaceVariant
+    val shape = if (water != null && LocalLook.current.corners != Corners.Square) CircleShape else MaterialTheme.shapes.large
     Row(
-        modifier.height(LocalLook.current.buttonSize.target + 6.dp).clip(MaterialTheme.shapes.large)
-            .background(if (isOnWater) colors.surface.copy(alpha = 0.94f) else colors.surfaceContainerHigh)
+        modifier.height(LocalLook.current.buttonSize.target + if (water != null) 10.dp else 6.dp)
+            .then(if (water != null) Modifier.dropOn(water) else Modifier.background(colors.surfaceContainerHigh, shape))
+            .clip(shape)
             .clickable(onClickLabel = stringResource(R.string.address_edit), onClick = actions::editAddress)
             .testTag("address"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.padding(start = 12.dp, end = 12.dp)) {
+        Box(Modifier.padding(start = if (water != null) 16.dp else 12.dp, end = 12.dp)) {
             if (engine != null && engine != SearchEngine.Own) EngineLogo(engine, size = 28.dp) else BrowserIcon(R.drawable.ic_search, null, Modifier.size(24.dp), hint)
         }
         Text(
@@ -230,7 +237,7 @@ private fun SearchField(engine: SearchEngine?, actions: ToolbarActions, isOnWate
         IconButton(actions::speak, Modifier.testTag("address_speak")) {
             BrowserIcon(R.drawable.ic_mic, stringResource(R.string.widget_speak), Modifier.size(22.dp), hint)
         }
-        IconButton({ actions.press(Command.Scan) }, Modifier.testTag("address_scan")) {
+        IconButton({ actions.press(Command.Scan) }, Modifier.padding(end = if (water != null) 6.dp else 0.dp).testTag("address_scan")) {
             BrowserIcon(R.drawable.ic_scan, stringResource(R.string.action_scan), Modifier.size(22.dp), hint)
         }
     }

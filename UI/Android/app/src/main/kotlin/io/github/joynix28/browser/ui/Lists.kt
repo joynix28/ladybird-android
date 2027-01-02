@@ -3,6 +3,7 @@ package io.github.joynix28.browser.ui
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -182,4 +183,16 @@ fun RadioRow(
     RowText(title, detail, Modifier.weight(1f))
     if (trailing != null) trailing()
     RadioButton(selected = isSelected, onClick = null, modifier = Modifier.padding(start = 12.dp))
+}
+
+/** Something that waits for the user, with what pressing it does. */
+@Composable
+fun NoticeRow(text: String, action: String, @DrawableRes icon: Int, tag: String, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp).testTag(tag),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(20.dp),
+) {
+    BrowserIcon(icon, null)
+    Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+    Text(action, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
 }

@@ -78,6 +78,7 @@ import io.github.joynix28.browser.settings.ToolbarPosition
 import io.github.joynix28.browser.settings.Water
 import io.github.joynix28.browser.settings.WaterHeight
 import io.github.joynix28.browser.ui.theme.LocalWater
+import io.github.joynix28.browser.ui.water.Shore
 import io.github.joynix28.browser.ui.water.WaterSurface
 import io.github.joynix28.browser.ui.water.rememberWaterState
 import io.github.joynix28.browser.ui.water.ripplesIn
@@ -116,7 +117,7 @@ fun WelcomeScreen(
 
     BackHandler { if (pager.currentPage == 0) onDone() else goTo(pager.currentPage - 1) }
     Box(Modifier.fillMaxSize().ripplesIn(water).testTag("welcome")) {
-        WaterSurface(Modifier.matchParentSize(), water, shore)
+        WaterSurface(Modifier.matchParentSize(), water, { Shore(shore) })
         HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
             WelcomeStep(Step.entries[page], settings, extensions, onChange, onSwitchExtension)
         }
@@ -153,8 +154,12 @@ fun WelcomeScreen(
                 Step.Ready -> R.string.welcome_done
                 else -> R.string.action_next
             }
-            MainButton({ if (isLast) onDone() else goTo(pager.currentPage + 1) }, Modifier.weight(1f).height(54.dp).testTag("welcome_next")) {
-                Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
+            val goOn = { if (isLast) onDone() else goTo(pager.currentPage + 1).let {} }
+            val place = Modifier.weight(1f).testTag("welcome_next")
+            if (step.isAllWater) {
+                DropButton(water, goOn, place) { Text(stringResource(label)) }
+            } else {
+                MainButton(goOn, place.height(54.dp)) { Text(stringResource(label), style = MaterialTheme.typography.titleMedium) }
             }
         }
     }
@@ -341,7 +346,7 @@ private fun DefaultBrowserRow() {
         stringResource(R.string.settings_default_browser),
         isDefault,
         { if (!isDefault) requestRole.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_BROWSER)) },
-        icon = R.drawable.ic_globe,
+        icon = R.drawable.ic_default_browser,
         isEnabled = roleManager.isRoleAvailable(RoleManager.ROLE_BROWSER),
     )
 }

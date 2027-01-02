@@ -43,7 +43,6 @@ import io.github.joynix28.browser.pages.PageAddress
 import io.github.joynix28.browser.settings.BrowserSettings
 import io.github.joynix28.browser.settings.Command
 import io.github.joynix28.browser.settings.Painting
-import io.github.joynix28.browser.settings.WELCOME_VERSION
 import io.github.joynix28.browser.tabs.Tab
 import io.github.joynix28.browser.ui.theme.BrowserTheme
 import kotlinx.coroutines.flow.Flow
@@ -141,7 +140,9 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                     entry<Screen.Bookmarks> { BookmarksScreen(browser, ::openPage, ::goBack) }
                     entry<Screen.History> { HistoryScreen(browser, ::openPage, ::goBack) }
                     entry<Screen.Downloads> { DownloadsScreen(browser, settings, backStack::popToPage, ::goBack) }
-                    entry<Screen.Passwords> { PasswordsScreen(browser, settings, ::goBack) }
+                    entry<Screen.Passwords> { PasswordsScreen(browser, settings, { screen -> backStack.add(screen) }, ::goBack) }
+                    entry<Screen.PasswordCheck> { PasswordCheckScreen(browser, ::goBack) }
+                    entry<Screen.Transfer> { TransferScreen(browser, ::goBack) }
                     entry<Screen.Settings> { screen -> SettingsScreen(browser, settings, screen.page, settingsActions) }
                     entry<Screen.Updates> { UpdateScreen(browser.updater, settings, browser::changeSettings, ::openPage, ::goBack) }
                     entry<Screen.Certificate> { screen -> CertificateScreen(screen.host, screen.port, ::goBack) }
@@ -150,6 +151,7 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                         ProtectionScreen(
                             settings = settings,
                             extensions = extensions.orEmpty(),
+                            isGhosteryWaiting = browser.extensions.isGhosteryWaiting.collectAsStateWithLifecycle(false).value,
                             actions = object : ProtectionActions {
                                 override fun change(change: (BrowserSettings) -> BrowserSettings) = browser.changeSettings(change)
 
@@ -159,6 +161,11 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                                     backStack.add(Screen.Extension(id))
                                 }
 
+                                override fun finishGhostery() {
+                                    backStack.popToPage()
+                                    browser.finishGhostery()
+                                }
+
                                 override fun clearSiteData() {
                                     scope.launch { browser.clearBrowsingData(siteData = true) }
                                 }
@@ -166,7 +173,10 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                             onBack = ::goBack,
                         )
                     }
-                    entry<Screen.Extensions> { ExtensionsScreen(browser, { id -> backStack.add(Screen.Extension(id)) }, ::goBack) }
+                    entry<Screen.Extensions> {
+                        ExtensionsScreen(browser, settings, { id -> backStack.add(Screen.Extension(id)) }, { backStack.add(Screen.Catalogue) }, ::goBack)
+                    }
+                    entry<Screen.Catalogue> { CatalogueScreen(browser, settings, browser::changeSettings, ::goBack) }
                     entry<Screen.Extension> { screen -> ExtensionScreen(browser, screen.id, settingsActions) }
                     entry<Screen.Reader> { screen ->
                         if (selected != null) ReaderScreen(browser, selected, screen.isSpeaking, ::openPage, ::goBack)
@@ -190,7 +200,7 @@ fun BrowserWindow(browser: Browser, settings: BrowserSettings, requestedScreens:
                             browser::changeSettings,
                             browser.extensions::setEnabled,
                         ) {
-                            browser.changeSettings { it.copy(seenWelcome = WELCOME_VERSION) }
+                            browser.endWelcome()
                             goBack()
                         }
                     }

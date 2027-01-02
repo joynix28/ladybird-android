@@ -28,6 +28,14 @@ sealed interface Screen : NavKey {
     @Serializable
     data object Passwords : Screen
 
+    /** Passwords that the user should change. */
+    @Serializable
+    data object PasswordCheck : Screen
+
+    /** What the user takes to another device, or brings from another browser. */
+    @Serializable
+    data object Transfer : Screen
+
     @Serializable
     data class Settings(val page: SettingsPage = SettingsPage.Main) : Screen
 
@@ -48,6 +56,10 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data class Extension(val id: String) : Screen
+
+    /** Extensions that others made. */
+    @Serializable
+    data object Catalogue : Screen
 
     @Serializable
     data class Reader(val isSpeaking: Boolean = false) : Screen

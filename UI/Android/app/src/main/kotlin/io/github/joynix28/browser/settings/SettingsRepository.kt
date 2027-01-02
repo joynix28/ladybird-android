@@ -10,16 +10,28 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.joynix28.browser.engine.Permission
+import io.github.joynix28.browser.engine.boolean
 import io.github.joynix28.browser.reader.ReaderLook
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
 
 private val Context.settingsStore by preferencesDataStore(
     name = "settings",
@@ -34,6 +46,52 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     suspend fun update(change: (BrowserSettings) -> BrowserSettings) {
         store.edit { preferences -> write(preferences, change(read(preferences))) }
+    }
+
+    /** What the user chose, for another device. What is about this one stays here. */
+    suspend fun export(): JsonObject = JsonObject(
+        store.data.first().asMap().filterKeys { it.name !in KEPT_HERE }.mapNotNull { (key, value) ->
+            val kept: JsonElement = when (value) {
+                is Boolean -> JsonPrimitive(value)
+                is Int -> JsonPrimitive(value)
+                is String -> JsonPrimitive(value)
+                is Set<*> -> JsonArray(value.map { JsonPrimitive(it.toString()) })
+                else -> return@mapNotNull null
+            }
+            key.name to kept
+        }.toMap(),
+    )
+
+    /** Takes over what the user chose on another device. Returns false if this is not what [export] gave there. */
+    suspend fun import(values: JsonObject): Boolean {
+        val preferences = mutablePreferencesOf()
+        for ((name, value) in values) {
+            if (name in KEPT_HERE) continue
+            when (value) {
+                is JsonArray -> preferences[stringSetPreferencesKey(name)] = value.mapNotNull { (it as? JsonPrimitive)?.content }.toSet()
+                is JsonPrimitive -> when {
+                    value.isString -> preferences[stringPreferencesKey(name)] = value.content
+                    value.booleanOrNull != null -> preferences[booleanPreferencesKey(name)] = value.boolean
+                    value.intOrNull != null -> preferences[intPreferencesKey(name)] = value.int
+                }
+                else -> {}
+            }
+        }
+        val theirs = try {
+            read(preferences)
+        } catch (_: ClassCastException) {
+            return false
+        }
+        update { ours ->
+            theirs.copy(
+                seenWelcome = ours.seenWelcome,
+                painting = ours.painting,
+                privateLock = ours.privateLock,
+                privatePin = ours.privatePin,
+                downloadFolder = ours.downloadFolder,
+            )
+        }
+        return true
     }
 
     /** When the browser last looked for a later version of itself, in milliseconds since 1970. */
@@ -60,6 +118,10 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val ownDnsUrl = stringPreferencesKey("own_dns_url")
         val playProtectedContent = booleanPreferencesKey("play_protected_content")
         val autoplay = stringPreferencesKey("autoplay")
+
+        /** What there was until beta 13, in the place of [autoplay] and of [linkOpening]. */
+        val blockAutoplay = booleanPreferencesKey("block_autoplay")
+        val openApplications = booleanPreferencesKey("open_applications")
         val tabLifetime = stringPreferencesKey("tab_lifetime")
         val downloadFolder = stringPreferencesKey("download_folder")
         val downloadRemoval = stringPreferencesKey("download_removal")
@@ -98,7 +160,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             showsSearchSuggestions = preferences[Keys.searchSuggestions] ?: default.showsSearchSuggestions,
             protection = preferences[Keys.protection]?.let(Protection::fromJson) ?: default.protection,
             refusedPermissions = Permission.entries.filter { it.name in preferences[Keys.refusedPermissions].orEmpty() }.toSet(),
-            linkOpening = preferences.choice(Keys.linkOpening, default.linkOpening),
+            linkOpening = preferences.choice(Keys.linkOpening, if (preferences[Keys.openApplications] == false) LinkOpening.Never else default.linkOpening),
             ownSearchEngines = preferences[Keys.ownSearchEngines]?.let(::readEngines) ?: default.ownSearchEngines,
             privateSearchEngine = SearchEngine.entries.find { it.name == preferences[Keys.privateSearchEngine] },
             ownDnsUrl = preferences[Keys.ownDnsUrl] ?: default.ownDnsUrl,
@@ -117,7 +179,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             prefersHttps = preferences[Keys.preferHttps] ?: default.prefersHttps,
             dnsProvider = preferences.choice(Keys.dnsProvider, default.dnsProvider),
             blocksPopUps = preferences[Keys.blockPopUps] ?: default.blocksPopUps,
-            autoplay = preferences.choice(Keys.autoplay, default.autoplay),
+            autoplay = preferences.choice(Keys.autoplay, if (preferences[Keys.blockAutoplay] == false) Autoplay.Allow else default.autoplay),
             zoomPercent = (preferences[Keys.zoomPercent] ?: default.zoomPercent).coerceIn(ZOOM_RANGE),
             darkensPages = preferences[Keys.darkenPages] ?: default.darkensPages,
             requestsDesktopSites = preferences[Keys.desktopSites] ?: default.requestsDesktopSites,
@@ -211,5 +273,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     companion object {
         val ZOOM_RANGE = 50..200
+
+        /** The names of what only makes sense on the device where it was chosen. */
+        private val KEPT_HERE = setOf("last_update_check", "seen_welcome", "painting", "private_lock", "private_pin", "download_folder")
     }
 }

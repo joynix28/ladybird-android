@@ -36,10 +36,24 @@ class ProtectionTest {
     @Test
     fun `the name of a site cannot write a rule of its own`() {
         val protection = Protection(
-            scriptsOfSites = mapOf("example.com\n@@||evil.example^" to true, "" to false, "a,b" to true),
+            scriptsOfSites = mapOf("example.com\nscripts on evil.example" to true, "" to false, "a,b" to true),
             unencryptedSites = setOf("*", "a^\$important"),
         )
         assertEquals("", protection.rules())
+    }
+
+    /** What `Libraries/LibFetch/Rust/src/site_rules.rs` reads. */
+    @Test
+    fun `each choice is a rule in a line of its own`() {
+        val protection = Protection(
+            blocked = setOf(Technology.Scripts, Technology.Calls, Technology.UnencryptedPages),
+            scriptsOfSites = mapOf("example.com" to true, "other.example" to false),
+            unencryptedSites = setOf("old.example"),
+        )
+        val expected = listOf(
+            "unencrypted off", "scripts off", "calls off", "unencrypted on old.example", "scripts on example.com", "scripts off other.example",
+        )
+        assertEquals(expected, protection.rules().lines())
     }
 
     @Test
@@ -61,6 +75,6 @@ class ProtectionTest {
         assertEquals("false", Protection().toEngineSettings()["enabled"].toString())
         val strict = Protection(blocked = setOf(Technology.WebSockets)).toEngineSettings()
         assertEquals("true", strict["enabled"].toString())
-        assertEquals("\"*\$websocket\"", strict["customFilters"].toString())
+        assertEquals("\"websockets off\"", strict["customFilters"].toString())
     }
 }

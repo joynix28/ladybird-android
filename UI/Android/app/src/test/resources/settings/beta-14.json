@@ -1,0 +1,63 @@
+{
+  "preferences": {
+    "theme": "Light",
+    "look": "{\"accent\":\"Custom\",\"customAccent\":-15654349,\"icon\":\"Dark\",\"isBlack\":true,\"toolbarPosition\":\"Top\",\"toolbarLayout\":\"Simple\",\"shortcut\":\"Downloads\",\"showsWholeAddress\":true,\"hasLargeButtons\":true,\"tabsLayout\":\"List\",\"home\":{\"showsShortcuts\":false,\"showsHistory\":true,\"address\":\"https://example.org/\"},\"gestures\":{\"hidesToolbar\":true,\"swipesBetweenTabs\":false}}",
+    "search_engine": "Ecosia",
+    "private_search_engine": "DuckDuckGo",
+    "link_opening": "Always",
+    "autoplay": "Block",
+    "tab_lifetime": "Week",
+    "download_removal": "DeleteFile",
+    "page_languages": "fr,en",
+    "save_passwords": false,
+    "clear_site_data_on_exit": true,
+    "desktop_sites": true,
+    "hide_private_tabs": false,
+    "get_betas": true,
+    "welcome_seen": true
+  },
+  "expected": {
+    "theme": "Light",
+    "searchEngine": "Ecosia",
+    "privateSearchEngine": "DuckDuckGo",
+    "linkOpening": "Always",
+    "autoplay": "Block",
+    "tabLifetime": "Week",
+    "downloadRemoval": "DeleteFile",
+    "savesPasswords": false,
+    "clearsSiteDataOnExit": true,
+    "requestsDesktopSites": true,
+    "hidesPrivateTabsInRecents": false,
+    "getsBetas": true,
+    "look": {
+      "water": "Custom",
+      "customColor": -15654349,
+      "icon": "Deep",
+      "isBlack": true,
+      "toolbarPosition": "Top",
+      "toolbarLayout": "Simple",
+      "showsWholeAddress": true,
+      "buttonSize": "Large",
+      "tabsLayout": "List",
+      "toolbarButtons": [
+        "Back",
+        "Forward",
+        "Downloads",
+        "Tabs",
+        "Menu"
+      ],
+      "home": {
+        "blocks": [
+          "LastPage",
+          "Bookmarks",
+          "History"
+        ],
+        "address": "https://example.org/"
+      },
+      "gestures": {
+        "hidesToolbar": true,
+        "swipesBetweenTabs": false
+      }
+    }
+  }
+}

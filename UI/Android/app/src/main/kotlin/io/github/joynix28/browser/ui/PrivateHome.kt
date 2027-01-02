@@ -26,26 +26,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.joynix28.browser.R
 import io.github.joynix28.browser.notifications.Notifier
 import io.github.joynix28.browser.ui.theme.LocalWater
+import io.github.joynix28.browser.ui.water.Shore
+import io.github.joynix28.browser.ui.water.WaterState
 import io.github.joynix28.browser.ui.water.WaterSurface
-import io.github.joynix28.browser.ui.water.rememberWaterState
 import io.github.joynix28.browser.ui.water.ripplesIn
 
 /** What a private tab keeps, and what it does not, in the lagoon at night. */
 @Composable
-fun PrivateHomePage(notifier: Notifier, onNotificationAllowed: () -> Unit, padding: PaddingValues, modifier: Modifier = Modifier) {
-    val water = rememberWaterState()
+fun PrivateHomePage(notifier: Notifier, onNotificationAllowed: () -> Unit, padding: PaddingValues, water: WaterState, tide: () -> Float, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().ripplesIn(water).testTag("home")) {
-        WaterSurface(Modifier.matchParentSize(), water)
+        WaterSurface(Modifier.matchParentSize(), water, { Shore(lerp(1.16f, Shore.AboveAll.line, tide()), isAbove = true) }, Color.Transparent)
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(padding)
+            Modifier.fillMaxSize().graphicsLayer { alpha = ((tide() - 0.7f) / 0.3f).coerceIn(0f, 1f) }.verticalScroll(rememberScrollState()).statusBarsPadding().padding(padding)
                 .padding(horizontal = 24.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Bottom),
         ) {

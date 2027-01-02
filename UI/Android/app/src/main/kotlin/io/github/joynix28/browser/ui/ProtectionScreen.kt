@@ -28,12 +28,20 @@ interface ProtectionActions {
 
     fun openExtension(id: String)
 
+    fun finishGhostery()
+
     fun clearSiteData()
 }
 
 /** Where the user decides what to be kept from, and what sites may do. */
 @Composable
-fun ProtectionScreen(settings: BrowserSettings, extensions: List<InstalledExtension>, actions: ProtectionActions, onBack: () -> Unit) {
+fun ProtectionScreen(
+    settings: BrowserSettings,
+    extensions: List<InstalledExtension>,
+    isGhosteryWaiting: Boolean,
+    actions: ProtectionActions,
+    onBack: () -> Unit,
+) {
     val protection = settings.protection
     var isAskingToClear by rememberSaveable { mutableStateOf(false) }
     var isChoosingCookies by rememberSaveable { mutableStateOf(false) }
@@ -47,6 +55,7 @@ fun ProtectionScreen(settings: BrowserSettings, extensions: List<InstalledExtens
             items(blockers, key = InstalledExtension::id) { extension ->
                 BlockerRow(extension, { isOn -> actions.setExtensionEnabled(extension.id, isOn) }, { actions.openExtension(extension.id) })
             }
+            if (isGhosteryWaiting) item { NoticeRow(stringResource(R.string.ghostery_waits), stringResource(R.string.ghostery_start), R.drawable.ic_extension, "ghostery_start", actions::finishGhostery) }
             gap()
         }
         title(R.string.protection_connection)

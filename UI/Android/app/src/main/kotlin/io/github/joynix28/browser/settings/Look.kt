@@ -132,7 +132,7 @@ enum class WaterHeight { Low, Half, Full }
 /** What a new tab shows. */
 @Serializable
 data class HomeLook(
-    val water: WaterHeight = WaterHeight.Half,
+    val water: WaterHeight = WaterHeight.Full,
     /** What is below the water, from the top to the bottom. */
     @Serializable(with = HomeBlocks::class)
     val blocks: List<HomeBlock> = listOf(HomeBlock.Shortcuts),

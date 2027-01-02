@@ -182,6 +182,9 @@ class Logins(
         true
     }
 
+    /** The logins with their passwords, without those that cannot be read any more. */
+    suspend fun open(logins: List<Login>): List<OpenLogin> = logins.mapNotNull { login -> passwordOf(login)?.let { OpenLogin(login, it) } }
+
     suspend fun export(): List<LoginFile.Entry> = dao.all().first().mapNotNull { login ->
         passwordOf(login)?.let { LoginFile.Entry(login.origin, login.userName, it) }
     }
