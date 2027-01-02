@@ -29,9 +29,9 @@ use crate::dom::cssom_view::{
 };
 use crate::dom::dispatch::{EVENT_INIT_BUBBLES, EVENT_INIT_CANCELABLE, fire_an_event, retarget_node};
 use crate::dom::document::{self, UpdateLayoutReason, update_layout_that_sizes_viewport_of};
-use crate::dom::entry_node::EntryNode;
 use crate::dom::editability::{editing_host, is_editable, is_editable_or_editing_host, is_editing_host};
 use crate::dom::element_steps::element_box_kind;
+use crate::dom::entry_node::EntryNode;
 use crate::dom::flat_tree::{BoundaryPlace, Document, FlatRange};
 use crate::dom::hooks;
 use crate::dom::node::NodeCell;
@@ -41,8 +41,8 @@ use crate::dom::node_ref::NodeRef;
 use crate::dom::queries::is_shadow_including_inclusive_descendant_of;
 use crate::dom::range::{RangeCell, RangeMember, range_boundary_points};
 use crate::dom::user_select::box_user_select_used_value;
-use crate::dom::visual_viewport::map_from_layout_viewport;
 use crate::dom::view_transition_tree::{rendering_is_suppressed_for_view_transitions, view_transition_tree_root};
+use crate::dom::visual_viewport::map_from_layout_viewport;
 use crate::editing::spelling::spelling_marker_containing;
 use crate::html::focus::{
     FocusTrigger, RequestedFocusVisibility, ScrollIntoViewOnFocus, focus_candidate_inclusive_ancestor, focused_area,
